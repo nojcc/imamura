@@ -31,6 +31,10 @@ enable_testing()
 add_test(NAME version COMMAND imamura --version)
 set_tests_properties(version PROPERTIES PASS_REGULAR_EXPRESSION "Imamura ${PROJECT_VERSION}")
 
+add_executable(compat_test tests/compat_test.cpp)
+target_include_directories(compat_test PRIVATE src)
+add_test(NAME compat COMMAND compat_test)
+
 # compile-report prints how much of the decompilation's matched code compiles.
 find_package(Python3 3.9 COMPONENTS Interpreter)
 if(Python3_FOUND)

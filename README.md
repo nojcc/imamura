@@ -42,8 +42,10 @@ CI runs it on every pull request and shows the result in the run's summary.
 |---|---|
 | `mm3d-decomp/` | the decompilation, as a git submodule; never changed here |
 | `src/` | the port |
+| `src/compat/` | what the decompilation needs from its original compiler, for clang and GCC |
 | `src/platform/` | the platform interface, with one directory per platform; the only place for platform-specific code |
 | `CMake/` | build modules |
+| `tests/` | tests |
 | `tools/` | scripts |
 | `docs/` | [what compiles](docs/compile_report.md) and [the 3DS functions the game calls](docs/3ds_functions.md) |
 

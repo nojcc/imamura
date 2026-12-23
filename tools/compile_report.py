@@ -9,6 +9,8 @@
 The matched functions are the rows of config/us/matched.csv in the decompilation, and a function's size is its code
 size in config/us/functions.csv, so the totals agree with the decompilation's own progress report.
 
+Each file is compiled unchanged, with src/compat/armcc.h included ahead of it for the armcc intrinsics clang lacks.
+
 A function compiles when its source file compiles to an object that defines it. Errors belong to the file: one error
 keeps every function of the file out of the count.
 
@@ -34,6 +36,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+COMPAT = ROOT / "src" / "compat" / "armcc.h"
 DEFAULT_TARGET = "arm64-apple-macos11"
 ORIGINAL_TARGET = "armv6k-none-eabi"
 # The original flags that change what the source means, in clang's spelling.
@@ -195,7 +198,7 @@ def compile_unit(job):
     cxx, target, decomp, unit, out = job
     source = next(p for p in (unit + ".cpp", unit + ".c") if (decomp / p).is_file())
     base = Path(out) / unit.replace("/", "__")
-    includes = ["-Iinclude", "-Isrc"]
+    includes = ["-Iinclude", "-Isrc", "-include", str(COMPAT)]
 
     def clang(target_, *args):
         cmd = [cxx, "-target", target_, *FLAGS, "-w", *includes, *args]

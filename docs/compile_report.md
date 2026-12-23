@@ -10,37 +10,40 @@ python3 tools/compile_report.py --errors
 | | Bytes | % | Functions | % |
 |---|---:|---:|---:|---:|
 | Matched code | 586,984 | 100.00 | 6,217 | 100.00 |
-| **Compiles** | **484,408** | **82.52** | **5,602** | **90.11** |
-| Compiles, but uses moved fields | 403,612 | 68.76 | 3,042 | 48.93 |
-| Does not compile | 102,576 | 17.48 | 615 | 9.89 |
+| **Compiles** | **544,752** | **92.81** | **5,950** | **95.71** |
+| Compiles, but uses moved fields | 453,016 | 77.18 | 3,262 | 52.47 |
+| Does not compile | 42,232 | 7.19 | 267 | 4.29 |
 
 Sizes are the functions' code sizes in the original game, as in mm3d-decomp's own progress report. The code is compiled
 unchanged, without `NON_MATCHING`, as C++98 with signed `char`, no RTTI and no exceptions.
+[src/compat/armcc.h](../src/compat/armcc.h) is included ahead of each file to supply the armcc intrinsics clang lacks.
 
-An error counts against its whole file: 120 of the 2,575 files with matched code fail, and one error keeps out every
-function in the file. The number is therefore a lower bound on the code that is itself a problem.
+An error counts against its whole file: 66 of the 2,575 files with matched code fail, and one error keeps out every
+function in the file, so the code that does not compile includes functions with nothing wrong in them.
 
 ## What fails
 
-A file can fail for more than one reason, so the rows add up to more than the total. *Only cause* is the code that would
-compile if that cause alone were gone.
+Each file that fails does so for one of these causes only.
 
-| Group | Cause | Files | Bytes | Functions | Only cause, bytes |
-|---|---|---:|---:|---:|---:|
-| armcc-only code | intrinsics clang does not have | 58 | 68,308 | 383 | 60,360 |
-| armcc-only code | `__svc` declarations | 5 | 920 | 23 | 920 |
-| 32-bit assumptions | pointer cast to a 32-bit integer | 41 | 38,936 | 203 | 30,988 |
-| 32-bit assumptions | `size_t` and `uintptr_t` declared as 32-bit | 18 | 1,948 | 37 | 1,948 |
-| 32-bit assumptions | array sized from a 32-bit layout | 1 | 116 | 1 | 116 |
-| anything else | conflicting declarations | 1 | 296 | 2 | 296 |
+| Group | Cause | Files | Bytes | Functions |
+|---|---|---:|---:|---:|
+| 32-bit assumptions | pointer cast to a 32-bit integer | 41 | 38,936 | 203 |
+| 32-bit assumptions | `size_t` and `uintptr_t` declared as 32-bit | 18 | 1,948 | 37 |
+| 32-bit assumptions | array sized from a 32-bit layout | 1 | 116 | 1 |
+| armcc-only code | `__svc` declarations | 5 | 920 | 23 |
+| armcc-only code | function from armcc's library | 0 | 16 | 1 |
+| anything else | conflicting declarations | 1 | 296 | 2 |
 
 ### armcc-only code
 
-- **Intrinsics.** `__fabsf` (93 uses) and `__sqrtf` (33 uses) are armcc's names for single instructions; clang's are
-  `__builtin_fabsf` and `__builtin_sqrtf`. `__current_pc` (7 uses) reads the program counter, which has no portable
-  equivalent.
 - **`__svc`.** Five files declare 3DS system calls with armcc's `__svc(number)` syntax. The calls themselves mean
   nothing outside the 3DS.
+- **Library function.** `__ARM_common_memclr4_8` is a helper armcc adds to the file it compiles. No source defines it,
+  so clang's build of the file does not have it, and does not need it.
+
+`src/compat/armcc.h` supplies the intrinsics. `__fabsf` and `__sqrtf` are the same single instructions as in the
+original. `__current_pc`, which the game only passes to its error reports, gives the low 32 bits of the address on a
+64-bit system.
 
 ### 32-bit assumptions
 
@@ -80,4 +83,4 @@ because they all agree on the new layout. It breaks code that:
 
 The script finds moved fields by compiling each file for the 3DS's 32-bit ARM as well and comparing the offsets each
 function uses. It does not compare sizes passed as plain numbers, the contents of data tables, or casts from a 32-bit
-integer to a pointer, which clang allows: there are 51 of those, in 22 files.
+integer to a pointer, which clang allows: the files that compile have 48 of those, in 19 files.
