@@ -1,0 +1,3 @@
+[submodule "mm3d-decomp"]
+	path = mm3d-decomp
+	url = https://github.com/nojcc/mm3d-decomp
