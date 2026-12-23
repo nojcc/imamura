@@ -1,0 +1,58 @@
+# Imamura
+
+[![CI](https://github.com/nojcc/imamura/actions/workflows/main.yml/badge.svg)](https://github.com/nojcc/imamura/actions/workflows/main.yml)
+
+Imamura is a port of *The Legend of Zelda: Majora's Mask 3D*, built on the
+[mm3d-decomp](https://github.com/nojcc/mm3d-decomp) decompilation. It is cross-platform by design; macOS on Apple
+Silicon is the first supported platform.
+
+**The game does not run yet.** The build produces a program that only reports its version.
+
+Imamura needs your own copy of the game. This repository contains no game code, models, textures, sounds or other
+game data, and none may be added to it.
+
+## Building
+
+You need CMake 3.26 or later, a C++20 compiler and Python 3.9 or later. On macOS, the Xcode command line tools provide
+the compiler.
+
+```bash
+git clone --recurse-submodules https://github.com/nojcc/imamura
+cd imamura
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build
+```
+
+## How much of the decompilation compiles
+
+`tools/compile_report.py` compiles the decompilation's matched code for 64-bit ARM and prints how much of it compiles,
+in bytes and functions. It needs clang.
+
+```bash
+python3 tools/compile_report.py
+```
+
+CI runs it on every pull request and shows the result in the run's summary.
+[docs/compile_report.md](docs/compile_report.md) explains what fails and why.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `mm3d-decomp/` | the decompilation, as a git submodule; never changed here |
+| `src/` | the port |
+| `src/platform/` | the platform interface, with one directory per platform; the only place for platform-specific code |
+| `CMake/` | build modules |
+| `tools/` | scripts |
+| `docs/` | [what compiles](docs/compile_report.md) and [the 3DS functions the game calls](docs/3ds_functions.md) |
+
+## Name
+
+Named in tribute to Takaya Imamura, who designed Majora's Mask and coined the name Majora. Not affiliated with him or with Nintendo.
+
+## License
+
+Imamura's own work is dedicated to the public domain under [CC0 1.0](LICENSE), like mm3d-decomp. That covers only what
+this project wrote: *Majora's Mask 3D*, its code, data and assets belong to Nintendo and Grezzo, and nothing here grants
+any rights to them.
