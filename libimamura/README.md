@@ -9,6 +9,8 @@ A library that stands in for the Nintendo 3DS, so that code written for it can r
 | `imamura/time.h` | the 3DS's tick counter and screen frames, on the host's clock or on one moved by hand |
 | `imamura/video.h` | the two screens, in one window at a whole-number scale |
 | `imamura/input.h` | the buttons, Circle Pad, touch screen and motion sensors, from a keyboard, a mouse and controllers, by a table the user can change |
+| `imamura/image.h` | reads the files of a game from a decrypted image of its cartridge |
+| `imamura/sha256.h` | the SHA-256 of a stream of bytes |
 | `imamura/audio.h` | sound output, in blocks of the size and rate the 3DS's sound processor uses |
 | `imamura/record.h` | stand-ins that record the calls to console functions nothing provides yet |
 

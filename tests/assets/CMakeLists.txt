@@ -1,0 +1,18 @@
+# Tests of what reads the game's files. They make the files they need.
+set(LIBRARY_TESTS "${CMAKE_SOURCE_DIR}/libimamura/tests")
+
+add_executable(write_test_image write_test_image.cpp)
+target_include_directories(write_test_image PRIVATE "${LIBRARY_TESTS}")
+target_link_libraries(write_test_image PRIVATE libimamura)
+add_test(NAME extract.other_game COMMAND "${CMAKE_COMMAND}" -DWRITER=$<TARGET_FILE:write_test_image>
+    -DPROGRAM=$<TARGET_FILE:imamura_extract> -DFOLDER=${CMAKE_CURRENT_BINARY_DIR}
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/other_game.cmake")
+
+# These need the player's own copy of the game: IMAMURA_IMAGE=<image> ctest -L local
+add_executable(local_test local_test.cpp)
+target_include_directories(local_test PRIVATE "${LIBRARY_TESTS}")
+target_link_libraries(local_test PRIVATE assets)
+foreach(case formats)
+    add_test(NAME local.${case} COMMAND local_test ${case})
+    set_tests_properties(local.${case} PROPERTIES LABELS local SKIP_RETURN_CODE 77 TIMEOUT 600)
+endforeach()

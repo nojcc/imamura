@@ -39,6 +39,20 @@ if(IMAMURA_PROGRAM)
     set_tests_properties(version PROPERTIES PASS_REGULAR_EXPRESSION "Imamura ${PROJECT_VERSION}")
 endif()
 
+# What reads the game's own formats, and the program that uses it on the player's copy.
+add_library(assets STATIC src/assets/version.cpp)
+target_include_directories(assets PUBLIC src)
+target_link_libraries(assets PUBLIC libimamura)
+add_executable(imamura_extract src/extract/main.cpp)
+target_link_libraries(imamura_extract PRIVATE assets)
+foreach(target assets imamura_extract)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra)
+    endif()
+endforeach()
+
 # The 3DS system calls the game makes itself.
 add_library(compat OBJECT src/compat/system_calls.cpp)
 target_include_directories(compat PUBLIC src)
@@ -91,6 +105,7 @@ target_include_directories(headers_test PRIVATE mm3d-decomp/include)
 target_link_libraries(headers_test PRIVATE libimamura)
 add_test(NAME headers COMMAND headers_test)
 
+add_subdirectory(tests/assets)
 add_subdirectory(tests/game)
 
 add_test(NAME bindings_check

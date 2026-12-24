@@ -25,6 +25,22 @@ cmake --build build
 ctest --test-dir build
 ```
 
+## Reading your copy of the game
+
+`imamura_extract` takes a decrypted `.3ds`, `.cci` or `.cxi` image of the USA 1.1 version and refuses any other. This
+lists the files in it:
+
+```bash
+./build/imamura_extract --list game.3ds
+```
+
+[docs/asset_tools.md](docs/asset_tools.md) describes the formats of the files. To run the tests that need the game
+too, name the image. They print counts only, and are skipped without it:
+
+```bash
+IMAMURA_IMAGE=game.3ds ctest --test-dir build -L local --verbose
+```
+
 ## How much of the decompilation compiles
 
 `tools/compile_report.py` compiles the decompilation's matched code for 64-bit ARM and prints how much of it compiles,
@@ -60,6 +76,8 @@ prints how many functions are provided.
 | `mm3d-decomp/` | the decompilation, as a git submodule; never changed here |
 | `libimamura/` | the library that stands in for the 3DS; it builds on its own and never refers to the game |
 | `src/` | the port |
+| `src/assets/` | reads the game's own file formats |
+| `src/extract/` | the program that reads your copy of the game |
 | `src/bindings/` | joins the game's functions to libimamura |
 | `src/compat/` | what the decompilation needs from its original compiler, for clang and GCC |
 | `src/platform/` | the platform interface, with one directory per platform; the only place for platform-specific code |
