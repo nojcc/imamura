@@ -2,7 +2,7 @@
 add_executable(viewer_test viewer_test.cpp)
 target_include_directories(viewer_test PRIVATE "${CMAKE_SOURCE_DIR}/libimamura/tests")
 target_link_libraries(viewer_test PRIVATE viewer SDL3::SDL3-static)
-foreach(case lists keys repeats moves levels alpha details missing make)
+foreach(case lists keys repeats moves levels alpha details letters missing make)
     add_test(NAME viewer.${case} COMMAND viewer_test ${case})
     set_tests_properties(viewer.${case} PROPERTIES TIMEOUT 60)
 endforeach()

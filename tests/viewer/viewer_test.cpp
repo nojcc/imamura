@@ -148,6 +148,12 @@ class Picture {
     int scale;
 };
 
+static void OpenTestWindow() {
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+    CHECK(OpenWindow("test"));
+}
+
 class Session {
   public:
     explicit Session(const std::string& name, int first = 0)
@@ -224,9 +230,7 @@ class Session {
 
   private:
     static Textures::Collection& Open(Textures::Collection& collection) {
-        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
-        SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
-        CHECK(OpenWindow("test"));
+        OpenTestWindow();
         return collection;
     }
 
@@ -388,6 +392,39 @@ static void Details() {
     CHECK(picture.GetTouch(88, 96 + 2) == lit && picture.GetTouch(88, 96 + 1) != lit);
 }
 
+// The letters with a tail go below the line the others stand on, and small ones without a stem are lower than capitals.
+// Otherwise p looks like P.
+static void Letters() {
+    const std::string name = "gjpqy_acemnorsuvwxz_bdfhiklt_GJPQY.ctxb";
+    const fs::path folder = "made_up_textures_letters";
+    fs::remove_all(folder);
+    WriteFile(folder / name, MakeTextureFile(Plain("", 1)));
+    Textures::Collection collection(folder);
+    CHECK(collection.GetCount() == 1);
+    OpenTestWindow();
+    Textures::Viewer viewer(collection, 0);
+    CHECK(UpdateWindow());
+    viewer.RunFrame();
+
+    const Picture picture("letters.png");
+    for (std::size_t i = 0; i < name.size(); i++) {
+        int first = -1;
+        int last = -1;
+        for (int row = 0; row < 10; row++) {
+            for (int column = 0; column < 5; column++) {
+                if (picture.GetTouch(8 + 6 * static_cast<int>(i) + column, 8 + row) != kBackground) {
+                    first = first < 0 ? row : first;
+                    last = row;
+                }
+            }
+        }
+        const auto isOneOf = [&](const char* letters) { return std::strchr(letters, name[i]) != nullptr; };
+        CHECK(last == (isOneOf("gjpqy") ? 8 : 6));
+        CHECK(!isOneOf("gpqyacemnorsuvwxz") || first == 2);
+        CHECK(!isOneOf("GJPQYbdfhkl") || first == 0);
+    }
+}
+
 // A file that is gone when its texture is to be shown
 static void Missing() {
     Session session("missing");
@@ -405,8 +442,8 @@ static void MakeForProgram() {
 
 int main(int argc, char** argv) {
     const TestCase cases[] = {
-        {"lists", Lists},   {"keys", Keys},       {"repeats", Repeats}, {"moves", Moves},         {"levels", Levels},
-        {"alpha", Alpha},   {"details", Details}, {"missing", Missing}, {"make", MakeForProgram},
+        {"lists", Lists}, {"keys", Keys},       {"repeats", Repeats}, {"moves", Moves},     {"levels", Levels},
+        {"alpha", Alpha}, {"details", Details}, {"letters", Letters}, {"missing", Missing}, {"make", MakeForProgram},
     };
     return RunCase(cases, argc, argv);
 }
