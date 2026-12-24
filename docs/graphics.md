@@ -1,7 +1,8 @@
 # The game's graphics
 
 How the game draws on the 3DS, and a design for drawing the same on other systems, first on macOS. The counts are of the
-USA 1.1 version. Nothing from "The parts" on exists yet.
+USA 1.1 version. Of "The parts", the
+graphics memory and the list reader exist, and nothing draws yet.
 
 ## In short
 
