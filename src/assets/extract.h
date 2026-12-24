@@ -22,4 +22,10 @@ std::string Extract(Imamura::Image* image, const GameVersion& version, const std
 // manifest.
 std::string CheckFolder(const std::filesystem::path& folder, const GameVersion& version);
 
+// The folder the programs use when they are not given one. Empty when the system has no place for data.
+std::filesystem::path GetDefaultFolder();
+
+// Where Extract puts the files themselves in the folder it makes.
+std::filesystem::path GetFilesFolder(const std::filesystem::path& folder);
+
 } // namespace Assets

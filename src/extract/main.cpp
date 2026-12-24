@@ -5,7 +5,6 @@
 #include <string>
 
 #include "assets/extract.h"
-#include "imamura/storage.h"
 
 static void List(const Imamura::Image* image) {
     unsigned long long total = 0;
@@ -58,18 +57,9 @@ int main(int argc, char** argv) {
     } else if (isListing) {
         List(image);
     } else {
-        std::filesystem::path folder;
-        char data[4096];
-        if (output) {
-            folder = output;
-        } else if (Imamura::GetDataFolder("Imamura", data, sizeof(data))) {
-            folder = std::filesystem::path(reinterpret_cast<const char8_t*>(data)) / "game";
-        } else {
-            error = "the system gives no folder for data; name one with --output";
-        }
-        if (error.empty()) {
-            error = Assets::Extract(image, Assets::kUsa11, folder, ShowProgress);
-        }
+        const std::filesystem::path folder = output ? output : Assets::GetDefaultFolder();
+        error = folder.empty() ? "the system gives no folder for data; name one with --output"
+                               : Assets::Extract(image, Assets::kUsa11, folder, ShowProgress);
         if (error.empty()) {
             std::printf("The game's files are in %s\n", folder.string().c_str());
         } else {

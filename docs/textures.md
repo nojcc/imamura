@@ -1,22 +1,15 @@
 # The game's textures
 
-Where the textures of the game are, how they are turned into plain pixels, and a program to look at them. This page is
-the design. What of it exists is listed under "What is built". The counts are of the USA 1.1 version.
+Where the textures of the game are, how they are turned into plain pixels, and a program to look at them. The
+counts are of the USA 1.1 version.
 
 ## In short
 
 - The game's files hold **9,259 textures**, 5,986 of them different, and the three sheets of the font.
 - They use 10 of the 14 pixel formats of the 3DS's graphics chip, and the font one more. **88% are ETC1 or ETC1A4.**
 - Every one is described by the same 36-byte entry, whatever file it is in, so one reader finds them all.
-- The decoder goes in libimamura, because the formats belong to the 3DS. Finding textures in the game's files goes in
+- The decoder is in libimamura, because the formats belong to the 3DS. What finds textures in the game's files is in
   `src/assets/`.
-
-## What is built
-
-- The decoder, in libimamura.
-- The reader, in `src/assets/`.
-
-The viewer does not exist yet.
 
 ## Where they are
 
@@ -67,7 +60,7 @@ The other holders lead to a `cmb` or a `ctxb`, by offsets in the file:
 | `GZFX` | A table of sheets in place of the entry: an offset, a width and a height each. The offset of the table is at +8, the size of a row at +0x0A and the number of rows at +0x10. The number at +0x1C stands for the format, and is 2 in the only font |
 
 In all 9,259, the size is exactly what the format, width, height and levels give. Both sides are powers of two, from 8
-by 8 to 512 by 1024. 5,841 have two to four levels.
+to 1024. 5,841 have two to four levels.
 
 ## Which formats
 
@@ -189,8 +182,8 @@ It has no way to save a picture. `tools/check_game_files.py` refuses pictures in
   sanitizer.
 - **Finding textures:** made `ctxb`, `cmb`, `JSLD`, `gfb` and `GZFX` files, alone and in an archive, whole and damaged
   at every byte.
-- **The viewer:** it runs without a screen on a made folder, steps through the textures with simulated keys, and the
-  test compares what the window shows.
+- **The viewer:** it runs without a screen on a made folder, simulated keys and clicks work it, and the test compares
+  what the window shows.
 
 **On a machine with the game,** labelled `local` and skipped without `IMAMURA_IMAGE`: every level of every texture is
 decoded, 20,442 images and 272 million pixels, plus the font. It checks the counts on this page and prints only them.

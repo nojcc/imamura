@@ -44,6 +44,17 @@ too, name the image. They print counts only, and are skipped without it:
 IMAMURA_IMAGE=game.3ds ctest --test-dir build -L local --verbose
 ```
 
+## Looking at the textures
+
+`imamura_textures` shows the textures in that folder. The arrow keys go to the next texture or file, and the touch
+screen lists the other keys. A name, or part of one, starts at the first texture that has it:
+
+```bash
+./build/imamura_textures z2_town_0
+```
+
+[docs/textures.md](docs/textures.md) describes the keys, where the textures are and how they are decoded.
+
 ## How much of the decompilation compiles
 
 `tools/compile_report.py` compiles the decompilation's matched code for 64-bit ARM and prints how much of it compiles,
@@ -81,6 +92,7 @@ prints how many functions are provided.
 | `src/` | the port |
 | `src/assets/` | reads the game's own file formats |
 | `src/extract/` | the program that reads your copy of the game |
+| `src/viewer/` | the program that shows the textures in it |
 | `src/bindings/` | joins the game's functions to libimamura |
 | `src/compat/` | what the decompilation needs from its original compiler, for clang and GCC |
 | `src/platform/` | the platform interface, with one directory per platform; the only place for platform-specific code |

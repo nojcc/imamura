@@ -39,14 +39,18 @@ if(IMAMURA_PROGRAM)
     set_tests_properties(version PROPERTIES PASS_REGULAR_EXPRESSION "Imamura ${PROJECT_VERSION}")
 endif()
 
-# What reads the game's own formats, and the program that uses it on the player's copy.
+# What reads the game's own formats, and the programs that read the player's copy and show its textures.
 add_library(assets STATIC src/assets/archive.cpp src/assets/compression.cpp src/assets/extract.cpp src/assets/textures.cpp
     src/assets/version.cpp)
 target_include_directories(assets PUBLIC src)
 target_link_libraries(assets PUBLIC libimamura)
 add_executable(imamura_extract src/extract/main.cpp)
 target_link_libraries(imamura_extract PRIVATE assets)
-foreach(target assets imamura_extract)
+add_library(viewer STATIC src/viewer/collection.cpp src/viewer/viewer.cpp)
+target_link_libraries(viewer PUBLIC assets)
+add_executable(imamura_textures src/viewer/main.cpp)
+target_link_libraries(imamura_textures PRIVATE viewer)
+foreach(target assets viewer imamura_extract imamura_textures)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4)
     else()
@@ -108,6 +112,7 @@ add_test(NAME headers COMMAND headers_test)
 
 add_subdirectory(tests/assets)
 add_subdirectory(tests/game)
+add_subdirectory(tests/viewer)
 
 add_test(NAME bindings_check
     COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/tests/bindings_check_test.py")

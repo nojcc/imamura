@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "assets/compression.h"
+#include "imamura/storage.h"
 
 namespace fs = std::filesystem;
 
@@ -180,6 +181,18 @@ std::string CheckFolder(const fs::path& folder, const GameVersion& version) {
         }
     }
     return "";
+}
+
+fs::path GetDefaultFolder() {
+    char data[4096];
+    if (!Imamura::GetDataFolder("Imamura", data, sizeof(data))) {
+        return {};
+    }
+    return fs::path(reinterpret_cast<const char8_t*>(data)) / "game";
+}
+
+fs::path GetFilesFolder(const fs::path& folder) {
+    return folder / kFiles;
 }
 
 } // namespace Assets
