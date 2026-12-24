@@ -19,6 +19,7 @@ game's code and from counting names, sizes and headers in a copy of the game. No
 
 - `tools/check_game_files.py`, the check that keeps the game's files out of the repository. CI runs it on every commit.
 - The image reader in `libimamura/`, and `imamura_extract --list IMAGE`, which recognises the game and lists its files.
+- `imamura_extract IMAGE`, which copies the files to the folder below as they are, compressed ones included.
 
 The rest of this page is design.
 

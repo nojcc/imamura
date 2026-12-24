@@ -27,12 +27,15 @@ ctest --test-dir build
 
 ## Reading your copy of the game
 
-`imamura_extract` takes a decrypted `.3ds`, `.cci` or `.cxi` image of the USA 1.1 version and refuses any other. This
-lists the files in it:
+`imamura_extract` takes a decrypted `.3ds`, `.cci` or `.cxi` image of the USA 1.1 version and refuses any other. It
+copies the game's files, 645 MB, to a folder outside the repository, and never changes the image:
 
 ```bash
-./build/imamura_extract --list game.3ds
+./build/imamura_extract game.3ds
 ```
+
+The folder is `Imamura/game` where the system keeps applications' data: `~/Library/Application Support` on macOS,
+`~/.local/share` on Linux. `--output FOLDER` names another. `--list` shows the files without copying them.
 
 [docs/asset_tools.md](docs/asset_tools.md) describes the formats of the files. To run the tests that need the game
 too, name the image. They print counts only, and are skipped without it:

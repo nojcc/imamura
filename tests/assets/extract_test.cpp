@@ -1,0 +1,158 @@
+#include "assets/extract.h"
+
+#include <fstream>
+#include <iterator>
+#include <string>
+
+#include "image_builder.h"
+#include "test.h"
+
+namespace fs = std::filesystem;
+using namespace Imamura;
+
+static std::string HashText(const std::string& text) {
+    Sha256 hash;
+    hash.Add(text.data(), text.size());
+    unsigned char result[kSha256Size];
+    hash.Finish(result);
+    return Assets::FormatHash(result);
+}
+
+static void Write(const fs::path& path, const std::string& contents) {
+    fs::create_directories(path.parent_path());
+    std::ofstream(path, std::ios::binary) << contents;
+}
+
+static std::string Read(const fs::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    CHECK(file);
+    return {std::istreambuf_iterator<char>(file), {}};
+}
+
+// A made-up game in an image file, in a folder of its own.
+struct Game {
+    fs::path folder;
+    std::string codeHash, filesHash;
+    Assets::GameVersion version;
+    Image* image = nullptr;
+
+    explicit Game(const char* name) : folder(fs::current_path() / "made_up_games" / name) {
+        fs::remove_all(folder);
+        ImageBuilder builder;
+        builder.files = {{"/a/deep/one", std::string(3000, '1')}, {"/a/two", ""}, {"/three", "33"}};
+        std::string all;
+        for (const auto& [path, data] : builder.files) {
+            all += path + '\0' + data;
+        }
+        codeHash = HashText(builder.code);
+        filesHash = HashText(all);
+        version = {"Made-up Game 1.0", "test-1.0", builder.titleId, codeHash.c_str(), filesHash.c_str()};
+        Write(folder / "image", builder.Build());
+        const char* error = nullptr;
+        image = OpenImage((folder / "image").string().c_str(), &error);
+        CHECK(image);
+    }
+    ~Game() { CloseImage(image); }
+
+    fs::path Output() const { return folder / "output"; }
+    std::string Extract() { return Assets::Extract(image, version, Output()); }
+    // Nothing but the image and, if it is there, the output.
+    bool IsClean() const {
+        return !fs::exists(folder / "output.partial") && !fs::exists(folder / "output.old");
+    }
+};
+
+static void Copies() {
+    Game game("copies");
+    int calls = 0;
+    // A separator at the end changes nothing.
+    CHECK(Assets::Extract(game.image, game.version, game.Output() / "", [&](int done, int count) {
+        CHECK(done == ++calls && count == 3);
+    }) == "");
+    CHECK(calls == 3 && game.IsClean());
+    CHECK(Read(game.Output() / "romfs/a/deep/one") == std::string(3000, '1'));
+    CHECK(Read(game.Output() / "romfs/a/two") == "" && Read(game.Output() / "romfs/three") == "33");
+    CHECK(Read(game.Output() / "manifest.txt") == "imamura-game 1\ntest-1.0\n3000 /a/deep/one\n0 /a/two\n2 /three\n");
+    CHECK(std::distance(fs::directory_iterator(game.Output()), {}) == 2);
+    CHECK(Assets::CheckFolder(game.Output(), game.version) == "");
+}
+
+static void Replaces() {
+    Game game("replaces");
+    CHECK(game.Extract() == "");
+    Write(game.Output() / "romfs/extra", "from before");
+    // What a stopped run leaves
+    Write(game.folder / "output.partial/unfinished", "");
+    Write(game.folder / "output.partial/romfs/half", "half");
+    CHECK(game.Extract() == "" && game.IsClean());
+    CHECK(!fs::exists(game.Output() / "romfs/extra") && !fs::exists(game.Output() / "romfs/half"));
+
+    fs::remove_all(game.Output());
+    fs::create_directory(game.Output());
+    CHECK(game.Extract() == "");
+}
+
+static void LeavesOthers() {
+    for (const char* name : {"output", "output.partial", "output.old"}) {
+        Game game("leaves_others");
+        Write(game.folder / name / "mine.txt", "mine");
+        CHECK(game.Extract().find("not made by this program") != std::string::npos);
+        CHECK(Read(game.folder / name / "mine.txt") == "mine");
+    }
+    {
+        // Something of the player's in a folder that was extracted
+        Game game("leaves_others");
+        CHECK(game.Extract() == "");
+        Write(game.Output() / "image.3ds", "mine");
+        CHECK(game.Extract().find("not made by this program") != std::string::npos);
+        CHECK(Read(game.Output() / "image.3ds") == "mine");
+    }
+    Game game("leaves_others");
+    Write(game.Output(), "a file");
+    CHECK(game.Extract().find("not made by this program") != std::string::npos);
+    CHECK(Read(game.Output()) == "a file");
+}
+
+static void Refuses() {
+    Game game("refuses");
+    CHECK(game.Extract() == "");
+    const std::string manifest = Read(game.Output() / "manifest.txt");
+    const Assets::GameVersion good = game.version;
+
+    game.version.titleId++;
+    CHECK(game.Extract().find("it is title 0004000000ABCDEF (CTR-P-TEST), not Made-up Game 1.0") == 0);
+    game.version = good;
+    game.version.codeHash = good.filesHash;
+    CHECK(game.Extract().find("another version of the game") != std::string::npos);
+    game.version = good;
+    game.version.filesHash = good.codeHash;
+    CHECK(game.Extract().find("damaged") != std::string::npos);
+    // The folder from before is still there.
+    CHECK(game.IsClean() && Read(game.Output() / "manifest.txt") == manifest);
+    CHECK(Assets::CheckFolder(game.Output(), good) == "");
+}
+
+static void Check() {
+    Game game("check");
+    const auto fails = [&](const char* expected) {
+        return Assets::CheckFolder(game.Output(), game.version).find(expected) != std::string::npos;
+    };
+    CHECK(fails("does not hold the game's files"));
+    CHECK(game.Extract() == "");
+    Write(game.Output() / "romfs/three", "333");
+    CHECK(fails("/three is missing"));
+    fs::remove(game.Output() / "romfs/three");
+    CHECK(fails("/three is missing"));
+    game.version.id = "test-1.1";
+    CHECK(fails("does not hold Made-up Game"));
+    Write(game.Output() / "manifest.txt", "imamura-game 0\ntest-1.1\n");
+    CHECK(fails("another version of the program"));
+}
+
+int main(int argc, char** argv) {
+    const TestCase cases[] = {
+        {"copies", Copies},   {"replaces", Replaces}, {"leaves_others", LeavesOthers},
+        {"refuses", Refuses}, {"check", Check},
+    };
+    return RunCase(cases, argc, argv);
+}

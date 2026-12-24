@@ -24,6 +24,12 @@ foreach(program image_test video_test input_test motion_test audio_test)
     target_include_directories(${program} PRIVATE ../src)
     target_link_libraries(${program} PRIVATE SDL3::SDL3-static)
 endforeach()
+add_cases(storage_test folder)
+# The variables that move the home folder on Linux and macOS
+set(TEST_HOME "${CMAKE_CURRENT_BINARY_DIR}/home")
+file(MAKE_DIRECTORY "${TEST_HOME}")
+set_tests_properties(storage_test.folder PROPERTIES ENVIRONMENT
+    "IMAMURA_TEST_HOME=${TEST_HOME};XDG_DATA_HOME=${TEST_HOME};CFFIXED_USER_HOME=${TEST_HOME}")
 add_cases(record_test table calls summary strict)
 set_tests_properties(record_test.summary PROPERTIES
     PASS_REGULAR_EXPRESSION "2  0x000200  video     Second \\(0x7\\).*1  0x000300  +not in the table \\(\\)")

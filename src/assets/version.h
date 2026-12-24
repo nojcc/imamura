@@ -11,7 +11,8 @@ struct GameVersion {
     const char* name;  // for people
     const char* id;    // for files
     unsigned long long titleId;
-    const char* codeHash; // SHA-256 of the executable as the image stores it, in hexadecimal
+    const char* codeHash;  // SHA-256 of the executable as the image stores it, in hexadecimal
+    const char* filesHash; // of the path, a null character and the contents of every file, sorted by path
 };
 
 extern const GameVersion kUsa11;

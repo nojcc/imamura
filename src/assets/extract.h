@@ -1,0 +1,25 @@
+// Copies the game's files from an image to a folder.
+#pragma once
+
+#include <filesystem>
+#include <functional>
+#include <string>
+
+#include "assets/version.h"
+
+namespace Assets {
+
+// Called with how many files are done, and how many there are.
+using Progress = std::function<void(int done, int count)>;
+
+// Makes the folder: the files under romfs/, and manifest.txt. They are written to a folder beside it, which takes its
+// name once everything is there and the files have the version's hash. Replaces a folder an earlier call made, and
+// refuses to touch any other that is not empty. Returns why it failed, or an empty string.
+std::string Extract(Imamura::Image* image, const GameVersion& version, const std::filesystem::path& folder,
+                    const Progress& progress = {});
+
+// Why the folder does not hold every file of that version, or an empty string. Compares the files' sizes with the
+// manifest.
+std::string CheckFolder(const std::filesystem::path& folder, const GameVersion& version);
+
+} // namespace Assets

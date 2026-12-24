@@ -8,11 +8,19 @@ add_test(NAME extract.other_game COMMAND "${CMAKE_COMMAND}" -DWRITER=$<TARGET_FI
     -DPROGRAM=$<TARGET_FILE:imamura_extract> -DFOLDER=${CMAKE_CURRENT_BINARY_DIR}
     -P "${CMAKE_CURRENT_SOURCE_DIR}/other_game.cmake")
 
+add_executable(extract_test extract_test.cpp)
+target_include_directories(extract_test PRIVATE "${LIBRARY_TESTS}")
+target_link_libraries(extract_test PRIVATE assets)
+foreach(case copies replaces leaves_others refuses check)
+    add_test(NAME extract.${case} COMMAND extract_test ${case})
+    set_tests_properties(extract.${case} PROPERTIES TIMEOUT 60)
+endforeach()
+
 # These need the player's own copy of the game: IMAMURA_IMAGE=<image> ctest -L local
 add_executable(local_test local_test.cpp)
 target_include_directories(local_test PRIVATE "${LIBRARY_TESTS}")
 target_link_libraries(local_test PRIVATE assets)
-foreach(case formats)
+foreach(case formats extract)
     add_test(NAME local.${case} COMMAND local_test ${case})
     set_tests_properties(local.${case} PROPERTIES LABELS local SKIP_RETURN_CODE 77 TIMEOUT 600)
 endforeach()

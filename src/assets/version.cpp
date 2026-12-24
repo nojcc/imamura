@@ -9,6 +9,7 @@ const GameVersion kUsa11 = {
     "us-1.1",
     0x0004000000125500,
     "cc25b988602785fb58cd59db4c849cb077574f20999abe817792fc991a486566",
+    "36f34d14637dd28b95d95eedab061511b543949bae33fa0ff5ac2e8748723dac",
 };
 
 std::string FormatHash(const unsigned char (&hash)[Imamura::kSha256Size]) {

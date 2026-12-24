@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-#include "assets/version.h"
+#include "assets/extract.h"
 #include "test.h"
 
 using namespace Imamura;
@@ -54,12 +54,23 @@ static void Formats() {
     CHECK(counts[0] == 515 && counts[1] == 400 && counts[2] == 242);
 }
 
+// Extracts the game, checks the folder and removes it again.
+static void Extract() {
+    const std::filesystem::path folder = std::filesystem::current_path() / "local_test_game";
+    Image* image = Open();
+    const std::string error = Assets::Extract(image, Assets::kUsa11, folder);
+    std::printf("%s\n", error.empty() ? "extracted" : error.c_str());
+    CHECK(error.empty() && Assets::CheckFolder(folder, Assets::kUsa11) == "");
+    CloseImage(image);
+    std::filesystem::remove_all(folder);
+}
+
 int main(int argc, char** argv) {
     imagePath = std::getenv("IMAMURA_IMAGE");
     if (!imagePath || !*imagePath) {
         std::printf("IMAMURA_IMAGE is not set\n");
         return 77;
     }
-    const TestCase cases[] = {{"formats", Formats}};
+    const TestCase cases[] = {{"formats", Formats}, {"extract", Extract}};
     return RunCase(cases, argc, argv);
 }
