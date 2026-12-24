@@ -1,8 +1,7 @@
 # The game's graphics
 
 How the game draws on the 3DS, and a design for drawing the same on other systems, first on macOS. The counts are of the
-USA 1.1 version. Of "The parts", the
-graphics memory and the list reader exist, and nothing draws yet.
+USA 1.1 version. "The parts" says what of it exists.
 
 ## In short
 
@@ -171,14 +170,14 @@ view.
 
 All of them belong in libimamura, because they are about the 3DS and not about this game.
 
-| Part | What it does |
-|---|---|
-| Graphics memory | One block that stands for the two areas above. An address in it has a physical address of 32 bits and the other way round, so the lists stay as they are on 64-bit |
-| List writer | The library's 78 functions. They write the same commands into the same list, so the order between them and the game's own is kept |
-| List reader | Follows a list and its jumps, keeps the registers, and gives a description of each draw. It checks every address and number |
-| Vertex programs | Reads a `DVLB` and decodes its instructions. Writing them for a graphics card is a part of its own, one for each language |
-| Pixel program | One program for all materials. It gets the stages, the lighting and the fog as data |
-| Drawing | Pipelines, buffers and textures of SDL's GPU API, the display transfers and the window |
+| Part | What it does | Exists |
+|---|---|---|
+| Graphics memory | One block that stands for the two areas above. An address in it has a physical address of 32 bits and the other way round, so the lists stay as they are on 64-bit | yes |
+| List writer | The library's 78 functions. They write the same commands into the same list, so the order between them and the game's own is kept | no |
+| List reader | Follows a list and its jumps, keeps the registers, and gives a description of each draw. It checks every address and number | yes |
+| Vertex programs | Reads a `DVLB` and decodes its instructions. Writing them for a graphics card is a part of its own, one for each language | yes, for Metal |
+| Pixel program | One program for all materials. It gets the stages, the lighting and the fog as data | without lighting and fog |
+| Drawing | Pipelines, buffers and textures of SDL's GPU API, the display transfers and the window | yes, but the window shows pictures that were read back |
 
 - **One pixel program, not 1,421.** Making a program while the game runs stops the picture for a moment. With one, only
   the 47 fixed settings and the programs for vertices make different pipelines. Special versions for common materials
@@ -188,8 +187,12 @@ All of them belong in libimamura, because they are about the 3DS and not about t
 - **Textures** go through the decoder that exists and are kept by address, size and format. The game tells the driver
   which memory it changed (`0x13F2E8`), and fills and copies name theirs. Those are the moments to decode again.
 - **Pictures drawn earlier** can be textures later, as in `0x125A74`. A texture whose address is that of a drawn picture
-  uses the picture.
+  uses the picture. This is not built.
 - **The window** draws with SDL's simpler renderer now. It has to use the GPU API for both screens instead.
+- **What is missing is named.** A draw that needs something that does not exist, such as fog, is left out, and the
+  library says what it needed. It is not drawn wrongly.
+- **Depth** has 32 bits as a floating-point number where the card has no 24-bit format, as on Apple's. Two surfaces that
+  are almost in the same place can come out in another order than on the 3DS.
 
 ## Translating the shader programs
 
@@ -205,7 +208,8 @@ The result is text in Metal's shading language, which SDL takes as it is, so no 
 for Metal, fed by the same decoded program.
 
 - **Structure.** A program's calls name a range of instructions, and each range becomes a function. There are four jumps
-  in the five programs, all forward: two in `GzwShader`, and two in the geometry program, which is not translated.
+  in the five programs, all forward: two in `GzwShader`, and two in the geometry program, which is not translated. The two in `GzwShader` overlap, so they
+  can't be written as branches: a jump sets the position to go on at, and each part after it checks that.
 - **Numbers.** The chip's numbers have 24 bits and the graphics card's 32, so the last digits can differ. The chip also
   gives 0 for 0 times infinity, and the translation has to as well.
 - **Depth.** The chip's depth goes from -1 to 0 where the card's goes from 0 to 1. The last instruction of every

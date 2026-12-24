@@ -80,6 +80,7 @@ static void Textures() {
     registers[kTexture0 + 3] = 0x1E00 | 3 << 16 | 1 << 24; // 2 levels larger, levels 1 to 3
     registers[kTexture0 + 4] = kData / 8;
     registers[kTexture0Format] = 12;
+    registers[kStage0] = 0x00050003;
     Settings settings;
     CHECK(ReadSettings(state, &settings).empty());
     const TextureSettings& first = settings.textures[0];
@@ -89,6 +90,9 @@ static void Textures() {
     CHECK(first.wrapX == Wrap::kRepeat && first.wrapY == Wrap::kMirror);
     CHECK(first.levels == 4 && first.firstLevel == 1 && first.levelBias == -2);
     CHECK(first.coordinates == 0 && settings.textures[2].coordinates == 1);
+    registers[kStage0] = 0x000F0003; // no stage uses the third one any more
+    CHECK(ReadSettings(state, &settings).empty());
+    CHECK(settings.textures[0].isOn && !settings.textures[2].isOn);
 }
 
 static void Tests() {

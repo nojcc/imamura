@@ -7,6 +7,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include "graphics/draw.h"
 #include "imamura/graphics.h"
 
 namespace Imamura {
@@ -87,6 +88,7 @@ bool OpenGraphics() {
 
 void CloseGraphics() {
     if (device) {
+        ForgetDrawings();
         SDL_DestroyGPUDevice(device);
         device = nullptr;
         SDL_QuitSubSystem(SDL_INIT_VIDEO);

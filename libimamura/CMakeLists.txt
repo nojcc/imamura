@@ -18,8 +18,11 @@ add_library(libimamura STATIC
     src/audio/audio.cpp
     src/graphics/commands.cpp
     src/graphics/device.cpp
+    src/graphics/draw.cpp
     src/graphics/list.cpp
     src/graphics/memory.cpp
+    src/graphics/metal.cpp
+    src/graphics/program.cpp
     src/graphics/settings.cpp
     src/graphics/shader_file.cpp
     src/graphics/vertices.cpp

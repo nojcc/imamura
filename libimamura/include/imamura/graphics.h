@@ -9,6 +9,29 @@ namespace Imamura {
 bool OpenGraphics();
 void CloseGraphics();
 
+// These stand for the requests the chip takes. They need OpenGraphics, and only one thread may call them at a time. The
+// addresses are the chip's; commands.h has the memory they are in.
+
+// Runs a command list. False, with the reason on the error output, when a part of it can't be run or drawn. What comes
+// before that part is drawn. A draw that needs something the library does not have, such as fog, is left out.
+bool RunCommandList(unsigned address, unsigned size);
+
+// Names what the draws that were left out so far needed. Null from the number of names on.
+const char* GetMissingFeature(int index);
+
+// Fills memory with a value of 2, 3 or 4 bytes, up to the end address, which is not filled. This is how the chip clears
+// the pictures it draws to; only a fill of a whole picture does that here. False when that is not in the graphics
+// memory.
+bool FillGraphicsMemory(unsigned address, unsigned end, unsigned value, int valueSize);
+
+// Says that memory has changed. The library keeps textures as they were when they were first used, until then.
+void FlushGraphicsMemory(unsigned address, unsigned size);
+
+// Copies a drawn picture the way it goes to a screen: turned, because the 3DS's screens lie on their side, so that its
+// height becomes the width. With isHalved, each two pixels that end up above each other become one. Writes 4 bytes a
+// pixel from the top left along the rows, as ShowImages takes them. False when nothing of that size was drawn there.
+bool TransferPicture(unsigned address, int width, int height, bool isHalved, unsigned char* pixels);
+
 } // namespace Imamura
 
 #endif

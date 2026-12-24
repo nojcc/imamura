@@ -176,8 +176,9 @@ std::vector<const char*> ReadSettings(const State& state, Settings* settings) {
     needs(GetBits(registers[kColorFormat], 16, 3) != 0, "pictures of other formats than RGBA8");
     needs(GetBits(registers[kScissor], 0, 2) == 1, "a scissor that keeps what is outside");
     for (int i = 0; i < kTextureCount; i++) {
-        const TextureSettings& texture = settings->textures[i];
-        if (texture.isOn && sources & 1 << (3 + i)) {
+        TextureSettings& texture = settings->textures[i];
+        texture.isOn = texture.isOn && sources & 1u << (3 + i);
+        if (texture.isOn) {
             needs(texture.wrapX == Wrap::kBorder || texture.wrapY == Wrap::kBorder, "borders of textures");
             needs(i == 0 && GetBits(registers[kTexture0 + 2], 28, 3) != 0, "cube, shadow and projected textures");
         }

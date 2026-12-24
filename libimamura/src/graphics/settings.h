@@ -45,7 +45,7 @@ constexpr int kTextureCount = 3;
 constexpr int kStageCount = 6;
 
 struct TextureSettings {
-    bool isOn;
+    bool isOn; // and used by a stage
     unsigned address;
     unsigned format;
     int width;
