@@ -64,6 +64,8 @@ enum Register {
     kColorAddress = 0x11D,
     kPictureSize = 0x11E,
 
+    kPixelLightingOff = 0x1C6, // the opposite of kPixelLighting. The chip wants both
+
     kVertexBase = 0x200, // then the kinds of the attributes, in two
     kVertexArray0 = 0x203, // offset, attributes, attributes and size; three registers for each of 12 arrays
     kIndices = 0x227,
@@ -81,6 +83,7 @@ enum Register {
     kJump1 = 0x23D,
     kAttributeCount = 0x242,
     kDrawingMode = 0x245, // 0 to draw, 1 to set registers
+    kSeparateTriangles = 0x253, // in its second byte, as in that of kGeometryStage: 1 for draws of separate triangles
     kTriangles = 0x25E,
     kRestartTriangles = 0x25F,
 

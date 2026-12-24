@@ -1,0 +1,333 @@
+#include "assets/model.h"
+
+#include <algorithm>
+#include <bit>
+#include <iterator>
+
+#include "assets/bytes.h"
+
+namespace Assets {
+namespace {
+
+using namespace std::string_view_literals;
+
+constexpr std::size_t kBoneSize = 0x2C;
+constexpr std::size_t kMaterialSize = 0x16C;
+constexpr std::size_t kStageSize = 0x28;
+constexpr std::size_t kMeshSize = 0x0C;
+constexpr std::size_t kAttributeSize = 0x1C;
+constexpr std::uint32_t kNoBufferChange = 0x8579;
+
+struct Number {
+    std::uint32_t inFile;
+    unsigned inChip;
+};
+
+// The game's tables at 0x6308A0 to 0x630A24
+constexpr Number kSources[] = {{0x8577, 0}, {0x6210, 1}, {0x6211, 2},  {0x84C0, 3},  {0x84C1, 4},
+                               {0x84C2, 5}, {0x84C3, 6}, {0x8579, 13}, {0x8576, 14}, {0x8578, 15}};
+constexpr Number kColorOperands[] = {{0x300, 0},  {0x301, 1},  {0x302, 2},  {0x303, 3},   {0x8580, 4},
+                                     {0x8583, 5}, {0x8581, 8}, {0x8584, 9}, {0x8582, 12}, {0x8585, 13}};
+constexpr Number kAlphaOperands[] = {{0x302, 0},  {0x303, 1},  {0x8580, 2}, {0x8583, 3},
+                                     {0x8581, 4}, {0x8584, 5}, {0x8582, 6}, {0x8585, 7}};
+constexpr Number kOperations[] = {{0x1E01, 0}, {0x2100, 1}, {0x104, 2},  {0x8574, 3}, {0x8575, 4},
+                                  {0x84E7, 5}, {0x86AE, 6}, {0x86AF, 7}, {0x6401, 8}, {0x6402, 9}};
+constexpr Number kScales[] = {{1, 0}, {2, 1}, {4, 2}};
+constexpr Number kFilters[] = {{0x2600, 0}, {0x2700, 1}, {0x2702, 2}, {0x2601, 3}, {0x2701, 4}, {0x2703, 5}};
+constexpr Number kLargeFilters[] = {{0x2600, 0}, {0x2601, 1}};
+constexpr Number kWraps[] = {{0x812F, 0}, {0x812D, 1}, {0x2901, 2}, {0x8370, 3}};
+constexpr Number kFunctions[] = {{0x200, 0}, {0x207, 1}, {0x202, 2}, {0x205, 3},
+                                 {0x201, 4}, {0x203, 5}, {0x204, 6}, {0x206, 7}};
+constexpr Number kEquations[] = {{0x8006, 0}, {0x800A, 1}, {0x800B, 2}, {0x8007, 3}, {0x8008, 4}};
+constexpr Number kFactors[] = {{0, 0},      {1, 1},      {0x300, 2},   {0x301, 3},   {0x306, 4},
+                               {0x307, 5},  {0x302, 6},  {0x303, 7},   {0x304, 8},   {0x305, 9},
+                               {0x8001, 10}, {0x8002, 11}, {0x8003, 12}, {0x8004, 13}, {0x308, 14}};
+constexpr Number kTypes[] = {{0x1400, 0}, {0x1401, 1}, {0x1402, 2}, {0x1406, 3}};
+constexpr unsigned kTypeSizes[] = {1, 1, 2, 4};
+
+// The functions throw why they fail.
+void Require(bool condition, const char* error) {
+    if (!condition) {
+        throw error;
+    }
+}
+
+class Reader {
+  public:
+    Reader(std::string_view data, Model& model) : data(data), model(model) {}
+
+    void Read() {
+        Require(data.starts_with("cmb "sv), "it is not a model");
+        // The tangents came with this version. All of the game's models have it.
+        Require(Get32(0x08) == 10, "the model has a version that is not known");
+        const std::string_view name = Get(0x10, 0x10);
+        model.name = name.substr(0, name.find('\0'));
+        indices = Get32(0x40);
+        ReadBones(GetBlock(0x24, "skl "sv));
+        if (const std::string error = ListTextures(data, model.textures); !error.empty()) {
+            throw "its textures are damaged";
+        }
+        ReadMaterials(GetBlock(0x2C, "mats"sv));
+        const std::size_t meshes = GetBlock(0x34, "sklm"sv);
+        ReadShapes(meshes + Get32(meshes + 0x0C));
+        ReadMeshes(meshes + Get32(meshes + 0x08));
+    }
+
+  private:
+    std::string_view Get(std::size_t offset, std::size_t size) const {
+        Require(Contains(data, offset, size), "an offset is outside it");
+        return data.substr(offset, size);
+    }
+    unsigned Get8(std::size_t offset) const { return static_cast<unsigned char>(Get(offset, 1)[0]); }
+    std::uint32_t Get16(std::size_t offset) const { return Read16(Get(offset, 2), 0); }
+    std::uint32_t Get32(std::size_t offset) const { return Read32(Get(offset, 4), 0); }
+    int GetSigned16(std::size_t offset) const { return static_cast<std::int16_t>(Get16(offset)); }
+    float GetFloat(std::size_t offset) const { return std::bit_cast<float>(Get32(offset)); }
+
+    template <int N> void GetFloats(std::size_t offset, float (&values)[N]) const {
+        for (int i = 0; i < N; i++) {
+            values[i] = GetFloat(offset + 4 * i);
+        }
+    }
+
+    void GetColor(std::size_t offset, float (&color)[4]) const {
+        for (int i = 0; i < 4; i++) {
+            color[i] = static_cast<float>(Get8(offset + i)) / 255;
+        }
+    }
+
+    template <int N> static unsigned GetNumber(const Number (&table)[N], std::uint32_t inFile) {
+        const Number* found = std::ranges::find(table, inFile, &Number::inFile);
+        Require(found != std::end(table), "a setting is not known");
+        return found->inChip;
+    }
+    template <int N> unsigned GetNumber16(const Number (&table)[N], std::size_t offset) const {
+        return GetNumber(table, Get16(offset));
+    }
+
+    std::size_t GetBlock(std::size_t field, std::string_view magic) const {
+        const std::size_t block = Get32(field);
+        Require(Get(block, 4) == magic, "one of its blocks is damaged");
+        return block;
+    }
+
+    // Says no early to a count that can't be, before memory is taken for it.
+    std::uint32_t GetCount(std::size_t offset, std::size_t entries, std::size_t entrySize) const {
+        const std::uint32_t count = Get32(offset);
+        Require(Contains(data, entries, std::uint64_t{count} * entrySize), "one of its lists is damaged");
+        return count;
+    }
+
+    void ReadBones(std::size_t block) {
+        model.bones.resize(GetCount(block + 8, block + 0x10, kBoneSize));
+        for (std::size_t i = 0; i < model.bones.size(); i++) {
+            const std::size_t entry = block + 0x10 + i * kBoneSize;
+            Model::Bone& bone = model.bones[i];
+            bone.parent = GetSigned16(entry + 2);
+            Require((Get16(entry) & 0xFFF) == i && bone.parent >= -1 && bone.parent < static_cast<int>(i),
+                    "a bone is not where it should be");
+            GetFloats(entry + 0x04, bone.scale);
+            GetFloats(entry + 0x10, bone.rotation);
+            GetFloats(entry + 0x1C, bone.translation);
+        }
+    }
+
+    void ReadMaterials(std::size_t block) {
+        const std::size_t entries = block + 0x0C;
+        model.materials.resize(GetCount(block + 8, entries, kMaterialSize));
+        for (std::size_t i = 0; i < model.materials.size(); i++) {
+            ReadMaterial(entries + i * kMaterialSize, entries + model.materials.size() * kMaterialSize,
+                         model.materials[i]);
+        }
+    }
+
+    void ReadMaterial(std::size_t entry, std::size_t stages, Model::Material& material) {
+        material.hasPixelLighting = Get8(entry) != 0;
+        material.hasVertexLighting = Get8(entry + 1) != 0;
+        material.hasFog = Get8(entry + 2) != 0;
+        material.hasDepthOffset = Get8(entry + 5) != 0;
+        // 3 shows both sides. The game has the front sides counterclockwise.
+        const unsigned sides = Get8(entry + 4);
+        Require(sides <= 3, "a setting is not known");
+        material.culling = sides == 3 ? 0 : sides == 1 ? 2 : 1;
+
+        const std::uint32_t textureCount = Get32(entry + 0x08);
+        const std::uint32_t coordinateCount = Get32(entry + 0x0C);
+        Require(textureCount <= 3 && coordinateCount <= 3, "a material has more textures than there can be");
+        for (std::uint32_t i = 0; i < textureCount; i++) {
+            const std::size_t use = entry + 0x10 + i * 0x18;
+            const int texture = GetSigned16(use);
+            Require(texture >= 0 && texture < static_cast<int>(model.textures.size()), "a texture is not there");
+            material.textures.push_back({texture, GetNumber16(kFilters, use + 4), GetNumber16(kLargeFilters, use + 6),
+                                         GetNumber16(kWraps, use + 8), GetNumber16(kWraps, use + 10),
+                                         GetFloat(use + 12), Get32(use + 0x10)});
+        }
+        for (std::uint32_t i = 0; i < coordinateCount; i++) {
+            const std::size_t use = entry + 0x58 + i * 0x18;
+            Model::Coordinates coordinates{};
+            coordinates.set = static_cast<int>(Get16(use));
+            coordinates.kind = static_cast<int>(Get8(use + 2));
+            Require(coordinates.set <= 2, "a texture has coordinates that are not there");
+            GetFloats(use + 0x04, coordinates.scale);
+            GetFloats(use + 0x0C, coordinates.translation);
+            coordinates.rotation = GetFloat(use + 0x14);
+            material.coordinates.push_back(coordinates);
+        }
+        GetColor(entry + 0xA4, material.ambient);
+        GetColor(entry + 0xA8, material.diffuse);
+        for (int i = 0; i < 6; i++) {
+            material.constants[i] = Get32(entry + 0xB4 + 4 * i);
+        }
+
+        const std::uint32_t stageCount = Get32(entry + 0x120);
+        Require(stageCount <= 6, "a material has more colour stages than there can be");
+        for (std::uint32_t i = 0; i < stageCount; i++) {
+            ReadStage(stages + Get16(entry + 0x124 + 2 * i) * kStageSize, material);
+        }
+
+        material.isAlphaTested = Get8(entry + 0x130) != 0;
+        material.alphaReference = Get8(entry + 0x131);
+        material.alphaFunction = GetNumber16(kFunctions, entry + 0x132);
+        material.isDepthTested = Get8(entry + 0x134) != 0;
+        material.isDepthWritten = Get8(entry + 0x135) != 0;
+        material.depthFunction = GetNumber16(kFunctions, entry + 0x136);
+        material.isBlended = Get8(entry + 0x138) != 0;
+        material.blending = GetNumber(kEquations, Get32(entry + 0x140)) |
+                            GetNumber(kEquations, Get32(entry + 0x148)) << 8 |
+                            GetNumber16(kFactors, entry + 0x13C) << 16 | GetNumber16(kFactors, entry + 0x13E) << 20 |
+                            GetNumber16(kFactors, entry + 0x144) << 24 | GetNumber16(kFactors, entry + 0x146) << 28;
+        float blendColor[4];
+        GetFloats(entry + 0x14C, blendColor);
+        material.blendColor = 0;
+        for (int i = 0; i < 4; i++) {
+            const float part = blendColor[i] >= 0 ? std::min(blendColor[i], 1.f) : 0; // 0 when it is no number
+            material.blendColor |= static_cast<unsigned>(part * 255 + 0.5f) << (8 * i);
+        }
+    }
+
+    void ReadStage(std::size_t entry, Model::Material& material) const {
+        Model::Stage stage{};
+        stage.operations = GetNumber16(kOperations, entry) | GetNumber16(kOperations, entry + 2) << 16;
+        stage.scales = GetNumber16(kScales, entry + 4) | GetNumber16(kScales, entry + 6) << 16;
+        material.hasStageBuffer |= Get16(entry + 8) != kNoBufferChange || Get16(entry + 10) != kNoBufferChange;
+        for (int i = 0; i < 3; i++) {
+            stage.sources |= GetNumber16(kSources, entry + 0x0C + 2 * i) << (4 * i) |
+                             GetNumber16(kSources, entry + 0x18 + 2 * i) << (16 + 4 * i);
+            stage.operands |= GetNumber16(kColorOperands, entry + 0x12 + 2 * i) << (4 * i) |
+                              GetNumber16(kAlphaOperands, entry + 0x1E + 2 * i) << (12 + 4 * i);
+        }
+        const std::uint32_t constant = Get32(entry + 0x24);
+        Require(constant < 6, "a colour stage has a constant that is not there");
+        stage.constant = static_cast<int>(constant);
+        material.stages.push_back(stage);
+    }
+
+    void ReadShapes(std::size_t block) {
+        Require(Get(block, 4) == "shp "sv, "one of its blocks is damaged");
+        model.shapes.resize(GetCount(block + 8, block + 0x10, 2));
+        for (std::size_t i = 0; i < model.shapes.size(); i++) {
+            ReadShape(block + Get16(block + 0x10 + 2 * i), model.shapes[i]);
+        }
+    }
+
+    void ReadShape(std::size_t block, Model::Shape& shape) {
+        Require(Get(block, 4) == "sepd"sv, "one of its blocks is damaged");
+        shape.weightCount = Get16(block + 0x120);
+        Require(shape.weightCount <= 4, "a shape has more bones for a vertex than there can be");
+        const std::uint32_t partCount = Get16(block + 8);
+        unsigned vertexCount = 0;
+        for (std::uint32_t i = 0; i < partCount; i++) {
+            Model::Part& part = shape.parts.emplace_back();
+            ReadPart(block + Get16(block + 0x124 + 2 * i), part);
+            vertexCount = std::max(vertexCount, part.vertexCount);
+        }
+
+        const std::size_t arrays = GetBlock(0x3C, "vatr"sv);
+        const unsigned flags = Get16(block + 0x0A);
+        const unsigned counts[] = {3, 3, 3, 4, 2, 2, 2, shape.weightCount, shape.weightCount};
+        for (std::size_t i = 0; i < Model::kAttributeCount; i++) {
+            const std::size_t entry = block + 0x24 + i * kAttributeSize;
+            Model::Attribute& attribute = shape.attributes[i];
+            attribute = {};
+            attribute.isPresent = (flags >> i & 1) != 0 && counts[i] != 0;
+            if (!attribute.isPresent) {
+                continue;
+            }
+            attribute.scale = GetFloat(entry + 4);
+            attribute.type = GetNumber16(kTypes, entry + 8);
+            attribute.count = counts[i];
+            attribute.isConstant = Get16(entry + 10) != 0;
+            GetFloats(entry + 12, attribute.constant);
+            if (!attribute.isConstant) {
+                const std::uint64_t size = Get32(arrays + 0x0C + 8 * i);
+                const std::uint64_t offset = Get32(entry);
+                const std::uint64_t needed =
+                    std::uint64_t{vertexCount} * attribute.count * kTypeSizes[attribute.type];
+                attribute.offset = arrays + Get32(arrays + 0x10 + 8 * i) + offset;
+                Require(offset <= size && needed <= size - offset && Contains(data, attribute.offset, needed),
+                        "a vertex is outside it");
+            }
+        }
+        Require(shape.attributes[Model::kPosition].isPresent, "a shape has no positions");
+    }
+
+    void ReadPart(std::size_t block, Model::Part& part) const {
+        Require(Get(block, 4) == "prms"sv, "one of its blocks is damaged");
+        part.skinning = static_cast<int>(Get16(block + 0x0C));
+        Require(part.skinning <= 2, "a setting is not known");
+        const std::uint32_t boneCount = Get16(block + 0x0E);
+        const std::size_t bones = block + Get32(block + 0x10);
+        for (std::uint32_t i = 0; i < boneCount; i++) {
+            const std::uint32_t bone = Get16(bones + 2 * i);
+            Require(bone < model.bones.size(), "a bone is not there");
+            part.bones.push_back(static_cast<int>(bone));
+        }
+        Require(!part.bones.empty(), "a shape has no bone");
+
+        const std::size_t triangles = block + Get32(block + 0x14);
+        Require(Get(triangles, 4) == "prm "sv, "one of its blocks is damaged");
+        const std::uint32_t type = Get16(triangles + 0x10);
+        Require(type == 0x1401 || type == 0x1403, "a setting is not known");
+        part.hasWideIndices = type == 0x1403;
+        part.indexCount = Get16(triangles + 0x14);
+        part.indexOffset = indices + std::size_t{Get16(triangles + 0x16)} * 2;
+        const std::string_view bytes = Get(part.indexOffset, part.indexCount * (part.hasWideIndices ? 2 : 1));
+        part.vertexCount = 0;
+        for (std::size_t i = 0; i < part.indexCount; i++) {
+            const unsigned index = part.hasWideIndices ? Read16(bytes, 2 * i) : static_cast<unsigned char>(bytes[i]);
+            part.vertexCount = std::max(part.vertexCount, index + 1);
+        }
+    }
+
+    void ReadMeshes(std::size_t block) {
+        Require(Get(block, 4) == "mshs"sv, "one of its blocks is damaged");
+        const std::uint32_t count = GetCount(block + 8, block + 0x10, kMeshSize);
+        for (std::uint32_t i = 0; i < count; i++) {
+            const std::size_t entry = block + 0x10 + i * kMeshSize;
+            const Model::Mesh mesh = {static_cast<int>(Get16(entry)), static_cast<int>(Get8(entry + 2))};
+            Require(mesh.shape < static_cast<int>(model.shapes.size()) &&
+                        mesh.material < static_cast<int>(model.materials.size()),
+                    "a mesh has a shape or a material that is not there");
+            model.meshes.push_back(mesh);
+        }
+    }
+
+    std::string_view data;
+    Model& model;
+    std::size_t indices = 0;
+};
+
+} // namespace
+
+std::string ReadModel(std::string_view data, Model& model) {
+    model = {};
+    try {
+        Reader(data, model).Read();
+    } catch (const char* error) {
+        model = {};
+        return error;
+    }
+    return "";
+}
+
+} // namespace Assets

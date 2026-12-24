@@ -117,11 +117,11 @@ How many materials use what:
   repeat, mirror or clamp to the edge. The coordinates come from the model 9,290 times. They are computed from the
   normal or the position the other 1,696 times.
 - **Vertices:** 8,739 of 10,027 shapes have normals of 3 bytes. 8,065 of 10,475 draws have indices of 8 bits.
-- **Bones:** 1,364 draws move with more than one bone.
+- **Bones:** 1,364 draws are marked as moving with several bones, and 1,205 have more than one.
 
 The offsets of a material's fields are the ones the game's code reads (`0x5E63E0`, `0x5E373C`, `0x5E9C7C`,
-`0x5EA6EC`). The code that reads a shape's fields was not found. Their layout comes from the files, and all 1,788 fit
-it.
+`0x5EA6EC`). Some of a shape's fields are read at `0x5EAA5C` and `0x5EBD68`: which attributes it has, their scales and
+how many bones a vertex has. The rest of its layout comes from the files, and all 1,788 fit it.
 
 These functions turn a material into commands:
 
@@ -131,6 +131,8 @@ These functions turn a material into commands:
 | `0x1675B0`, `0x1677D0` | a texture's size, filter, wrap and address; which textures are on |
 | `0x157384` | the colour stages; the ones that are off pass the colour on |
 | `0x1565E4` | culling, depth, alpha test, stencil, depth range |
+| `0x610078`, `0x167910` | how a texture's coordinates are turned, moved and scaled |
+| `0x5EAA5C`, `0x5EABB0`, `0x157328` | the switches of the vertex program, and the scales of the attributes |
 | `0x156F98` | the draw |
 
 The files number the settings in another way than the chip. Tables at `0x6308A0`-`0x630A24` say which number of the chip
@@ -208,8 +210,9 @@ The result is text in Metal's shading language, which SDL takes as it is, so no 
 for Metal, fed by the same decoded program.
 
 - **Structure.** A program's calls name a range of instructions, and each range becomes a function. There are four jumps
-  in the five programs, all forward: two in `GzwShader`, and two in the geometry program, which is not translated. The two in `GzwShader` overlap, so they
-  can't be written as branches: a jump sets the position to go on at, and each part after it checks that.
+  in the five programs, all forward: two in `GzwShader`, and two in the geometry program, which is not translated. The
+  two in `GzwShader` overlap, so they can't be written as branches: a jump sets the position to go on at, and each part
+  after it checks that.
 - **Numbers.** The chip's numbers have 24 bits and the graphics card's 32, so the last digits can differ. The chip also
   gives 0 for 0 times infinity, and the translation has to as well.
 - **Depth.** The chip's depth goes from -1 to 0 where the card's goes from 0 to 1. The last instruction of every
@@ -233,23 +236,40 @@ What nihstro leaves out or says differently:
 
 ## The first part: a model on the screen
 
-`imamura_models`, a program that shows the logo of the title screen on the upper screen, turned by hand. It is for macOS
-only. **It runs no code of the game.** It uses files of the game, read from the player's copy, and commands that the
-port's code writes.
+`imamura_models` shows the logo of the title screen on the upper screen. It is for macOS only. **It runs no code of the
+game.** It uses files of the game, read from the player's copy, and commands that the port's code writes.
 
 | From the game | Made by the port's code |
 |---|---|
-| The model, its materials, textures and bones: `/actors/zelda2_mag.gar.lzs` | **The command list.** The port writes it, because the game's code that does is not matched. It writes the registers that the game's functions above write, with the values they would have for this model |
+| The model, its materials, textures and bones: `/actors/zelda2_mag.gar.lzs` | **The command list.** The port writes it (`src/models/commands.cpp`), because the game's code that does is not matched. It sets the registers that the game's functions above set, to the values they would give them for this model |
 | The vertex program: `GzwShader` in `/shaders/`, translated, and not written again | The program that colours pixels. The chip has none, so there is nothing of the game's to translate |
-| | The camera, the background, the light colours the vertex program asks for and the turning by hand |
+| | The camera, the background, and the turning by hand |
 | | Reading the files, following the list, decoding textures, halving and turning the picture, the window |
 
+It shows the folder `imamura_extract` made:
+
+```bash
+./build/imamura_models
+```
+
+| Key | Button | Does |
+|---|---|---|
+| W, A, S, D | Circle Pad | turns the logo |
+| I, U | X, Y | larger, smaller |
+| Return | Start | puts it back |
+
 - What the code of the port does was learned from the game's code, as described above. None of it is copied from there.
+- **The values were worked out by reading the game's code.** They have not been compared with a list that the running
+  game made, and the picture not with a 3DS.
+- Each shape of the logo moves with one bone. The game then turns both of the vertex program's switches for bones off,
+  and the program takes the bone's matrix from the constants 20 to 22.
 - The logo has 8 materials, 9 textures, up to four stages, blending and 13 bones. Its materials turn lighting on, but
   **no stage uses the result**, so the picture is complete without it.
 - Where the logo stands, how large it is and what moves is up to the game's code, and is not shown.
 - Lighting, fog, animation, other models, layouts and the touch screen are left out. 237 of the 1,788 models need
-  neither lighting nor fog.
+  neither lighting nor fog. The model reader (`src/assets/model.h`) reads all 1,788, but the list is only written for a
+  model that needs nothing else that is missing: several bones for a shape, bones that are turned, lighting at the
+  vertices, an offset to the depth, coordinates made from the position, or a stage that keeps a colour.
 
 ### Tests
 
@@ -257,8 +277,10 @@ port's code writes.
 |---|---|
 | Everywhere, without a graphics card | Lists built by the tests: registers, bytes left alone, repeated and following values, jumps, draws. Damaged ones: addresses outside the memory, lists that never end |
 | the same | Shader files built by the tests, read and translated. Damaged ones are refused |
+| the same | Models built by the tests, whole and damaged, and the registers that the list for one of them sets |
 | macOS, with a graphics card | The tests' own shaders, triangles and textures, drawn into a picture without a window and compared with known pixels: instructions, each kind of stage, blending, alpha and depth tests |
-| Local only | The game's own programs and the logo |
+| the same | The tests' own models in `imamura_models`: where bones put them, order, sides, textures and turning |
+| Local only | All models of the player's copy are read, and the logo is drawn. Prints counts only |
 
 SDL's Metal driver needs the normal video driver; there is no graphics card with the `dummy` or `offscreen` ones. It
 draws without opening a window. A test that finds no graphics card is reported as skipped, not as passed. On Linux that

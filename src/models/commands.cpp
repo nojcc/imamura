@@ -1,0 +1,307 @@
+#include "models/commands.h"
+
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+
+#include "imamura/texture.h"
+#include "imamura/video.h"
+
+namespace Models {
+namespace {
+
+using namespace Imamura;
+using Assets::Model;
+
+// The constants of the vertex program, by what they hold
+enum Constant {
+    kProjection = 0,
+    kView = 4,
+    kDiffuse = 8,
+    kAmbient = 9,
+    kCoordinates0 = 10, // four rows. The other two have three each
+    kCoordinates1 = 14,
+    kCoordinates2 = 17,
+    kBones = 20,
+    kSets = 89,   // which of the vertices' coordinates each texture takes, then the kind of vertices: 0 for a model's
+    kScales = 90, // of the position, normal and colour, then of the coordinates; last how many bones a vertex has
+    kKinds = 92   // how the coordinates of each texture are made
+};
+
+// And its switches
+enum Switch {
+    kHasTangents = 1 << 0,
+    kHasTextures = 1 << 1,
+    kHasColors = 1 << 5,
+    kHasCoordinates0 = 1 << 6, // then those of the other two
+    kHasVertexLighting = 1 << 9,
+    kHasPixelLighting = 1 << 10
+};
+
+constexpr unsigned kStages[] = {kStage0, kStage1, kStage2, kStage3, kStage4, kStage5};
+constexpr unsigned kTypeSizes[] = {1, 1, 2, 4};
+
+void WritePicture(CommandWriter& writer) {
+    writer.Write(Imamura::kColorAddress, Models::kColorAddress / 8);
+    writer.Write(Imamura::kDepthAddress, Models::kDepthAddress / 8);
+    writer.Write(Imamura::kPictureSize, kPictureWidth | (kPictureHeight - 1) << 12 | 1 << 24);
+    writer.Write(kColorFormat, 2); // 4 bytes a pixel
+    writer.Write(kDepthFormat, 3); // with 8 bits of stencil
+    const unsigned viewport[] = {GetFloat24(kPictureWidth / 2.f), GetFloat24(2.f / kPictureWidth),
+                                 GetFloat24(kPictureHeight / 2.f), GetFloat24(2.f / kPictureHeight)};
+    writer.WriteFollowing(kViewportHalfWidth, viewport, 4);
+    writer.Write(kViewportCorner, 0);
+    writer.Write(kScissor, 0);
+    writer.Write(kClipping, 0);
+    writer.Write(kLogicOperation, 3); // takes the new colour
+}
+
+// The nearest things get the depth 0 and the farthest 1. On the way there the chip has them from 0 to -1.
+void WriteCamera(CommandWriter& writer, const Camera& camera) {
+    writer.Write(kDepthScale, GetFloat24(-1));
+    writer.Write(kDepthOffset, 0);
+    writer.Write(kDepthKind, 1);
+
+    const float up = 2 / camera.height;
+    const float right = up * kTopHeight / kTopWidth;
+    const float depth = camera.farthest / (camera.farthest - camera.nearest);
+    // Up on the screen is to the right in the picture, and right on the screen is down.
+    const float projection[4][4] = {
+        {0, up, 0, 0}, {-right, 0, 0, 0}, {0, 0, depth, depth * camera.nearest}, {0, 0, -1, 0}};
+    writer.WriteConstants(kProjection, projection[0], 4);
+    writer.WriteConstants(kView, camera.view.rows[0], 3);
+}
+
+unsigned GetTextureParameters(const Model::TextureUse& use, TextureFormat format) {
+    const bool isSmooth = use.smallFilter >= 3;
+    const bool isBetweenLevels = use.smallFilter == 2 || use.smallFilter == 5;
+    return (format == kEtc1 ? 1u << 5 : 0) | use.largeFilter << 1 | (isSmooth ? 1u << 2 : 0) | use.wrapY << 8 |
+           use.wrapX << 12 | (isBetweenLevels ? 1u << 24 : 0);
+}
+
+void WriteTextures(CommandWriter& writer, const Model& model, const Model::Material& material, unsigned address) {
+    constexpr unsigned kFirst[] = {kTexture0, kTexture1, kTexture2};
+    constexpr unsigned kFormats[] = {kTexture0Format, kTexture1Format, kTexture2Format};
+    unsigned on = 0;
+    for (std::size_t i = 0; i < material.textures.size(); i++) {
+        const Model::TextureUse& use = material.textures[i];
+        const Assets::Texture& texture = model.textures[use.texture];
+        const bool hasLevels = use.smallFilter % 3 != 0;
+        const unsigned lastLevel = hasLevels ? static_cast<unsigned>(texture.levels - 1) : 0;
+        const float bias = std::clamp(use.levelBias, -16.f, 15.99f) * 256;
+        const unsigned values[] = {use.borderColor,
+                                   static_cast<unsigned>(texture.width) << 16 | static_cast<unsigned>(texture.height),
+                                   GetTextureParameters(use, texture.format),
+                                   lastLevel << 16 | (static_cast<unsigned>(static_cast<int>(bias)) & 0x1FFF),
+                                   (address + static_cast<unsigned>(texture.offset)) / 8};
+        writer.WriteFollowing(kFirst[i], values, 5);
+        writer.Write(kFormats[i], texture.format);
+        on |= 1u << i;
+    }
+    writer.Write(kTexturesOn, 0x11000 | on);
+}
+
+// Turns around the middle of the texture, then moves and scales, as the game's function at 0x610078 does.
+void WriteCoordinates(CommandWriter& writer, const Model::Material& material) {
+    constexpr int kFirst[] = {kCoordinates0, kCoordinates1, kCoordinates2};
+    float sets[4] = {};
+    float kinds[4] = {};
+    for (std::size_t i = 0; i < material.coordinates.size(); i++) {
+        const Model::Coordinates& coordinates = material.coordinates[i];
+        const float sine = std::sin(coordinates.rotation);
+        const float cosine = std::cos(coordinates.rotation);
+        const float x = 0.5f * (sine - cosine) + 0.5f - coordinates.translation[0];
+        const float y = 0.5f * (-sine - cosine) + 0.5f - coordinates.translation[1];
+        const float matrix[4][4] = {
+            {coordinates.scale[0] * cosine, -coordinates.scale[0] * sine, 0, coordinates.scale[0] * x},
+            {coordinates.scale[1] * sine, coordinates.scale[1] * cosine, 0, coordinates.scale[1] * y},
+            {0, 0, 1, 0},
+            {0, 0, 0, 1}};
+        writer.WriteConstants(kFirst[i], matrix[0], i == 0 ? 4 : 3);
+        sets[i] = static_cast<float>(coordinates.set);
+        kinds[i] = static_cast<float>(coordinates.kind);
+    }
+    writer.WriteConstants(kSets, sets, 1);
+    writer.WriteConstants(kKinds, kinds, 1);
+}
+
+void WriteStages(CommandWriter& writer, const Model::Material& material) {
+    for (std::size_t i = 0; i < std::size(kStages); i++) {
+        // A stage that is off passes on what the one before it made. The first has none before it.
+        unsigned values[] = {i == 0 ? 0 : 0x0FFF0FFFu, 0, 0, 0xFFFFFFFF, 0};
+        if (i < material.stages.size()) {
+            const Model::Stage& stage = material.stages[i];
+            values[0] = stage.sources;
+            values[1] = stage.operands;
+            values[2] = stage.operations;
+            values[3] = material.constants[stage.constant];
+            values[4] = stage.scales;
+        }
+        writer.WriteFollowing(kStages[i], values, 5);
+    }
+    writer.Write(kStageBuffer, 0);
+}
+
+void WriteTests(CommandWriter& writer, const Model::Material& material) {
+    const bool isWritten = material.isDepthTested && material.isDepthWritten;
+    writer.Write(kCulling, material.culling);
+    writer.Write(kDepthTest, (isWritten ? 1u << 12 : 0) | 0xF00 | material.depthFunction << 4 |
+                                 (material.isDepthTested ? 1 : 0));
+    writer.Write(kAlphaTest, material.alphaReference << 8 | material.alphaFunction << 4 |
+                                 (material.isAlphaTested ? 1 : 0));
+    writer.Write(kStencilTest, 0);
+    writer.Write(kStencilOperations, 0);
+    writer.Write(kColorOperation, 0x00E40000 | (material.isBlended ? 1u << 8 : 0));
+    writer.Write(kBlending, material.blending);
+    writer.Write(kBlendColor, material.blendColor);
+    const unsigned access[] = {material.isBlended ? 0xFu : 0, 0xF, material.isDepthTested ? 2u : 0,
+                               isWritten ? 2u : 0};
+    writer.WriteFollowing(kColorRead, access, 4);
+}
+
+void WriteMaterial(CommandWriter& writer, const Model& model, const Model::Material& material, unsigned address) {
+    WriteTextures(writer, model, material, address);
+    WriteCoordinates(writer, material);
+    WriteStages(writer, material);
+    WriteTests(writer, material);
+    writer.Write(kPixelLighting, material.hasPixelLighting ? 1 : 0);
+    writer.Write(kPixelLightingOff, material.hasPixelLighting ? 0 : 1);
+    writer.WriteConstants(kDiffuse, material.diffuse, 1);
+    writer.WriteConstants(kAmbient, material.ambient, 1);
+}
+
+unsigned GetSwitches(const Model::Shape& shape, const Model::Material& material) {
+    unsigned switches = kHasTextures;
+    const auto& attributes = shape.attributes;
+    switches |= attributes[Model::kTangent].isPresent ? kHasTangents : 0;
+    switches |= attributes[Model::kColor].isPresent ? kHasColors : 0;
+    for (int i = 0; i < 3; i++) {
+        switches |= attributes[Model::kCoordinates0 + i].isPresent ? kHasCoordinates0 << i : 0;
+    }
+    switches |= material.hasVertexLighting ? kHasVertexLighting : 0;
+    switches |= material.hasPixelLighting ? kHasPixelLighting : 0;
+    return switches;
+}
+
+// Each attribute that differs between vertices has an array of its own, and keeps its number.
+void WriteShape(CommandWriter& writer, const Model::Shape& shape, unsigned address) {
+    const auto& attributes = shape.attributes;
+    const float scales[8] = {attributes[Model::kPosition].scale,
+                             attributes[Model::kNormal].scale,
+                             attributes[Model::kColor].scale,
+                             0,
+                             attributes[Model::kCoordinates0].scale,
+                             attributes[Model::kCoordinates0 + 1].scale,
+                             attributes[Model::kCoordinates0 + 2].scale,
+                             static_cast<float>(shape.weightCount)};
+    writer.WriteConstants(kScales, scales, 2);
+
+    unsigned long long kinds = 0;
+    unsigned fixed = 0;
+    unsigned arrays[Model::kAttributeCount][3] = {};
+    for (int i = 0; i < Model::kAttributeCount; i++) {
+        const Model::Attribute& attribute = attributes[i];
+        if (!attribute.isPresent || attribute.isConstant) {
+            fixed |= 1u << i;
+            writer.WriteFixedAttribute(i, attribute.constant);
+            continue;
+        }
+        kinds |= static_cast<unsigned long long>(attribute.type | (attribute.count - 1) << 2) << (4 * i);
+        arrays[i][0] = address - kMainMemory + static_cast<unsigned>(attribute.offset);
+        arrays[i][1] = static_cast<unsigned>(i);
+        arrays[i][2] = 1u << 28 | attribute.count * kTypeSizes[attribute.type] << 16;
+    }
+    const unsigned base[] = {kMainMemory / 8, static_cast<unsigned>(kinds),
+                             static_cast<unsigned>(kinds >> 32) | fixed << 16 | (Model::kAttributeCount - 1u) << 28};
+    writer.WriteFollowing(kVertexBase, base, 3);
+    writer.WriteFollowing(kVertexArray0, arrays[0], Model::kAttributeCount * 3);
+    const unsigned inputs[] = {0x76543210, 8};
+    writer.Write(kInputCount, 0xA0000000 | (Model::kAttributeCount - 1u));
+    writer.WriteFollowing(kInputMap, inputs, 2);
+    writer.Write(kAttributeCount, Model::kAttributeCount - 1u);
+}
+
+// As the game's function at 0x156F98 starts a draw
+void WriteDraw(CommandWriter& writer, const Model::Part& part, unsigned address) {
+    writer.Write(kGeometryStage, 1 << 8);
+    writer.Write(kSeparateTriangles, 1 << 8, 2);
+    writer.Write(kTriangles, 3 << 8, 2);
+    writer.Write(kRestartTriangles, 1);
+    writer.Write(kIndices, (address - kMainMemory + static_cast<unsigned>(part.indexOffset)) |
+                               (part.hasWideIndices ? 1u << 31 : 0));
+    writer.Write(kVertexCount, part.indexCount);
+    writer.Write(kFirstVertex, 0);
+    writer.Write(kDrawingMode, 0, 1);
+    writer.Write(kDrawIndexed, 1);
+    writer.Write(kDrawingMode, 1, 1);
+}
+
+} // namespace
+
+std::string GetMissing(const Model& model) {
+    for (const Model::Mesh& mesh : model.meshes) {
+        const Model::Material& material = model.materials[mesh.material];
+        if (material.hasFog) {
+            return "fog";
+        }
+        if (material.hasVertexLighting) {
+            return "lighting at the vertices";
+        }
+        if (material.hasStageBuffer) {
+            return "colour stages that keep a colour for later ones";
+        }
+        if (material.hasDepthOffset) {
+            return "an offset to the depth";
+        }
+        for (const Model::Coordinates& coordinates : material.coordinates) {
+            if (coordinates.kind != 1 && coordinates.kind != 3) {
+                return "texture coordinates made from the position";
+            }
+        }
+        for (const Model::Part& part : model.shapes[mesh.shape].parts) {
+            if (part.skinning != 0 || part.bones.size() != 1) {
+                return "shapes that move with several bones";
+            }
+        }
+    }
+    for (const Model::Bone& bone : model.bones) {
+        if (std::ranges::any_of(bone.rotation, [](float angle) { return angle != 0; })) {
+            return "bones that are turned";
+        }
+    }
+    return "";
+}
+
+std::vector<Matrix> GetBones(const Model& model) {
+    std::vector<Matrix> bones;
+    for (const Model::Bone& bone : model.bones) {
+        const Matrix own = Move(bone.translation[0], bone.translation[1], bone.translation[2]) *
+                           Scale(bone.scale[0], bone.scale[1], bone.scale[2]);
+        bones.push_back(bone.parent < 0 ? own : bones[bone.parent] * own);
+    }
+    return bones;
+}
+
+bool WriteModel(CommandWriter& writer, const Model& model, unsigned address, std::string_view shaders,
+                const Camera& camera) {
+    const std::vector<Matrix> bones = GetBones(model);
+    WritePicture(writer);
+    if (!writer.LoadVertexProgram(shaders.data(), shaders.size(), 0)) {
+        return false;
+    }
+    WriteCamera(writer, camera);
+    for (const Model::Mesh& mesh : model.meshes) {
+        const Model::Material& material = model.materials[mesh.material];
+        const Model::Shape& shape = model.shapes[mesh.shape];
+        WriteMaterial(writer, model, material, address);
+        WriteShape(writer, shape, address);
+        writer.Write(kSwitches, 0x7FFF0000 | GetSwitches(shape, material));
+        for (const Model::Part& part : shape.parts) {
+            writer.WriteConstants(kBones, bones[part.bones[0]].rows[0], 3);
+            WriteDraw(writer, part, address);
+        }
+    }
+    return true;
+}
+
+} // namespace Models

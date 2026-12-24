@@ -1,0 +1,41 @@
+// Writes the graphics chip's commands for one of the game's models. They set the registers that the game's functions
+// set, which docs/graphics.md lists, with the values its vertex program for models expects.
+#pragma once
+
+#include <string>
+#include <string_view>
+
+#include "assets/model.h"
+#include "imamura/commands.h"
+#include "models/matrix.h"
+
+namespace Models {
+
+// The picture the top screen's is made from. The screen lies on its side, so 400 is its width, and it is drawn at twice
+// its height.
+constexpr int kPictureWidth = 480;
+constexpr int kPictureHeight = 400;
+constexpr unsigned kPictureSize = kPictureWidth * kPictureHeight * 4;
+constexpr unsigned kColorAddress = Imamura::kVideoMemory;
+constexpr unsigned kDepthAddress = kColorAddress + kPictureSize;
+
+struct Camera {
+    Matrix view;     // it looks along -z, and y is up
+    float height;    // of what is seen, at a distance of 1
+    float nearest;   // the distances between which things are seen
+    float farthest;
+};
+
+// Names something the model needs that WriteModel does not have, or is empty. The model would not look right without
+// it.
+std::string GetMissing(const Assets::Model& model);
+
+// Where each bone is.
+std::vector<Matrix> GetBones(const Assets::Model& model);
+
+// Writes everything a picture of the model needs but clearing the picture. The model's file is in the graphics memory
+// at the address, which is a multiple of 128. False when the shader file, the game's GzwShader.shbin, can't be read.
+bool WriteModel(Imamura::CommandWriter& writer, const Assets::Model& model, unsigned address, std::string_view shaders,
+                const Camera& camera);
+
+} // namespace Models

@@ -55,6 +55,17 @@ screen lists the other keys. A name, or part of one, starts at the first texture
 
 [docs/textures.md](docs/textures.md) describes the keys, where the textures are and how they are decoded.
 
+## Looking at the logo
+
+`imamura_models` shows the logo of the title screen in 3D, drawn on the graphics card with the game's own vertex
+program. It runs on macOS only. W, A, S and D turn it, I and U make it larger and smaller, and Return puts it back:
+
+```bash
+./build/imamura_models
+```
+
+It does not run the game's code. [docs/graphics.md](docs/graphics.md) says what comes from the game and what does not.
+
 ## How much of the decompilation compiles
 
 `tools/compile_report.py` compiles the decompilation's matched code for 64-bit ARM and prints how much of it compiles,

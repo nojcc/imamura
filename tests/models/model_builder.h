@@ -1,0 +1,359 @@
+// Builds models of the game's format, and a vertex program for them, for tests.
+#pragma once
+
+#include <bit>
+#include <string>
+#include <vector>
+
+#include "../assets/texture_builder.h"
+#include "shader_builder.h"
+
+struct MadeVertex {
+    float position[3];
+    int coordinates[2]; // 100 for the far end of the texture
+    int color[4] = {255, 255, 255, 255};
+};
+
+struct MadeShape {
+    int bone = 0;
+    std::vector<MadeVertex> vertices;
+    std::vector<int> indices;
+    bool hasColors = false;
+    bool hasWideIndices = false;
+    int skinning = 0;
+};
+
+// A rectangle that faces the viewer
+inline MadeShape MakeRectangle(float left, float bottom, float right, float top, float z = 0, int bone = 0) {
+    return {bone,
+            {{{left, bottom, z}, {0, 0}}, {{right, bottom, z}, {100, 0}}, {{right, top, z}, {100, 100}},
+             {{left, top, z}, {0, 100}}},
+            {0, 1, 2, 0, 2, 3}};
+}
+
+struct MadeBone {
+    int parent = -1;
+    float scale = 1;
+    float x = 0, y = 0, z = 0;
+    float rotation = 0;
+};
+
+// The numbers are the ones the game's files have.
+struct MadeTextureUse {
+    int texture = 0;
+    int kind = 1;
+    float scale[2] = {1, 1};
+    float translation[2] = {0, 0};
+    float rotation = 0;
+    unsigned filter = 0x2600;
+};
+
+struct MadeStage {
+    unsigned operation = 0x1E01;                        // takes the first source
+    unsigned sources[3] = {0x8577, 0x8577, 0x8577};     // the vertices' colour
+    unsigned alphaOperation = 0x1E01;
+    unsigned alphaSources[3] = {0x8577, 0x8577, 0x8577};
+    unsigned buffer = 0x8579;
+    unsigned constant = 0;
+};
+
+struct MadeMaterial {
+    unsigned diffuse = 0xFFFFFFFF; // red in the lowest byte
+    std::vector<MadeTextureUse> textures;
+    std::vector<MadeStage> stages = {{}};
+    unsigned constants[6] = {};
+    int sides = 1;
+    bool hasFog = false;
+    bool hasVertexLighting = false;
+    bool hasDepthOffset = false;
+    bool isDepthTested = true;
+    bool isDepthWritten = false;
+    bool isBlended = false;
+    unsigned factors[2] = {0x302, 0x303};
+};
+
+struct MadeMesh {
+    int shape;
+    int material;
+};
+
+struct ModelBuilder {
+    std::string name = "title_logo";
+    std::vector<MadeBone> bones = {{}};
+    std::vector<MadeTexture> textures;
+    std::vector<MadeMaterial> materials;
+    std::vector<MadeShape> shapes;
+    std::vector<MadeMesh> meshes;
+
+    std::string Build() const {
+        Bytes file;
+        file.PutText(0, "cmb ");
+        file.Put32(0x08, 10);
+        file.PutText(0x10, name);
+        file.Put32(0x44, 0);
+        AddBones(file);
+        AddMaterials(file);
+        AddTextures(file);
+        AddMeshes(file);
+        file.Align(0x80);
+        file.Put32(0x44, file.Size());
+        for (const MadeTexture& texture : textures) {
+            file.data += texture.pixels;
+        }
+        file.Put32(0x04, file.Size());
+        return file.data;
+    }
+
+private:
+    static void PutFloat(Bytes& file, std::size_t offset, float value) {
+        file.Put32(offset, std::bit_cast<unsigned>(value));
+    }
+
+    // Starts a block at the end, and says where it is in the file's header.
+    static std::size_t Start(Bytes& file, std::size_t field, const char* magic) {
+        file.Align(4);
+        const std::size_t block = file.Size();
+        file.Put32(field, block);
+        file.PutText(block, magic);
+        return block;
+    }
+
+    void AddBones(Bytes& file) const {
+        const std::size_t block = Start(file, 0x24, "skl ");
+        file.Put32(block + 8, bones.size());
+        file.Put32(block + 12, 2);
+        for (std::size_t i = 0; i < bones.size(); i++) {
+            const MadeBone& bone = bones[i];
+            const std::size_t entry = block + 0x10 + 0x2C * i;
+            file.Put16(entry, static_cast<unsigned>(i) | 0x1000);
+            file.Put16(entry + 2, static_cast<unsigned>(bone.parent) & 0xFFFF);
+            const float values[] = {bone.scale, bone.scale, bone.scale, 0, 0, bone.rotation, bone.x, bone.y, bone.z};
+            for (int j = 0; j < 9; j++) {
+                PutFloat(file, entry + 4 + 4 * j, values[j]);
+            }
+            file.Put32(entry + 0x28, 0);
+        }
+    }
+
+    void AddMaterials(Bytes& file) const {
+        const std::size_t block = Start(file, 0x2C, "mats");
+        file.Put32(block + 8, materials.size());
+        std::vector<MadeStage> stages;
+        for (std::size_t i = 0; i < materials.size(); i++) {
+            const MadeMaterial& material = materials[i];
+            const std::size_t entry = block + 12 + 0x16C * i;
+            file.Put32(entry + 0x168, 0);
+            file.Put(entry + 1, material.hasVertexLighting, 1);
+            file.Put(entry + 2, material.hasFog, 1);
+            file.Put(entry + 4, material.sides, 1);
+            file.Put(entry + 5, material.hasDepthOffset, 1);
+            file.Put32(entry + 8, material.textures.size());
+            file.Put32(entry + 12, material.textures.size());
+            for (std::size_t j = 0; j < material.textures.size(); j++) {
+                const MadeTextureUse& use = material.textures[j];
+                const std::size_t texture = entry + 0x10 + 0x18 * j;
+                const unsigned values[] = {static_cast<unsigned>(use.texture), 0, use.filter, use.filter & 0x2601,
+                                           0x2901, 0x2901};
+                for (int k = 0; k < 6; k++) {
+                    file.Put16(texture + 2 * k, values[k]);
+                }
+                const std::size_t coordinates = entry + 0x58 + 0x18 * j;
+                file.Put(coordinates + 2, use.kind, 1);
+                const float numbers[] = {use.scale[0], use.scale[1], use.translation[0], use.translation[1],
+                                         use.rotation};
+                for (int k = 0; k < 5; k++) {
+                    PutFloat(file, coordinates + 4 + 4 * k, numbers[k]);
+                }
+            }
+            file.Put32(entry + 0xA4, 0xFFFFFFFF);
+            file.Put32(entry + 0xA8, material.diffuse);
+            for (int j = 0; j < 6; j++) {
+                file.Put32(entry + 0xB4 + 4 * j, material.constants[j]);
+            }
+            file.Put32(entry + 0x120, material.stages.size());
+            for (std::size_t j = 0; j < material.stages.size(); j++) {
+                file.Put16(entry + 0x124 + 2 * j, static_cast<unsigned>(stages.size()));
+                stages.push_back(material.stages[j]);
+            }
+            file.Put16(entry + 0x132, 0x207);
+            file.Put(entry + 0x134, material.isDepthTested, 1);
+            file.Put(entry + 0x135, material.isDepthWritten, 1);
+            file.Put16(entry + 0x136, 0x201);
+            file.Put(entry + 0x138, material.isBlended, 1);
+            file.Put16(entry + 0x13C, material.factors[0]);
+            file.Put16(entry + 0x13E, material.factors[1]);
+            file.Put32(entry + 0x140, 0x8006);
+            file.Put16(entry + 0x144, 1);
+            file.Put32(entry + 0x148, 0x8006);
+            PutFloat(file, entry + 0x158, 1);
+        }
+        for (const MadeStage& stage : stages) {
+            const std::size_t entry = file.Size();
+            const unsigned values[] = {stage.operation, stage.alphaOperation, 1, 1, stage.buffer, 0x8579,
+                                       stage.sources[0], stage.sources[1], stage.sources[2], 0x300, 0x300, 0x300,
+                                       stage.alphaSources[0], stage.alphaSources[1], stage.alphaSources[2],
+                                       0x302, 0x302, 0x302, stage.constant, 0};
+            for (std::size_t j = 0; j < std::size(values); j++) {
+                file.Put16(entry + 2 * j, values[j]);
+            }
+        }
+    }
+
+    void AddTextures(Bytes& file) const {
+        const std::size_t block = Start(file, 0x30, "tex ");
+        file.Put32(block + 8, textures.size());
+        std::size_t offset = 0;
+        for (std::size_t i = 0; i < textures.size(); i++) {
+            const MadeTexture& texture = textures[i];
+            const std::size_t entry = block + 12 + 0x24 * i;
+            file.Put32(entry, texture.pixels.size());
+            file.Put16(entry + 0x04, texture.levels);
+            file.Put16(entry + 0x08, texture.width);
+            file.Put16(entry + 0x0A, texture.height);
+            file.Put16(entry + 0x0C, texture.format);
+            file.Put16(entry + 0x0E, texture.type);
+            file.Put32(entry + 0x10, offset);
+            file.Put(entry + 0x23, 0, 1);
+            file.PutText(entry + 0x14, texture.name);
+            offset += texture.pixels.size();
+        }
+    }
+
+    void AddMeshes(Bytes& file) const {
+        const std::size_t block = Start(file, 0x34, "sklm");
+        file.Put32(block + 8, 0x10);
+        file.PutText(block + 0x10, "mshs");
+        file.Put32(block + 0x18, meshes.size());
+        file.Put32(block + 0x1C, 0);
+        for (std::size_t i = 0; i < meshes.size(); i++) {
+            const std::size_t entry = block + 0x20 + 12 * i;
+            file.Put32(entry + 8, 0);
+            file.Put16(entry, meshes[i].shape);
+            file.Put(entry + 2, meshes[i].material, 1);
+        }
+
+        const std::size_t list = file.Size();
+        file.Put32(block + 12, list - block);
+        file.PutText(list, "shp ");
+        file.Put32(list + 8, shapes.size());
+        file.Put32(list + 12, 0);
+        for (std::size_t i = 0; i < shapes.size(); i++) {
+            file.Put16(list + 0x10 + 2 * i, 0);
+        }
+        // What the attributes of all shapes have, in the order of the vertex program's inputs
+        std::string arrays[9];
+        std::string indices;
+        for (std::size_t i = 0; i < shapes.size(); i++) {
+            file.Align(4);
+            file.Put16(list + 0x10 + 2 * i, static_cast<unsigned>(file.Size() - list));
+            AddShape(file, shapes[i], arrays, indices);
+        }
+
+        const std::size_t vertices = Start(file, 0x3C, "vatr");
+        file.Put32(vertices + 0x50, 0);
+        for (int i = 0; i < 9; i++) {
+            file.Align(4);
+            file.Put32(vertices + 0x0C + 8 * i, arrays[i].size());
+            file.Put32(vertices + 0x10 + 8 * i, file.Size() - vertices);
+            file.data += arrays[i];
+        }
+        file.Align(4);
+        file.Put32(0x40, file.Size());
+        file.data += indices;
+    }
+
+    static void AddAttribute(Bytes& file, std::size_t entry, std::string& array, unsigned type, float scale,
+                             const std::string& values) {
+        file.Put32(entry, array.size());
+        PutFloat(file, entry + 4, scale);
+        file.Put16(entry + 8, type);
+        array += values;
+    }
+
+    static void AddShape(Bytes& file, const MadeShape& shape, std::string (&arrays)[9], std::string& indices) {
+        const std::size_t block = file.Size();
+        file.PutText(block, "sepd");
+        file.Put32(block + 0x124, 0);
+        file.Put16(block + 8, 1);
+        file.Put16(block + 10, 1 << 0 | 1 << 1 | (shape.hasColors ? 1 << 3 : 0) | 1 << 4);
+        Bytes positions, colors, coordinates;
+        for (const MadeVertex& vertex : shape.vertices) {
+            for (const float value : vertex.position) {
+                PutFloat(positions, positions.Size(), value);
+            }
+            for (const int value : vertex.color) {
+                colors.Put(colors.Size(), value, 1);
+            }
+            for (const int value : vertex.coordinates) {
+                coordinates.Put16(coordinates.Size(), static_cast<unsigned>(value) & 0xFFFF);
+            }
+        }
+        const auto getEntry = [&](int attribute) { return block + 0x24 + 0x1C * attribute; };
+        AddAttribute(file, getEntry(0), arrays[0], 0x1406, 1, positions.data);
+        AddAttribute(file, getEntry(1), arrays[1], 0x1406, 1, "");
+        file.Put16(getEntry(1) + 10, 1); // all face the viewer
+        PutFloat(file, getEntry(1) + 12 + 8, 1);
+        if (shape.hasColors) {
+            AddAttribute(file, getEntry(3), arrays[3], 0x1401, 1 / 255.f, colors.data);
+        }
+        AddAttribute(file, getEntry(4), arrays[4], 0x1402, 0.01f, coordinates.data);
+
+        const std::size_t part = file.Size();
+        file.Put16(block + 0x124, static_cast<unsigned>(part - block));
+        file.PutText(part, "prms");
+        file.Put16(part + 0x0C, shape.skinning);
+        file.Put16(part + 0x0E, 1);
+        file.Put32(part + 0x10, 0x18);
+        file.Put32(part + 0x14, 0x1C);
+        file.Put32(part + 0x18, shape.bone);
+        file.PutText(part + 0x1C, "prm ");
+        file.Put32(part + 0x2C, shape.hasWideIndices ? 0x1403 : 0x1401);
+        file.Put16(part + 0x30, static_cast<unsigned>(shape.indices.size()));
+        indices.resize((indices.size() + 1) / 2 * 2);
+        file.Put16(part + 0x32, static_cast<unsigned>(indices.size() / 2));
+        for (const int index : shape.indices) {
+            indices.push_back(static_cast<char>(index));
+            if (shape.hasWideIndices) {
+                indices.push_back(static_cast<char>(index >> 8));
+            }
+        }
+    }
+};
+
+// A vertex program that takes what the game's one takes from the same registers, but only what the tests need: a bone,
+// the camera, a colour and the coordinates of the first texture.
+inline std::string BuildModelShader() {
+    ShaderBuilder builder;
+    builder.AddOutput(0, 0, 0xF);
+    builder.AddOutput(2, 1, 0xF);
+    builder.AddOutput(3, 2, 0x3);
+    builder.SetConstant(93, 0, 0x3F0000, 0x400000, 0x408000); // 0, 1, 2, 3
+    const auto transform = [&](int target, int first, int source) {
+        const char* parts[] = {"x", "y", "z"};
+        for (int i = 0; i < 3; i++) {
+            builder.Add(kDot4, ToTemporary(target, parts[i]), Constant(first + i), Temporary(source));
+        }
+        builder.Add(kMove, ToTemporary(target, "w"), Constant(93, "y"));
+    };
+    builder.Add(kMultiply, ToTemporary(0, "xyz"), Constant(90, "x"), Input(0));
+    builder.Add(kMove, ToTemporary(0, "w"), Constant(93, "y"));
+    transform(1, 20, 0);
+    transform(2, 4, 1);
+    const char* parts[] = {"x", "y", "z", "w"};
+    for (int i = 0; i < 4; i++) {
+        builder.Add(kDot4, Output(0, parts[i]), Constant(i), Temporary(2));
+    }
+    const int branch = builder.GetPosition();
+    builder.AddFlowNumber(kIfSwitch, 5, 0);
+    builder.Add(kMultiply, Output(1), Constant(90, "z"), Input(3));
+    const int otherwise = builder.GetPosition();
+    builder.Add(kMove, Output(1), Constant(8));
+    builder.SetDestination(branch, otherwise, 1);
+    builder.Add(kMultiply, ToTemporary(3, "xy"), Constant(91, "x"), Input(4));
+    builder.Add(kMove, ToTemporary(3, "zw"), Constant(93, "xxxy"));
+    builder.Add(kDot4, Output(2, "x"), Constant(10), Temporary(3));
+    builder.Add(kDot4, Output(2, "y"), Constant(11), Temporary(3));
+    builder.AddFlow(kEnd);
+    const std::vector<unsigned char> file = builder.Build();
+    return {file.begin(), file.end()};
+}

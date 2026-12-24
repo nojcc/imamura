@@ -8,8 +8,10 @@
 #include <string_view>
 
 #include "assets/archive.h"
+#include "assets/bytes.h"
 #include "assets/compression.h"
 #include "assets/extract.h"
+#include "assets/model.h"
 #include "assets/textures.h"
 #include "test.h"
 
@@ -172,6 +174,54 @@ static void Textures() {
     CHECK(images == 20445);
 }
 
+// Every model is read. The counts are those of docs/graphics.md.
+static void Models() {
+    int models = 0, materials = 0, shapes = 0, draws = 0, narrow = 0, moving = 0;
+    Image* image = Open();
+    std::string data, unpacked;
+    for (int i = 0; i < GetImageFileCount(image); i++) {
+        char start[4];
+        CHECK(ReadImageFile(image, i, 0, start, 4));
+        if (!Assets::IsPacked({start, 4}) && !Assets::CanHoldTextures({start, 4})) {
+            continue;
+        }
+        data.resize(GetImageFileSize(image, i));
+        CHECK(ReadImageFile(image, i, 0, data.data(), data.size()));
+        if (Assets::IsPacked(data)) {
+            CHECK(Assets::Unpack(data, unpacked) == "");
+            data.swap(unpacked);
+        }
+        for (std::size_t at = data.find("cmb "); at != std::string::npos; at = data.find("cmb ", at + 4)) {
+            if (!Assets::Contains(data, at, 0x48) || Assets::Read32(data, at + 8) != 10) {
+                continue; // these letters are in names, too
+            }
+            Assets::Model model;
+            const std::string error =
+                Assets::ReadModel(std::string_view(data).substr(at, Assets::Read32(data, at + 4)), model);
+            if (!error.empty()) {
+                std::fprintf(stderr, "file %d: %s\n", i, error.c_str());
+            }
+            CHECK(error.empty());
+            models++;
+            materials += static_cast<int>(model.materials.size());
+            shapes += static_cast<int>(model.shapes.size());
+            for (const Assets::Model::Shape& shape : model.shapes) {
+                for (const Assets::Model::Part& part : shape.parts) {
+                    draws++;
+                    narrow += !part.hasWideIndices;
+                    moving += part.bones.size() > 1;
+                }
+            }
+        }
+    }
+    CloseImage(image);
+    std::printf("%d models, %d materials, %d shapes, %d draws: %d with indices of 8 bits, %d with several bones\n",
+                models, materials, shapes, draws, narrow, moving);
+    std::fflush(stdout);
+    CHECK(models == 1788 && materials == 8278 && shapes == 10027 && draws == 10475);
+    CHECK(narrow == 8065 && moving == 1205);
+}
+
 // Extracts the game, checks the folder and removes it again.
 static void Extract() {
     const std::filesystem::path folder = std::filesystem::current_path() / "local_test_game";
@@ -193,6 +243,7 @@ int main(int argc, char** argv) {
         {"formats", Formats},
         {"archives", Archives},
         {"textures", Textures},
+        {"models", Models},
         {"extract", Extract},
     };
     return RunCase(cases, argc, argv);
