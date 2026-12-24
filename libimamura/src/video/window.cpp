@@ -12,6 +12,7 @@
 #include <SDL3/SDL_main.h>
 
 #include "imamura/video.h"
+#include "input/input.h"
 
 namespace Imamura {
 namespace Video {
@@ -35,6 +36,9 @@ Screen& top = *new Screen{kTopWidth, kTopHeight};
 Screen& touch = *new Screen{kTouchWidth, kTouchHeight};
 bool isBlack = false;
 bool needsDrawing = true;
+bool hasPointer = false;
+int pointerX = 0;
+int pointerY = 0;
 
 // Used on the main thread only.
 SDL_Window* window = nullptr;
@@ -62,6 +66,18 @@ void DrawScreen(Screen& screen, const Area& area) {
     SDL_RenderTexture(renderer, screen.texture, nullptr, &target);
 }
 
+// A white square with a black edge, 5 of the touch screen's pixels wide.
+void DrawPointer(const Layout& layout) {
+    for (auto [color, reach] : {std::pair{0, 2}, std::pair{255, 1}}) {
+        const float size = static_cast<float>((2 * reach + 1) * layout.scale);
+        const SDL_FRect square{static_cast<float>(layout.touch.x + (pointerX - reach) * layout.scale),
+                               static_cast<float>(layout.touch.y + (pointerY - reach) * layout.scale), size, size};
+        const Uint8 level = static_cast<Uint8>(color);
+        SDL_SetRenderDrawColor(renderer, level, level, level, 255);
+        SDL_RenderFillRect(renderer, &square);
+    }
+}
+
 void Draw() {
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
@@ -71,6 +87,9 @@ void Draw() {
         const Layout layout = GetLayout();
         DrawScreen(top, layout.top);
         DrawScreen(touch, layout.touch);
+        if (hasPointer) {
+            DrawPointer(layout);
+        }
     }
 }
 
@@ -143,6 +162,14 @@ SDL_Surface* ReadWindow() {
     return converted;
 }
 
+void ShowPointer(bool isVisible, int x, int y) {
+    std::lock_guard lock(mutex);
+    needsDrawing |= isVisible != hasPointer || (isVisible && (x != pointerX || y != pointerY));
+    hasPointer = isVisible;
+    pointerX = x;
+    pointerY = y;
+}
+
 SDL_Window* GetWindow() {
     return window;
 }
@@ -199,12 +226,14 @@ bool UpdateWindow() {
     bool isExposed = false;
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
+        Input::HandleEvent(event);
         if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
             isOpen = false;
         } else if (event.type == SDL_EVENT_WINDOW_EXPOSED || event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
             isExposed = true;
         }
     }
+    Input::Update();
     if (renderer && !(SDL_GetWindowFlags(window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED))) {
         std::unique_lock lock(mutex);
         const bool draw = needsDrawing || isExposed;

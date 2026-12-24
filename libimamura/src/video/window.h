@@ -30,6 +30,9 @@ bool FindTouchPixel(float windowX, float windowY, int* x, int* y);
 // What the window shows, as SDL_PIXELFORMAT_RGBA32. The caller destroys it.
 SDL_Surface* ReadWindow();
 
+// Shows where a controller's pointer is on the touch screen, or hides it.
+void ShowPointer(bool isVisible, int x, int y);
+
 // The open window, or null.
 SDL_Window* GetWindow();
 
