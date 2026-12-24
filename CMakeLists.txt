@@ -16,8 +16,6 @@ if(NOT EXISTS "${CMAKE_SOURCE_DIR}/mm3d-decomp/include/global.h")
     message(FATAL_ERROR "mm3d-decomp is missing; run: git submodule update --init")
 endif()
 
-include(CMake/Platform.cmake)
-
 find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
 
 set(LIBIMAMURA_TESTS ON CACHE BOOL "Build libimamura's tests")
@@ -25,13 +23,20 @@ set(LIBIMAMURA_SAMPLE ON CACHE BOOL "Build libimamura's sample program")
 enable_testing()
 add_subdirectory(libimamura)
 
-add_executable(imamura src/main.cpp ${IMAMURA_PLATFORM_SOURCES})
-target_include_directories(imamura PRIVATE src)
-target_compile_definitions(imamura PRIVATE IMAMURA_VERSION="${PROJECT_VERSION}")
-if(MSVC)
-    target_compile_options(imamura PRIVATE /W4)
-else()
-    target_compile_options(imamura PRIVATE -Wall -Wextra)
+# Without it, the bindings and the tests build on a system src/platform does not support yet.
+option(IMAMURA_PROGRAM "Build the program itself" ON)
+if(IMAMURA_PROGRAM)
+    include(CMake/Platform.cmake)
+    add_executable(imamura src/main.cpp ${IMAMURA_PLATFORM_SOURCES})
+    target_include_directories(imamura PRIVATE src)
+    target_compile_definitions(imamura PRIVATE IMAMURA_VERSION="${PROJECT_VERSION}")
+    if(MSVC)
+        target_compile_options(imamura PRIVATE /W4)
+    else()
+        target_compile_options(imamura PRIVATE -Wall -Wextra)
+    endif()
+    add_test(NAME version COMMAND imamura --version)
+    set_tests_properties(version PROPERTIES PASS_REGULAR_EXPRESSION "Imamura ${PROJECT_VERSION}")
 endif()
 
 # The 3DS system calls the game makes itself.
@@ -55,9 +60,6 @@ add_library(bindings STATIC src/bindings/bindings.cpp src/bindings/game_calls.cp
 target_include_directories(bindings PUBLIC src PRIVATE "${IMAMURA_GENERATED_DIR}")
 target_link_libraries(bindings PUBLIC libimamura compat)
 
-add_test(NAME version COMMAND imamura --version)
-set_tests_properties(version PROPERTIES PASS_REGULAR_EXPRESSION "Imamura ${PROJECT_VERSION}")
-
 add_executable(compat_test tests/compat_test.cpp $<TARGET_OBJECTS:compat>)
 target_link_libraries(compat_test PRIVATE compat)
 add_test(NAME compat COMMAND compat_test)
@@ -70,6 +72,8 @@ add_executable(headers_test tests/headers_test.cpp)
 target_include_directories(headers_test PRIVATE mm3d-decomp/include)
 target_link_libraries(headers_test PRIVATE libimamura)
 add_test(NAME headers COMMAND headers_test)
+
+add_subdirectory(tests/game)
 
 add_test(NAME bindings_check
     COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/tests/bindings_check_test.py")

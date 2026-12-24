@@ -38,6 +38,31 @@ jobs:
       - name: Measure how much matched code compiles
         run: python3 tools/compile_report.py --errors --markdown "$GITHUB_STEP_SUMMARY"
 
+  game-code:
+    name: Bindings and game code on Linux${{ matrix.sanitizer && format(' ({0} sanitizer)', matrix.sanitizer) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: ['', thread, address]
+    env:
+      CC: clang
+      CXX: clang++
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DIMAMURA_PROGRAM=OFF -DLIBIMAMURA_TESTS=OFF -DLIBIMAMURA_SAMPLE=OFF -DSDL_UNIX_CONSOLE_BUILD=ON -DLIBIMAMURA_SANITIZER=${{ matrix.sanitizer }}
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --parallel 4 --repeat until-fail:5 --output-on-failure
+
   linux:
     name: libimamura on Linux${{ matrix.sanitizer && format(' ({0} sanitizer)', matrix.sanitizer) }}
     runs-on: ubuntu-24.04
