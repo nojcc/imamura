@@ -18,23 +18,41 @@ set(GAME_CODE
 list(TRANSFORM GAME_CODE PREPEND "${CMAKE_SOURCE_DIR}/mm3d-decomp/src/game/unsorted/")
 list(TRANSFORM GAME_CODE APPEND ".cpp")
 
-add_library(game_code OBJECT ${GAME_CODE})
-set_target_properties(game_code PROPERTIES CXX_STANDARD 98 CXX_EXTENSIONS ON)
-target_include_directories(game_code PRIVATE "${CMAKE_SOURCE_DIR}/mm3d-decomp/include")
-target_link_libraries(game_code PRIVATE libimamura) # for the sanitizer it may be built with
-target_compile_options(game_code PRIVATE
-    -include "${CMAKE_SOURCE_DIR}/src/compat/armcc.h" -fsigned-char -fno-rtti -fno-exceptions -fno-strict-aliasing)
+# An object library of the decompilation's files, compiled as they need it.
+function(add_game_code name)
+    add_library(${name} OBJECT ${ARGN})
+    set_target_properties(${name} PROPERTIES CXX_STANDARD 98 CXX_EXTENSIONS ON)
+    target_include_directories(${name} PRIVATE "${CMAKE_SOURCE_DIR}/mm3d-decomp/include")
+    target_link_libraries(${name} PRIVATE libimamura) # for the sanitizer it may be built with
+    target_compile_options(${name} PRIVATE
+        -include "${CMAKE_SOURCE_DIR}/src/compat/armcc.h" -fsigned-char -fno-rtti -fno-exceptions -fno-strict-aliasing)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        # The decompilation's functions return a result class with C linkage. Its global objects are not destroyed when
+        # the program ends, as on the 3DS.
+        target_compile_options(${name} PRIVATE -Wno-return-type-c-linkage -fno-c++-static-destructors)
+    endif()
+endfunction()
+
+add_game_code(game_code ${GAME_CODE})
 
 add_executable(game_code_test game_code_test.cpp host.cpp $<TARGET_OBJECTS:game_code> $<TARGET_OBJECTS:compat>)
 set_source_files_properties(game_code_test.cpp PROPERTIES
     INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/mm3d-decomp/include")
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    # The decompilation's functions return a result class with C linkage.
     set_source_files_properties(game_code_test.cpp PROPERTIES COMPILE_OPTIONS -Wno-return-type-c-linkage)
-    target_compile_options(game_code PRIVATE -Wno-return-type-c-linkage)
 endif()
 target_link_libraries(game_code_test PRIVATE bindings SDL3::SDL3-static)
 foreach(case lock_waits lock_serialises ring queue end_thread system_calls thread_object touch)
     add_test(NAME game_code.${case} COMMAND game_code_test ${case})
     set_tests_properties(game_code.${case} PROPERTIES TIMEOUT 60)
 endforeach()
+
+# A file whose constructor calls the library before main. Its object is linked ahead of the library.
+add_game_code(game_constructor "${CMAKE_SOURCE_DIR}/mm3d-decomp/src/game/unsorted/duplicate_thread_handle.cpp")
+add_executable(static_constructor_test static_constructor_test.cpp host.cpp $<TARGET_OBJECTS:game_constructor>
+    $<TARGET_OBJECTS:compat>)
+set_source_files_properties(static_constructor_test.cpp PROPERTIES
+    INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/mm3d-decomp/include")
+target_link_libraries(static_constructor_test PRIVATE bindings SDL3::SDL3-static)
+add_test(NAME static_constructor COMMAND static_constructor_test)
+set_tests_properties(static_constructor PROPERTIES TIMEOUT 60)

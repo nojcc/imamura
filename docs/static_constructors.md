@@ -1,8 +1,7 @@
 # Static constructors
 
-The game builds some of its global objects with constructors that run before its main function. One of them calls the
-system in a way libimamura cannot answer yet. This page describes the problem and proposes a solution, which is not
-built in.
+The game builds some of its global objects with constructors that run before its main function. One of them asks the
+system for the current thread. This page describes how libimamura answers it.
 
 ## What the 3DS does
 
@@ -17,52 +16,41 @@ Followed through the direct calls in the game's code, it is the only one of the 
 nothing goes wrong. Seven others set up a lock, which only writes to the lock itself. None of them waits, takes a lock
 or starts a thread. Calls through pointers and calls made by Thumb code are not covered.
 
-## What goes wrong
+## What differs on other systems
 
-On other systems the same constructors run before `main`, on the thread the system started the program with.
+The same constructors run before `main`, on the thread the system started the program with.
 
-- **There is no first thread yet.** `RunProgram` makes it later, so `CopyHandle(kCurrentThread)` returns 0, and the
-  game's constructor treats that as fatal.
-- **The library may not be ready.** Its table of handles and its scheduler are global objects too, and C++ does not say
-  which file's are built first. When the game's come first, the call crashes. That is what happens on macOS with the
-  game's file linked before the library.
+- **There is no first thread yet.** `RunProgram` starts it later, but the constructor treats a missing handle as fatal.
+- **The library may not be ready.** C++ does not say which file's global objects are built first, so the game's
+  constructors may run before those of the library.
 - **Destructors run at the end.** The 3DS's compiler registers them with a function that does nothing. Other compilers
   run them when the program exits, and this one would wait for the first thread and close its handle after the program
   has ended.
 
-## Proposal
+## How it works
 
 **The library makes the first thread's object when it is first asked for, and `RunProgram` starts that one.** The game's
-constructors then run where they do now, before `main`.
+constructors run before `main`.
 
-1. `CopyHandle(kCurrentThread)`, called before `RunProgram`, returns a handle for the program's first thread, and makes
-   the object it names if there is none. This is what the 3DS answers, because that code runs on the first thread there.
-2. `RunProgram` gives that object its function, priority and number, in place of making a new one.
-3. The scheduler and the table of handles become objects made on first use, inside a function, so that they exist
-   whichever file comes first.
-4. The game's files are compiled with clang's `-fno-c++-static-destructors`, so that nothing of the game runs after the
-   end, as on the 3DS.
+- `CopyHandle(kCurrentThread)`, called before `RunProgram`, returns a handle for the program's first thread, and makes
+  the object it names if there is none. This is what the 3DS answers, because that code runs on the first thread there.
+- `RunProgram` gives that object its function, priority and number, in place of making a new one. From then on, a thread
+  of the host's that asks for a copy gets 0.
+- The scheduler and the table of handles are made on first use, so they exist whichever file comes first.
+- The game's files are compiled with clang's `-fno-c++-static-destructors`, so that nothing of the game runs after the
+  end, as on the 3DS. GCC has no such option.
 
-A trial of this with the unmodified `duplicate_thread_handle.cpp` linked first:
+The test `static_constructor` links the unmodified `duplicate_thread_handle.cpp` ahead of the library and checks that
+the handle names the first thread, and `os_test.copy_of_current_thread` checks the library alone.
 
-| | The library now | With the proposal |
-|---|---|---|
-| **The constructor** | crashes before `main` | gets its copy |
-| **What the handle names** | | the first thread, for itself and for another thread |
-| **The game's destructor at exit** | | does not run with the option, and runs without it |
+## What it does not cover
 
-Of the library's 71 tests, one fails with it: `os_test.copy_of_current_thread` expects 0 from a copy made before the
-program starts, which is the behaviour that changes. That test has to expect a handle there and still expect 0 on a
-thread of the host's once the program runs.
-
-**What it does not cover:**
-
-- **Order.** The 3DS runs the 144 in the order of its table, and other systems in the order the files are linked, on
-  macOS and Linux, which holds only within one program or library. Where one constructor needs another file's object,
-  the files have to be linked in the table's order. mm3d-decomp has matched 3 of the 144, and those 3 do not depend on
-  each other.
-- **Waiting.** A constructor that waits or takes a lock still cannot run before `main`. The library stops with a message
-  that names the function, so such a case is noticed.
+- **The 3DS's order is not reproduced.** The 3DS runs the 144 in the order of its table. Here they run in the order the
+  compiler and linker choose, which on macOS and Linux is the order the files are linked in. Where one constructor needs
+  another file's object, the files have to be linked in the table's order. mm3d-decomp has matched 3 of the 144, and
+  those 3 do not depend on each other.
+- **Waiting.** A constructor that waits or takes a lock cannot run before `main`. The library stops with a message that
+  names the function, so such a case is noticed.
 - **Failures.** libimamura's own report works before `main`, but no window is open yet.
 
 ## Other ways
