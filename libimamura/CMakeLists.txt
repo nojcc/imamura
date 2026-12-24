@@ -27,6 +27,7 @@ add_library(libimamura STATIC
     src/record/record.cpp
     src/storage/storage.cpp
     src/time/time.cpp
+    src/video/texture.cpp
     src/video/window.cpp
 )
 set_target_properties(libimamura PROPERTIES

@@ -24,6 +24,7 @@ foreach(program image_test video_test input_test motion_test audio_test)
     target_include_directories(${program} PRIVATE ../src)
     target_link_libraries(${program} PRIVATE SDL3::SDL3-static)
 endforeach()
+add_cases(texture_test sizes order colors etc1_modes etc1_modifiers etc1_tiles limits)
 add_cases(storage_test folder)
 # The variables that move the home folder on Linux and macOS
 set(TEST_HOME "${CMAKE_CURRENT_BINARY_DIR}/home")

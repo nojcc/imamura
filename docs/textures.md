@@ -13,7 +13,9 @@ the design. What of it exists is listed under "What is built". The counts are of
 
 ## What is built
 
-Nothing yet.
+- The decoder, in libimamura.
+
+The reader and the viewer do not exist yet.
 
 ## Where they are
 
@@ -181,7 +183,7 @@ It has no way to save a picture. `tools/check_game_files.py` refuses pictures in
 
 - **Each format:** a small encoder in the tests writes known colours, and the decoder has to give them back. For ETC1,
   the blocks are put together by hand: both modes, both directions, every row of the table, and clamping at 0 and 255.
-- **Pixel order:** a 16 by 8 texture, wide and tall, in which every pixel is different.
+- **Pixel order:** textures of up to three blocks each way, in which every pixel is different.
 - **Limits:** sizes the chip cannot use, too little data, and nothing written past the end, under the address
   sanitizer.
 - **Finding textures:** made `ctxb`, `cmb`, `JSLD`, `gfb` and `GZFX` files, alone and in an archive, whole and damaged

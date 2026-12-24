@@ -7,6 +7,7 @@
 #include "imamura/os.h"
 #include "imamura/record.h"
 #include "imamura/storage.h"
+#include "imamura/texture.h"
 #include "imamura/time.h"
 #include "imamura/video.h"
 
