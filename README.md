@@ -38,9 +38,10 @@ CI runs it on every pull request and shows the result in the run's summary.
 
 ## Which 3DS functions are provided
 
-[libimamura](libimamura/README.md) stands in for the 3DS. `src/bindings/functions.csv` gives every 3DS function the game
-calls the part of the library it belongs to, and the library function that provides it. One that nothing provides yet
-gets a stand-in, which records the call. The build fails when a function is missing from the table.
+[libimamura](libimamura/README.md) stands in for the 3DS. `src/bindings/functions.csv` gives, for every 3DS function the
+game calls, the part of the library it belongs to, the library function that provides it, and the source that shows what
+it does. A function that nothing provides yet gets a stand-in, which records the call. The build fails when a function is
+missing from the table.
 
 ```bash
 python3 tools/bindings.py

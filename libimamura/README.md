@@ -5,6 +5,7 @@ A library that stands in for the Nintendo 3DS, so that code written for it can r
 
 | Header | Provides |
 |---|---|
+| `imamura/os.h` | threads, locks, events, message queues and handles, with the 3DS's scheduling: one thread runs at a time, the highest priority first |
 | `imamura/time.h` | the 3DS's tick counter and screen frames, on the host's clock or on one moved by hand |
 | `imamura/record.h` | stand-ins that record the calls to console functions nothing provides yet |
 

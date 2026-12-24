@@ -39,18 +39,22 @@ jobs:
         run: python3 tools/compile_report.py --errors --markdown "$GITHUB_STEP_SUMMARY"
 
   linux:
-    name: libimamura on Linux
+    name: libimamura on Linux${{ matrix.sanitizer && format(' ({0} sanitizer)', matrix.sanitizer) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: ['', thread, address]
     steps:
       - uses: actions/checkout@v7
 
       # The tests use no window or sound device, so SDL does not need their development packages.
       - name: Configure
-        run: cmake -S libimamura -B build -DCMAKE_BUILD_TYPE=Release -DSDL_UNIX_CONSOLE_BUILD=ON
+        run: cmake -S libimamura -B build -DCMAKE_BUILD_TYPE=Release -DSDL_UNIX_CONSOLE_BUILD=ON -DLIBIMAMURA_SANITIZER=${{ matrix.sanitizer }}
 
       - name: Build
         run: cmake --build build --parallel
 
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --parallel 4 --repeat until-fail:5 --output-on-failure

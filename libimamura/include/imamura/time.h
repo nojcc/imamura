@@ -30,7 +30,8 @@ Ticks TicksFromTime(Nanoseconds time);
 Nanoseconds TimeFromTicks(Ticks ticks);
 
 // Replaces the host's clock with one that starts at 0 and moves only when AdvanceClock is called, so that what depends
-// on time always runs the same way. Call it before anything reads the clock.
+// on time always runs the same way. Call it before anything reads the clock. AdvanceClock moves it in one go and wakes
+// the threads whose wait has ended.
 void UseManualClock();
 bool IsClockManual();
 void AdvanceClock(Nanoseconds time);

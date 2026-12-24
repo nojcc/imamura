@@ -4,6 +4,8 @@
 
 #include <SDL3/SDL_timer.h>
 
+#include "os/scheduler.h"
+
 namespace Imamura {
 namespace {
 
@@ -51,6 +53,7 @@ bool IsClockManual() {
 
 void AdvanceClock(Nanoseconds time) {
     manualTime += time;
+    Os::OnClockAdvanced();
 }
 
 } // namespace Imamura
