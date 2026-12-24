@@ -19,6 +19,7 @@ add_library(libimamura STATIC
     src/os/scheduler.cpp
     src/record/record.cpp
     src/time/time.cpp
+    src/video/window.cpp
 )
 set_target_properties(libimamura PROPERTIES
     OUTPUT_NAME imamura

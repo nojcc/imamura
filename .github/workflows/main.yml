@@ -49,7 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The tests use no window or sound device, so SDL does not need their development packages.
+      # The tests need no display or sound device, so SDL does not need their development packages.
       - name: Configure
         run: cmake -S libimamura -B build -DCMAKE_BUILD_TYPE=Release -DSDL_UNIX_CONSOLE_BUILD=ON -DLIBIMAMURA_SANITIZER=${{ matrix.sanitizer }}
 

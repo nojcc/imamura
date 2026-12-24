@@ -4,6 +4,7 @@
 #include "imamura/os.h"
 #include "imamura/record.h"
 #include "imamura/time.h"
+#include "imamura/video.h"
 
 int main() {
     return sizeof(u32) == 4 && sizeof(Imamura::Ticks) == 8 ? 0 : 1;

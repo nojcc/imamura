@@ -14,6 +14,9 @@ add_cases(os_test priority give_way sleep interrupt sleep_length numbers frame f
     lock_nesting lock_order lock_stress light_once light_sticky events wait_all timeouts handles
     queue_order queue_waiting queue_stress
     host exit host_exit watchdog_spin watchdog_deadlock watchdog_quiet stop host_wait)
+add_cases(video_test layout pixels update touch close save)
+target_include_directories(video_test PRIVATE ../src)
+target_link_libraries(video_test PRIVATE SDL3::SDL3-static)
 add_cases(record_test table calls summary strict)
 set_tests_properties(record_test.summary PROPERTIES
     PASS_REGULAR_EXPRESSION "2  0x000200  video     Second \\(0x7\\).*1  0x000300  +not in the table \\(\\)")
