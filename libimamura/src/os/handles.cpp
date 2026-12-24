@@ -61,6 +61,9 @@ bool ClearEvent(Handle handle) {
 Handle CopyHandle(Handle handle) {
     Call call;
     std::shared_ptr<Object> object = FindObject(handle);
+    if (handle == kCurrentThread && call.GetThread()) {
+        object = call.GetThread()->shared_from_this();
+    }
     return object ? AddHandle(std::move(object)) : 0;
 }
 

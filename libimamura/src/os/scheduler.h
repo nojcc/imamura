@@ -21,7 +21,7 @@ struct Object {
 
 constexpr Nanoseconds kNever = ~0ull;
 
-struct Thread : Object {
+struct Thread : Object, std::enable_shared_from_this<Thread> {
     enum class State { Ready, Running, Waiting, Ended };
 
     std::string name;

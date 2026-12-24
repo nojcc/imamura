@@ -12,7 +12,7 @@ endfunction()
 add_cases(time_test conversion frames manual host)
 add_cases(os_test priority give_way sleep interrupt sleep_length numbers frame frame_rate
     lock_nesting lock_order lock_stress light_once light_sticky events wait_all timeouts handles
-    queue_order queue_waiting queue_stress
+    copy_of_current_thread queue_order queue_waiting queue_stress
     host exit host_exit watchdog_spin watchdog_deadlock watchdog_quiet stop host_wait)
 add_cases(video_test layout pixels update touch close save)
 add_cases(input_test keys taps circle_pad mouse focus map map_mistakes controller stick touchpad pointer sensors

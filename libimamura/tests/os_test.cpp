@@ -350,6 +350,19 @@ static void Timeouts() {
         kLowestPriority);
 }
 
+static void CopyOfCurrentThread() {
+    CHECK(CopyHandle(kCurrentThread) == 0); // not one of the program's threads
+    RunManual([](void*) {
+        static Handle self;
+        const Handle thread = Go([](void*) { self = CopyHandle(kCurrentThread); SleepFor(5); }, 10);
+        CHECK(self != 0 && self != thread && self != kCurrentThread);
+        CHECK(GetThreadNumber(self) == GetThreadNumber(thread) && GetThreadNumber(self) != GetThreadNumber(kCurrentThread));
+        CHECK(CloseHandle(thread) && Wait(self, 0) == kTimedOut);
+        AdvanceClock(5);
+        CHECK(Wait(self, kForever) == kSignalled && CloseHandle(self));
+    });
+}
+
 static void Handles() {
     RunManual([](void*) {
         const Handle event = NewEvent(true);
@@ -594,6 +607,7 @@ int main(int argc, char** argv) {
         {"wait_all", WaitAll},
         {"timeouts", Timeouts},
         {"handles", Handles},
+        {"copy_of_current_thread", CopyOfCurrentThread},
         {"queue_order", QueueOrder},
         {"queue_waiting", QueueWaiting},
         {"queue_stress", QueueStress},
