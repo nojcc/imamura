@@ -14,6 +14,7 @@ set(LIBIMAMURA_SANITIZER "" CACHE STRING "Sanitizer for libimamura and its tests
 include(cmake/SDL3.cmake)
 
 add_library(libimamura STATIC
+    src/audio/audio.cpp
     src/input/input.cpp
     src/input/map.cpp
     src/input/motion.cpp
