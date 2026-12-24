@@ -66,7 +66,7 @@ prints how many functions are provided.
 | `CMake/` | build modules |
 | `tests/` | tests; `tests/game/` runs files of the decompilation against libimamura |
 | `tools/` | scripts |
-| `docs/` | [what compiles](docs/compile_report.md), [what a 64-bit system breaks](docs/64bit_layouts.md), [the changes mm3d-decomp needs for it](docs/decomp_changes.md) and [the 3DS functions the game calls](docs/3ds_functions.md) |
+| `docs/` | [what compiles](docs/compile_report.md), [what a 64-bit system breaks](docs/64bit_layouts.md), [the changes mm3d-decomp needs for it](docs/decomp_changes.md), [static constructors](docs/static_constructors.md) and [the 3DS functions the game calls](docs/3ds_functions.md) |
 
 ## Name
 
