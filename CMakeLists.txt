@@ -21,6 +21,7 @@ include(CMake/Platform.cmake)
 find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
 
 set(LIBIMAMURA_TESTS ON CACHE BOOL "Build libimamura's tests")
+set(LIBIMAMURA_SAMPLE ON CACHE BOOL "Build libimamura's sample program")
 enable_testing()
 add_subdirectory(libimamura)
 

@@ -6,7 +6,8 @@ Imamura is a port of *The Legend of Zelda: Majora's Mask 3D*, built on the
 [mm3d-decomp](https://github.com/nojcc/mm3d-decomp) decompilation. It is cross-platform by design; macOS on Apple
 Silicon is the first supported platform.
 
-**The game does not run yet.** The build produces a program that only reports its version.
+**The game does not run yet.** The build produces a program that only reports its version, and a
+[sample program](libimamura/README.md#the-sample-program) that shows the two screens, the input and the sound working.
 
 Imamura needs your own copy of the game. This repository contains no game code, models, textures, sounds or other
 game data, and none may be added to it.

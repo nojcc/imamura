@@ -27,6 +27,27 @@ ctest --test-dir build
 
 Set `LIBIMAMURA_SANITIZER` to `thread` or `address` to build the library and its tests with that sanitizer.
 
+## The sample program
+
+`imamura_sample` shows both screens, everything the input does and, while A is held or the touch screen's TONE box is
+touched, a tone.
+
+```bash
+./build/sample/imamura_sample
+```
+
+| 3DS | Keyboard and mouse | Controller |
+|---|---|---|
+| Circle Pad | W, A, S, D | left stick |
+| D-pad | arrow keys | D-pad |
+| A, B, X, Y | K, J, I, U | the four buttons on the right, by position |
+| L, R | Q, E | shoulder buttons and triggers |
+| Start, Select | Return, Backspace | Start, Back |
+| Touch screen | click on it | the touchpad, or the right stick, which moves a pointer and touches when pressed |
+| Motion | hold Left Shift and move the mouse | its own sensors |
+
+`--map FILE` writes that table to a file, if the file does not exist, and uses what it says from then on.
+
 ## License
 
 Dedicated to the public domain under [CC0 1.0](LICENSE).
