@@ -34,6 +34,11 @@ else()
     target_compile_options(imamura PRIVATE -Wall -Wextra)
 endif()
 
+# The 3DS system calls the game makes itself.
+add_library(compat OBJECT src/compat/system_calls.cpp)
+target_include_directories(compat PUBLIC src)
+target_link_libraries(compat PUBLIC libimamura)
+
 # The table of the 3DS functions the game calls. The build fails when one of them has no binding.
 set(IMAMURA_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
 add_custom_command(
@@ -50,8 +55,8 @@ target_link_libraries(bindings PUBLIC libimamura)
 add_test(NAME version COMMAND imamura --version)
 set_tests_properties(version PROPERTIES PASS_REGULAR_EXPRESSION "Imamura ${PROJECT_VERSION}")
 
-add_executable(compat_test tests/compat_test.cpp)
-target_include_directories(compat_test PRIVATE src)
+add_executable(compat_test tests/compat_test.cpp $<TARGET_OBJECTS:compat>)
+target_link_libraries(compat_test PRIVATE compat)
 add_test(NAME compat COMMAND compat_test)
 
 add_executable(bindings_test tests/bindings_test.cpp)

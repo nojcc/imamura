@@ -10,45 +10,46 @@ python3 tools/compile_report.py --errors
 | | Bytes | % | Functions | % |
 |---|---:|---:|---:|---:|
 | Matched code | 601,372 | 100.00 | 6,375 | 100.00 |
-| **Compiles** | **555,896** | **92.44** | **6,080** | **95.37** |
+| **Compiles** | **556,980** | **92.62** | **6,105** | **95.76** |
 | Compiles, but uses moved fields | 459,612 | 76.43 | 3,340 | 52.39 |
-| Does not compile | 45,476 | 7.56 | 295 | 4.63 |
+| Does not compile | 44,392 | 7.38 | 270 | 4.24 |
 
 Sizes are the functions' code sizes in the original game, as in mm3d-decomp's own progress report. The code is compiled
 unchanged, without `NON_MATCHING`, as C++98 with signed `char`, no RTTI and no exceptions.
-[src/compat/armcc.h](../src/compat/armcc.h) is included ahead of each file to supply the armcc intrinsics clang lacks.
+[src/compat/armcc.h](../src/compat/armcc.h) is included ahead of each file to supply the armcc intrinsics
+and the `__svc` keyword clang lacks.
 
-An error counts against its whole file: 79 of the 2,678 files with matched code fail, and one error keeps out every
+An error counts against its whole file: 72 of the 2,678 files with matched code fail, and one error keeps out every
 function in the file, so the code that does not compile includes functions with nothing wrong in them.
 
 ## What fails
 
-Each file that fails does so for one of these causes only, except `src/sdk/gspgpu.cpp` (40 bytes, one function), which
-uses both `__svc` and inline assembly and is in both rows.
+Each file that fails does so for one of these causes only.
 
 | Group | Cause | Files | Bytes | Functions |
 |---|---|---:|---:|---:|
 | 32-bit assumptions | pointer cast to a 32-bit integer | 42 | 38,988 | 204 |
 | 32-bit assumptions | `size_t` and `uintptr_t` declared as 32-bit | 25 | 4,432 | 55 |
 | 32-bit assumptions | array sized from a 32-bit layout | 1 | 116 | 1 |
-| armcc-only code | `__svc` declarations | 8 | 1,124 | 26 |
 | armcc-only code | inline assembly | 3 | 464 | 6 |
 | armcc-only code | functions armcc adds | 0 | 96 | 2 |
 | anything else | conflicting declarations | 1 | 296 | 2 |
 
 ### armcc-only code
 
-- **`__svc`.** Eight files declare 3DS system calls with armcc's `__svc(number)` syntax. The calls themselves mean
-  nothing outside the 3DS.
 - **Inline assembly.** Two files use armcc's `__asm { }` blocks, and one reads the 3DS's thread register through
   a register variable.
 - **Functions armcc adds.** `__ARM_common_memclr4_8` is a helper armcc puts in the file it compiles, and
   `__sti___27_duplicate_thread_handle_cpp_7a688c05` is its name for a file's static constructors. No source defines
   them, and clang does without the first and names the second its own way.
 
-`src/compat/armcc.h` supplies the intrinsics. `__fabsf` and `__sqrtf` are the same single instructions as in the
-original. `__current_pc`, which the game only passes to its error reports, gives the low 32 bits of the address on a
-64-bit system.
+`src/compat/armcc.h` supplies the rest. Eight files declare 3DS system calls with armcc's `__svc(number)` syntax, for
+three calls: clear an event, close a handle and send a request to a service. The header turns each declaration into
+another name for a function in [src/compat/system_calls.cpp](../src/compat/system_calls.cpp), which calls libimamura and
+returns the 3DS's result codes. Seven of those files compile; the eighth is the one that reads the thread register.
+
+`__fabsf` and `__sqrtf` are the same single instructions as in the original. `__current_pc`, which the game only passes
+to its error reports, gives the low 32 bits of the address on a 64-bit system.
 
 ### 32-bit assumptions
 
