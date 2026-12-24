@@ -42,16 +42,20 @@ Functions that lead to known game code are never counted, nor are those mm3d-dec
 and C++ library is left out. Everything else is game code. The places are counted from the disassembly: every direct
 call or branch to the function's first instruction.
 
-Names come from:
+Every name comes from one of these projects, and the *Name from* column says which:
 
-- **decompilation**: mm3d-decomp's name, which is libctru's for the same service command or system call, or Azahar's
-  where libctru has none. Neither is the SDK's own name;
-- **system call**: the system call's number;
-- **candidate** (marked `?`): a name that fits what the function does, without proof: one of mm3d-decomp's
-  candidates.
+- **libctru**: its function for the same service command or system call, as mm3d-decomp or the system call's number
+  identifies it;
+- **Azahar**: its name for a service command libctru has no function for;
+- **mm3d-decomp**: its own name.
+
+mm3d-decomp adds its own endings to some libctru and Azahar names, such as `_Locked` and `_CheckResult`; its notes on the
+SDK explain them. A `?` marks a candidate: the function does what that name says, but nothing proves it is the same. A
+function with no name in any of these projects has none here.
 
 The last column says what an unnamed function does, where mm3d-decomp has worked it out or the function's code and
-callers show it, and otherwise lists the service commands and system calls below it, by Azahar's names.
+callers show it, and otherwise lists the service commands and system calls below it, by Azahar's names. The
+`purpose_source` column of the CSV says which of the two a description comes from.
 
 ### What this does not see
 
@@ -66,7 +70,7 @@ callers show it, and otherwise lists the service commands and system calls below
 
 ### Graphics
 
-| Address | Function | Places | Named by | SDK | What it does or reaches |
+| Address | Function | Places | Name from | SDK | What it does or reaches |
 |---|---|---:|---|---|---|
 | `0x001369f4` | unnamed | 23 |  | confirmed | Selects the GPU command list that drawing calls add to |
 | `0x00136c28` | unnamed | 17 |  | inferred | Reads a property of the bound GPU command list |
@@ -118,7 +122,7 @@ callers show it, and otherwise lists the service commands and system calls below
 | `0x0010eea0` | unnamed | 1 |  | inferred | Sets how the depth test compares |
 | `0x0010f000` | unnamed | 1 |  | inferred | Sets which winding order counts as the front of a triangle |
 | `0x0010f0c8` | unnamed | 1 |  | inferred | Selects the shader program to draw with |
-| `0x00114ff0` | `GSPGPU_SetInternalPriorities` | 1 | decompilation | confirmed | gsp::Gpu SetInternalPriorities |
+| `0x00114ff0` | `GSPGPU_SetInternalPriorities` | 1 | Azahar | confirmed | gsp::Gpu SetInternalPriorities |
 | `0x0011b184` | unnamed | 1 |  | inferred | Starts the graphics library with the allocator it is given |
 | `0x0011be28` | not identified | 1 |  | inferred |  |
 | `0x0011be70` | not identified | 1 |  | inferred |  |
@@ -130,7 +134,7 @@ callers show it, and otherwise lists the service commands and system calls below
 | `0x00136868` | not identified | 1 |  | inferred | gsp::Gpu TriggerCmdReqQueue |
 | `0x00136954` | not identified | 1 |  | inferred | gsp::Gpu TriggerCmdReqQueue |
 | `0x00136e30` | not identified | 1 |  | inferred | gsp::Gpu FlushDataCache, gsp::Gpu TriggerCmdReqQueue |
-| `0x0013ecec` | `GX_RequestDma` | 1 | decompilation | confirmed | gsp::Gpu TriggerCmdReqQueue |
+| `0x0013ecec` | `GX_RequestDma` | 1 | libctru | confirmed | gsp::Gpu TriggerCmdReqQueue |
 | `0x00146f14` | unnamed | 1 |  | inferred | Selects the texture the next calls act on |
 | `0x001478b0` | unnamed | 1 |  | inferred | Gives the current texture a compressed image |
 | `0x00147a70` | unnamed | 1 |  | inferred | Deletes textures |
@@ -139,7 +143,7 @@ callers show it, and otherwise lists the service commands and system calls below
 | `0x001484b8` | unnamed | 1 |  | inferred | Gives the current texture an uncompressed image |
 | `0x0014887c` | not identified | 1 |  | inferred |  |
 | `0x00148a14` | unnamed | 1 |  | confirmed | Waits while the byte at 0x7B2711 is set, and calls a function if that takes longer than a limit in system ticks |
-| `0x00154020` | `GSPGPU_SetLcdForceBlack_WithSession` | 1 | decompilation | confirmed | gsp::Gpu SetLcdForceBlack |
+| `0x00154020` | `GSPGPU_SetLcdForceBlack_WithSession` | 1 | libctru | confirmed | gsp::Gpu SetLcdForceBlack |
 | `0x00154264` | not identified | 1 |  | inferred |  |
 | `0x0015bab8` | unnamed | 1 |  | confirmed | Sends the bound GPU command list to the GPU to run |
 | `0x0016b8bc` | not identified | 1 |  | inferred |  |
@@ -149,31 +153,31 @@ callers show it, and otherwise lists the service commands and system calls below
 
 ### Video
 
-| Address | Function | Places | Named by | SDK | What it does or reaches |
+| Address | Function | Places | Name from | SDK | What it does or reaches |
 |---|---|---:|---|---|---|
-| `0x0013d418` | `y2rExit` | 3 | decompilation | confirmed | svcCloseHandle, y2r:u DriverFinalize |
-| `0x0013d454` | `y2rInit` | 3 | decompilation | confirmed | svcCloseHandle, y2r:u DriverInitialize, srv: RegisterClient, svcConnectToPort, and 1 more |
-| `0x001637f4` | `Y2RU_SetTransferEndInterrupt_CheckResult?` | 2 | candidate | confirmed | y2r:u SetTransferEndInterrupt |
-| `0x001635a0` | `Y2RU_SetRotation_CheckResult?` | 1 | candidate | confirmed | y2r:u SetRotation |
-| `0x001635bc` | `Y2RU_SetSendingU_CheckResult?` | 1 | candidate | confirmed | y2r:u SetSendingU |
-| `0x001635f8` | `Y2RU_SetSendingV_CheckResult?` | 1 | candidate | confirmed | y2r:u SetSendingV |
-| `0x00163634` | `Y2RU_SetSendingY_CheckResult?` | 1 | candidate | confirmed | y2r:u SetSendingY |
-| `0x00163670` | `Y2RU_SetReceiving_CheckResult?` | 1 | candidate | confirmed | y2r:u SetReceiving |
-| `0x001636ac` | `Y2RU_SetInputLines_CheckResult?` | 1 | candidate | confirmed | y2r:u SetInputLines |
-| `0x001636c8` | `Y2RU_SetInputFormat_CheckResult?` | 1 | candidate | confirmed | y2r:u SetInputFormat |
-| `0x001636e4` | `Y2RU_StopConversion_CheckResult?` | 1 | candidate | confirmed | y2r:u StopConversion |
-| `0x00163700` | `Y2RU_SetOutputFormat_CheckResult?` | 1 | candidate | confirmed | y2r:u SetOutputFormat |
-| `0x0016371c` | `Y2RU_StartConversion_CheckResult` | 1 | decompilation | confirmed | y2r:u StartConversion |
-| `0x00163744` | `Y2RU_IsBusyConversion_ByValue` | 1 | decompilation | confirmed | y2r:u IsBusyConversion |
-| `0x00163760` | `Y2RU_SetBlockAlignment_CheckResult?` | 1 | candidate | confirmed | y2r:u SetBlockAlignment |
-| `0x0016377c` | `Y2RU_SetInputLineWidth_CheckResult?` | 1 | candidate | confirmed | y2r:u SetInputLineWidth |
-| `0x00163798` | `Y2RU_GetTransferEndEvent_ToEvent` | 1 | decompilation | confirmed | svcCloseHandle, y2r:u GetTransferEndEvent |
-| `0x001637d8` | `Y2RU_SetStandardCoefficient_CheckResult?` | 1 | candidate | confirmed | y2r:u SetStandardCoefficient |
-| `0x00163810` | `Y2RU_SetAlpha_CheckResult?` | 1 | candidate | confirmed | y2r:u SetAlpha |
+| `0x0013d418` | `y2rExit` | 3 | libctru | confirmed | svcCloseHandle, y2r:u DriverFinalize |
+| `0x0013d454` | `y2rInit` | 3 | libctru | confirmed | svcCloseHandle, y2r:u DriverInitialize, srv: RegisterClient, svcConnectToPort, and 1 more |
+| `0x001637f4` | `Y2RU_SetTransferEndInterrupt_CheckResult?` | 2 | libctru | confirmed | y2r:u SetTransferEndInterrupt |
+| `0x001635a0` | `Y2RU_SetRotation_CheckResult?` | 1 | libctru | confirmed | y2r:u SetRotation |
+| `0x001635bc` | `Y2RU_SetSendingU_CheckResult?` | 1 | libctru | confirmed | y2r:u SetSendingU |
+| `0x001635f8` | `Y2RU_SetSendingV_CheckResult?` | 1 | libctru | confirmed | y2r:u SetSendingV |
+| `0x00163634` | `Y2RU_SetSendingY_CheckResult?` | 1 | libctru | confirmed | y2r:u SetSendingY |
+| `0x00163670` | `Y2RU_SetReceiving_CheckResult?` | 1 | libctru | confirmed | y2r:u SetReceiving |
+| `0x001636ac` | `Y2RU_SetInputLines_CheckResult?` | 1 | libctru | confirmed | y2r:u SetInputLines |
+| `0x001636c8` | `Y2RU_SetInputFormat_CheckResult?` | 1 | libctru | confirmed | y2r:u SetInputFormat |
+| `0x001636e4` | `Y2RU_StopConversion_CheckResult?` | 1 | libctru | confirmed | y2r:u StopConversion |
+| `0x00163700` | `Y2RU_SetOutputFormat_CheckResult?` | 1 | libctru | confirmed | y2r:u SetOutputFormat |
+| `0x0016371c` | `Y2RU_StartConversion_CheckResult` | 1 | libctru | confirmed | y2r:u StartConversion |
+| `0x00163744` | `Y2RU_IsBusyConversion_ByValue` | 1 | libctru | confirmed | y2r:u IsBusyConversion |
+| `0x00163760` | `Y2RU_SetBlockAlignment_CheckResult?` | 1 | libctru | confirmed | y2r:u SetBlockAlignment |
+| `0x0016377c` | `Y2RU_SetInputLineWidth_CheckResult?` | 1 | libctru | confirmed | y2r:u SetInputLineWidth |
+| `0x00163798` | `Y2RU_GetTransferEndEvent_ToEvent` | 1 | libctru | confirmed | svcCloseHandle, y2r:u GetTransferEndEvent |
+| `0x001637d8` | `Y2RU_SetStandardCoefficient_CheckResult?` | 1 | libctru | confirmed | y2r:u SetStandardCoefficient |
+| `0x00163810` | `Y2RU_SetAlpha_CheckResult?` | 1 | libctru | confirmed | y2r:u SetAlpha |
 
 ### Sound
 
-| Address | Function | Places | Named by | SDK | What it does or reaches |
+| Address | Function | Places | Name from | SDK | What it does or reaches |
 |---|---|---:|---|---|---|
 | `0x001cbafc` | not identified | 6 |  | inferred |  |
 | `0x001d688c` | unnamed | 5 |  | confirmed | Set a sound voice's state, clearing its buffers for state 1; queue a buffer on one of a group's voices |
@@ -184,11 +188,11 @@ callers show it, and otherwise lists the service commands and system calls below
 | `0x001d67c0` | unnamed | 3 |  | confirmed | Free a sound voice: stop it and unlink it from the list in priority order; the same on the list at 0x7C2D58 |
 | `0x001d698c` | unnamed | 3 |  | confirmed | Set a sound voice's state, clearing its buffers for state 1; queue a buffer on one of a group's voices |
 | `0x00151f5c` | not identified | 2 |  | inferred |  |
-| `0x001b4448` | `DSP_FlushDataCache_WithSession` | 2 | decompilation | confirmed | dsp::DSP FlushDataCache |
+| `0x001b4448` | `DSP_FlushDataCache_WithSession` | 2 | libctru | confirmed | dsp::DSP FlushDataCache |
 | `0x001c1608` | not identified | 2 |  | inferred |  |
 | `0x001d60d0` | not identified | 2 |  | inferred |  |
 | `0x001de188` | unnamed | 2 |  | confirmed | Sets a sound voice's priority (0 to 0x7FFF) and moves it in that list |
-| `0x0013c92c` | `DSP_LoadComponent_BuiltIn` | 1 | decompilation | confirmed | dsp::DSP LoadComponent |
+| `0x0013c92c` | `DSP_LoadComponent_BuiltIn` | 1 | libctru | confirmed | dsp::DSP LoadComponent |
 | `0x0013d340` | not identified | 1 |  | inferred | svcCloseHandle, srv: RegisterClient, svcConnectToPort, cfg:u GetConfig, and 12 more |
 | `0x0013d3f8` | not identified | 1 |  | inferred |  |
 | `0x0013d408` | not identified | 1 |  | inferred |  |
@@ -204,34 +208,34 @@ callers show it, and otherwise lists the service commands and system calls below
 
 ### Input
 
-| Address | Function | Places | Named by | SDK | What it does or reaches |
+| Address | Function | Places | Name from | SDK | What it does or reaches |
 |---|---|---:|---|---|---|
-| `0x001cabe4` | `IRUSER_Disconnect_CheckResult` | 4 | decompilation | confirmed | ir:USER Disconnect |
+| `0x001cabe4` | `IRUSER_Disconnect_CheckResult` | 4 | Azahar | confirmed | ir:USER Disconnect |
 | `0x001cb5f4` | not identified | 4 |  | inferred | svcCloseHandle, ir:USER FinalizeIrNop, svcUnmapMemoryBlock |
 | `0x001d5d44` | unnamed | 3 |  | confirmed | Sends through IRUSER_SendIrNop, or 0x1D9588 for more than 252 bytes, and reports a failure |
 | `0x001d5e64` | not identified | 3 |  | inferred | ir:USER ReleaseReceivedData |
 | `0x001d016c` | unnamed | 2 |  | confirmed | Releases the infrared packets that have been read, when connected |
 | `0x001d536c` | not identified | 2 |  | inferred | svcCloseHandle, svcUnmapMemoryBlock, ir:USER InitializeIrNopShared, srv: RegisterClient, and 2 more |
-| `0x001d55ac` | `IRUSER_GetReceiveEvent_ToEvent` | 2 | decompilation | confirmed | svcCloseHandle, ir:USER GetReceiveEvent |
-| `0x00108328` | `hidInit?` | 1 | candidate | confirmed | hid:USER GetIPCHandles, svcMapMemoryBlock, srv: RegisterClient, svcConnectToPort, and 1 more |
-| `0x00108500` | `GyroscopeReader_EnableZeroPlay` | 1 | decompilation | confirmed |  |
-| `0x0010850c` | `GyroscopeReader_EnableZeroDrift` | 1 | decompilation | confirmed |  |
+| `0x001d55ac` | `IRUSER_GetReceiveEvent_ToEvent` | 2 | Azahar | confirmed | svcCloseHandle, ir:USER GetReceiveEvent |
+| `0x00108328` | `hidInit?` | 1 | libctru | confirmed | hid:USER GetIPCHandles, svcMapMemoryBlock, srv: RegisterClient, svcConnectToPort, and 1 more |
+| `0x00108500` | `GyroscopeReader_EnableZeroPlay` | 1 | mm3d-decomp | confirmed |  |
+| `0x0010850c` | `GyroscopeReader_EnableZeroDrift` | 1 | mm3d-decomp | confirmed |  |
 | `0x00108518` | not identified | 1 |  | inferred | svcGetSystemTick, hid:USER EnableGyroscopeLow, hid:USER GetGyroscopeLowCalibrateParam, hid:USER GetGyroscopeLowRawToDpsCoefficient |
-| `0x001144ec` | `GyroscopeReader_Read` | 1 | decompilation | confirmed | svcGetSystemTick |
-| `0x00114618` | `GyroscopeReader_SetZeroDriftMode` | 1 | decompilation | confirmed |  |
-| `0x00114870` | `GyroscopeReader_Reset` | 1 | decompilation | confirmed | hid:USER GetGyroscopeLowCalibrateParam, hid:USER GetGyroscopeLowRawToDpsCoefficient |
-| `0x00122650` | `TouchPanelReader_ReadLatest` | 1 | decompilation | confirmed |  |
-| `0x00122a84` | `HIDUSER_EnableAccelerometer` | 1 | decompilation | confirmed | hid:USER EnableAccelerometer |
-| `0x0013c47c` | `IRUSER_ClearSendBuffer_CheckResult?` | 1 | candidate | confirmed | ir:USER ClearSendBuffer |
+| `0x001144ec` | `GyroscopeReader_Read` | 1 | mm3d-decomp | confirmed | svcGetSystemTick |
+| `0x00114618` | `GyroscopeReader_SetZeroDriftMode` | 1 | mm3d-decomp | confirmed |  |
+| `0x00114870` | `GyroscopeReader_Reset` | 1 | mm3d-decomp | confirmed | hid:USER GetGyroscopeLowCalibrateParam, hid:USER GetGyroscopeLowRawToDpsCoefficient |
+| `0x00122650` | `TouchPanelReader_ReadLatest` | 1 | mm3d-decomp | confirmed |  |
+| `0x00122a84` | `HIDUSER_EnableAccelerometer` | 1 | libctru | confirmed | hid:USER EnableAccelerometer |
+| `0x0013c47c` | `IRUSER_ClearSendBuffer_CheckResult?` | 1 | Azahar | confirmed | ir:USER ClearSendBuffer |
 | `0x0013c4bc` | not identified | 1 |  | inferred | ir:USER ClearReceiveBuffer |
-| `0x001cfd04` | `IRUSER_GetSendEvent_ToEvent` | 1 | decompilation | confirmed | svcCloseHandle, ir:USER GetSendEvent |
+| `0x001cfd04` | `IRUSER_GetSendEvent_ToEvent` | 1 | Azahar | confirmed | svcCloseHandle, ir:USER GetSendEvent |
 | `0x001d5a00` | not identified | 1 |  | inferred | ir:USER RequireConnection |
 | `0x001d5ca8` | not identified | 1 |  | inferred |  |
-| `0x001d5d00` | `IRUSER_GetConnectionStatusEvent_ToEvent` | 1 | decompilation | confirmed | svcCloseHandle, ir:USER GetConnectionStatusEvent |
+| `0x001d5d00` | `IRUSER_GetConnectionStatusEvent_ToEvent` | 1 | Azahar | confirmed | svcCloseHandle, ir:USER GetConnectionStatusEvent |
 
 ### Files
 
-| Address | Function | Places | Named by | SDK | What it does or reaches |
+| Address | Function | Places | Name from | SDK | What it does or reaches |
 |---|---|---:|---|---|---|
 | `0x0013c20c` | not identified | 6 |  | inferred |  |
 | `0x0013c120` | not identified | 3 |  | inferred | fs:USER ControlArchive |
@@ -239,135 +243,135 @@ callers show it, and otherwise lists the service commands and system calls below
 | `0x0012d1f0` | not identified | 2 |  | inferred | fs:USER OpenArchive, fs:USER CloseArchive |
 | `0x001514d0` | not identified | 2 |  | inferred | fs:USER FormatSaveData |
 | `0x00112ff0` | not identified | 1 |  | inferred | svcCloseHandle, fs:USER OpenFileDirectly |
-| `0x00113174` | `FSUSER_InitializeWithSdkVersion_WithSession` | 1 | decompilation | confirmed | fs:USER InitializeWithSdkVersion |
-| `0x001131a0` | `FSUSER_SetPriority` | 1 | decompilation | confirmed | fs:USER SetPriority |
+| `0x00113174` | `FSUSER_InitializeWithSdkVersion_WithSession` | 1 | libctru | confirmed | fs:USER InitializeWithSdkVersion |
+| `0x001131a0` | `FSUSER_SetPriority` | 1 | libctru | confirmed | fs:USER SetPriority |
 | `0x00120e74` | not identified | 1 |  | inferred |  |
 | `0x00120fd0` | not identified | 1 |  | inferred | fs:USER OpenFileDirectly, fs:USER GetPriority |
-| `0x0012d908` | `FSUSER_CloseArchive` | 1 | decompilation | confirmed | fs:USER CloseArchive |
-| `0x005c6c08` | `FSUSER_DeleteFile` | 1 | decompilation | confirmed | fs:USER DeleteFile |
-| `0x005c6db8` | `FSFILE_Write` | 1 | decompilation | confirmed | fs file Write |
+| `0x0012d908` | `FSUSER_CloseArchive` | 1 | libctru | confirmed | fs:USER CloseArchive |
+| `0x005c6c08` | `FSUSER_DeleteFile` | 1 | libctru | confirmed | fs:USER DeleteFile |
+| `0x005c6db8` | `FSFILE_Write` | 1 | libctru | confirmed | fs file Write |
 | `0x0060af8c` | not identified | 1 |  | confirmed |  |
 
 ### System services
 
-| Address | Function | Places | Named by | SDK | What it does or reaches |
+| Address | Function | Places | Name from | SDK | What it does or reaches |
 |---|---|---:|---|---|---|
 | `0x00192e1c` | unnamed | 45 |  | confirmed | Report a failed result to err:f; the first ignores results of levels 1 and 7 |
 | `0x0013caf0` | unnamed | 7 |  | confirmed | Report a failed result to err:f; the first ignores results of levels 1 and 7 |
-| `0x00151bac` | `CFGU_SecureInfoGetRegion_ByValue` | 7 | decompilation | confirmed | cfg:u GetRegion |
+| `0x00151bac` | `CFGU_SecureInfoGetRegion_ByValue` | 7 | libctru | confirmed | cfg:u GetRegion |
 | `0x00124090` | not identified | 6 |  | inferred | svcGetSystemTick, svcCloseHandle, svcWaitSynchronization1, svcReleaseMutex, and 13 more |
 | `0x0012384c` | not identified | 5 |  | inferred |  |
 | `0x001246b8` | not identified | 5 |  | inferred |  |
 | `0x0013f6f4` | unnamed | 4 |  | confirmed | Take the APT lock (the mutex at 0x6A453C) and open its session; close the session and release the lock |
 | `0x0013f74c` | unnamed | 4 |  | confirmed | Take the APT lock (the mutex at 0x6A453C) and open its session; close the session and release the lock |
-| `0x00193954` | `srvPublishToSubscriber` | 4 | decompilation | confirmed | srv: PublishToSubscriber |
+| `0x00193954` | `srvPublishToSubscriber` | 4 | libctru | confirmed | srv: PublishToSubscriber |
 | `0x0012f804` | not identified | 3 |  | inferred |  |
 | `0x001303c0` | not identified | 3 |  | inferred |  |
 | `0x00114420` | not identified | 2 |  | inferred |  |
-| `0x001219b4` | `cfguInit_CheckResult` | 2 | decompilation | confirmed | srv: RegisterClient, svcConnectToPort, srv: GetServiceHandle |
+| `0x001219b4` | `cfguInit_CheckResult` | 2 | libctru | confirmed | srv: RegisterClient, svcConnectToPort, srv: GetServiceHandle |
 | `0x00123750` | not identified | 2 |  | inferred |  |
 | `0x00124488` | unnamed | 2 |  | confirmed | Shuts the application down: prepares to close through APT, retrying while it is busy, closes, then exits the process (svc 0x03) |
 | `0x001246d8` | unnamed | 2 |  | confirmed | Prepares to close the application the same way, and reports a failure |
 | `0x0012f858` | not identified | 2 |  | inferred |  |
-| `0x0013c784` | `CFGU_GetSystemLanguage` | 2 | decompilation | confirmed | cfg:u GetConfig |
+| `0x0013c784` | `CFGU_GetSystemLanguage` | 2 | libctru | confirmed | cfg:u GetConfig |
 | `0x0013f3fc` | not identified | 2 |  | inferred |  |
 | `0x00154270` | not identified | 2 |  | inferred |  |
-| `0x001549d4` | `APT_IsRegistered` | 2 | decompilation | confirmed | APT:U IsRegistered |
+| `0x001549d4` | `APT_IsRegistered` | 2 | libctru | confirmed | APT:U IsRegistered |
 | `0x005d0698` | not identified | 2 |  | inferred | svcWaitSynchronization1, svcCloseHandle, svcReleaseMutex, APT:U StartLibraryApplet, and 16 more |
 | `0x005d0b24` | unnamed | 2 |  | confirmed | Prepare to jump to the HOME Menu, prepare to start a system applet, preload a library applet, prepare to start one: each sends its APT_* request under the APT lock, every 10 ms while the service is busy |
 | `0x001043d4` | not identified | 1 |  | inferred | APT:U SetScreenCapturePostPermission, svcWaitSynchronization1, svcCloseHandle, svcReleaseMutex, and 5 more |
 | `0x00107e78` | not identified | 1 |  | inferred | svcCloseHandle, cfg:u GetConfig, srv: RegisterClient, svcConnectToPort, and 1 more |
 | `0x001087b8` | not identified | 1 |  | inferred | srv: EnableNotification, svcCreateThread |
-| `0x00114b88` | `ndmuInit` | 1 | decompilation | confirmed | srv: RegisterClient, svcConnectToPort, srv: GetServiceHandle |
-| `0x00115420` | `APT_CancelLibraryApplet` | 1 | decompilation | confirmed | APT:U CancelLibraryApplet |
-| `0x00121b8c` | `cfguExit` | 1 | decompilation | confirmed | svcCloseHandle |
-| `0x00122b88` | `NDMU_OverrideDefaultDaemons` | 1 | decompilation | confirmed | ndm:u OverrideDefaultDaemons |
+| `0x00114b88` | `ndmuInit` | 1 | libctru | confirmed | srv: RegisterClient, svcConnectToPort, srv: GetServiceHandle |
+| `0x00115420` | `APT_CancelLibraryApplet` | 1 | Azahar | confirmed | APT:U CancelLibraryApplet |
+| `0x00121b8c` | `cfguExit` | 1 | libctru | confirmed | svcCloseHandle |
+| `0x00122b88` | `NDMU_OverrideDefaultDaemons` | 1 | Azahar | confirmed | ndm:u OverrideDefaultDaemons |
 | `0x00123770` | not identified | 1 |  | inferred |  |
 | `0x00123794` | not identified | 1 |  | inferred | svcExitProcess, svcWaitSynchronization1, svcCloseHandle, svcReleaseMutex, and 24 more |
 | `0x00123838` | not identified | 1 |  | inferred |  |
 | `0x001245e8` | not identified | 1 |  | inferred | svcWaitSynchronization1, svcCloseHandle, svcReleaseMutex, APT:U JumpToHomeMenu, and 19 more |
 | `0x00124698` | not identified | 1 |  | inferred |  |
-| `0x0012dc84` | `CFGU_GetConfigInfoBlk2` | 1 | decompilation | confirmed | cfg:u GetConfig |
+| `0x0012dc84` | `CFGU_GetConfigInfoBlk2` | 1 | libctru | confirmed | cfg:u GetConfig |
 | `0x0012f7f0` | not identified | 1 |  | inferred |  |
 | `0x0012f814` | unnamed | 1 |  | confirmed | Answer a sleep query; clear the flag at 0x6A3E14, and answer with 0 when asked to |
 | `0x0012f868` | not identified | 1 |  | inferred |  |
 | `0x0012f878` | not identified | 1 |  | inferred |  |
 | `0x0012f8c0` | not identified | 1 |  | inferred |  |
 | `0x0012f940` | not identified | 1 |  | inferred |  |
-| `0x001302ec` | `APT_Enable` | 1 | decompilation | confirmed | APT:U Enable |
-| `0x0013c860` | `dspInit?` | 1 | candidate | confirmed | srv: RegisterClient, svcConnectToPort, srv: GetServiceHandle |
+| `0x001302ec` | `APT_Enable` | 1 | libctru | confirmed | APT:U Enable |
+| `0x0013c860` | `dspInit?` | 1 | libctru | confirmed | srv: RegisterClient, svcConnectToPort, srv: GetServiceHandle |
 | `0x0013f39c` | not identified | 1 |  | inferred | svcWaitSynchronization1, svcCloseHandle, svcReleaseMutex, APT:U AppletUtility, and 1 more |
 | `0x0013f438` | not identified | 1 |  | inferred |  |
-| `0x0013f59c` | `APT_AppletUtility_Locked` | 1 | decompilation | confirmed | svcWaitSynchronization1, svcCloseHandle, svcReleaseMutex, APT:U AppletUtility, and 1 more |
-| `0x0015209c` | `srvInit` | 1 | decompilation | confirmed | srv: RegisterClient, svcConnectToPort |
+| `0x0013f59c` | `APT_AppletUtility_Locked` | 1 | libctru | confirmed | svcWaitSynchronization1, svcCloseHandle, svcReleaseMutex, APT:U AppletUtility, and 1 more |
+| `0x0015209c` | `srvInit` | 1 | libctru | confirmed | srv: RegisterClient, svcConnectToPort |
 | `0x001547e0` | not identified | 1 |  | inferred | svcGetSystemTick, svcWaitSynchronization1, svcCloseHandle, svcReleaseMutex, and 3 more |
-| `0x00162294` | `PTMU_GetStepHistory_CheckResult?` | 1 | candidate | confirmed | ptm:u GetStepHistory |
-| `0x00162568` | `ptmuInit` | 1 | decompilation | confirmed | srv: GetServiceHandle |
-| `0x00162874` | `ptmuExit` | 1 | decompilation | confirmed | svcCloseHandle |
-| `0x0016356c` | `srvGetServiceHandle` | 1 | decompilation | confirmed | srv: GetServiceHandle |
+| `0x00162294` | `PTMU_GetStepHistory_CheckResult?` | 1 | libctru | confirmed | ptm:u GetStepHistory |
+| `0x00162568` | `ptmuInit` | 1 | libctru | confirmed | srv: GetServiceHandle |
+| `0x00162874` | `ptmuExit` | 1 | libctru | confirmed | svcCloseHandle |
+| `0x0016356c` | `srvGetServiceHandle` | 1 | libctru | confirmed | srv: GetServiceHandle |
 | `0x005d0398` | not identified | 1 |  | inferred |  |
-| `0x005d03e4` | `APT_IsRegistered_Locked` | 1 | decompilation | confirmed | svcWaitSynchronization1, svcCloseHandle, svcReleaseMutex, APT:U IsRegistered, and 1 more |
+| `0x005d03e4` | `APT_IsRegistered_Locked` | 1 | libctru | confirmed | svcWaitSynchronization1, svcCloseHandle, svcReleaseMutex, APT:U IsRegistered, and 1 more |
 | `0x005d07fc` | unnamed | 1 |  | confirmed | Prepare to jump to the HOME Menu, prepare to start a system applet, preload a library applet, prepare to start one: each sends its APT_* request under the APT lock, every 10 ms while the service is busy |
 
 ### Threads, memory and synchronisation
 
-| Address | Function | Places | Named by | SDK | What it does or reaches |
+| Address | Function | Places | Name from | SDK | What it does or reaches |
 |---|---|---:|---|---|---|
-| `0x00192c40` | `RecursiveLock_Unlock?` | 110 | candidate | confirmed | svcArbitrateAddress |
-| `0x00192be0` | `RecursiveLock_Lock?` | 99 | candidate | confirmed | svcArbitrateAddress |
+| `0x00192c40` | `RecursiveLock_Unlock?` | 110 | libctru | confirmed | svcArbitrateAddress |
+| `0x00192be0` | `RecursiveLock_Lock?` | 99 | libctru | confirmed | svcArbitrateAddress |
 | `0x00151b7c` | unnamed | 18 |  | confirmed | Puts the calling thread to sleep for a number of nanoseconds |
 | `0x00151b44` | unnamed | 14 |  | confirmed | Waits once for a thread to end |
-| `0x0017a900` | `LightEvent_Signal?` | 12 | candidate | confirmed | svcArbitrateAddress |
-| `0x00162168` | `threadCreate?` | 10 | candidate | confirmed | svcCreateThread |
-| `0x0017a7f8` | `LightEvent_Init?` | 8 | candidate | confirmed |  |
-| `0x0017a82c` | `LightEvent_Wait?` | 8 | candidate | confirmed | svcArbitrateAddress |
+| `0x0017a900` | `LightEvent_Signal?` | 12 | libctru | confirmed | svcArbitrateAddress |
+| `0x00162168` | `threadCreate?` | 10 | libctru | confirmed | svcCreateThread |
+| `0x0017a7f8` | `LightEvent_Init?` | 8 | libctru | confirmed |  |
+| `0x0017a82c` | `LightEvent_Wait?` | 8 | libctru | confirmed | svcArbitrateAddress |
 | `0x0017a9b8` | not identified | 6 |  | inferred |  |
 | `0x0019410c` | unnamed | 6 |  | confirmed | Take or look at the first entry of one of three queues; call 0x1561F0 under a lock |
-| `0x00140804` | `RecursiveLock_Unlock_Thunk?` | 5 | candidate | confirmed |  |
-| `0x001517c0` | `LightEvent_TryWait?` | 5 | candidate | confirmed |  |
+| `0x00140804` | `RecursiveLock_Unlock_Thunk?` | 5 | libctru | confirmed |  |
+| `0x001517c0` | `LightEvent_TryWait?` | 5 | libctru | confirmed |  |
 | `0x0015ccb4` | unnamed | 5 |  | confirmed | Take the oldest entry of a message queue, waiting for one or not |
 | `0x00192c60` | not identified | 5 |  | inferred |  |
 | `0x002ff594` | not identified | 5 |  | confirmed |  |
 | `0x0016bc0c` | unnamed | 4 |  | confirmed | Add an entry to a message queue, waiting for room or not |
-| `0x001cc85c` | `LightEvent_Signal_Member?` | 4 | candidate | confirmed | svcArbitrateAddress |
+| `0x001cc85c` | `LightEvent_Signal_Member?` | 4 | libctru | confirmed | svcArbitrateAddress |
 | `0x0015cc28` | unnamed | 3 |  | confirmed | Take the oldest entry of a message queue, waiting for one or not |
-| `0x0016209c` | `LightEvent_Clear?` | 3 | candidate | confirmed | svcArbitrateAddress |
-| `0x001bed60` | `svcCreateEvent` | 3 | decompilation | confirmed | svcCreateEvent |
+| `0x0016209c` | `LightEvent_Clear?` | 3 | libctru | confirmed | svcArbitrateAddress |
+| `0x001bed60` | `svcCreateEvent` | 3 | libctru | confirmed | svcCreateEvent |
 | `0x00300238` | not identified | 3 |  | inferred |  |
 | `0x0010f5d0` | not identified | 2 |  | inferred |  |
 | `0x00114328` | not identified | 2 |  | inferred |  |
-| `0x0011d8a4` | `svcDuplicateHandle` | 2 | decompilation | confirmed | svcDuplicateHandle |
+| `0x0011d8a4` | `svcDuplicateHandle` | 2 | libctru | confirmed | svcDuplicateHandle |
 | `0x001218f0` | unnamed | 2 |  | confirmed | Reserve an address range, first fit in a list of blocks; the same in the pool at 0x7B2E14; release a range of that pool |
 | `0x0012d64c` | not identified | 2 |  | inferred | svcGetSystemTick |
 | `0x00140600` | unnamed | 2 |  | confirmed | Take or look at the first entry of one of three queues; call 0x1561F0 under a lock |
 | `0x00182468` | unnamed | 2 |  | confirmed | Add an entry to a message queue, waiting for room or not |
-| `0x00182534` | `svcWaitSynchronizationN` | 2 | decompilation | confirmed | svcWaitSynchronizationN |
+| `0x00182534` | `svcWaitSynchronizationN` | 2 | libctru | confirmed | svcWaitSynchronizationN |
 | `0x001c1254` | unnamed | 2 |  | confirmed | Unmap shared memory (svc 0x20), release its range and close its handle |
-| `0x00103ecc` | `svcExitProcess` | 1 | system call | confirmed | svcExitProcess |
+| `0x00103ecc` | `svcExitProcess` | 1 | libctru | confirmed | svcExitProcess |
 | `0x0010590c` | unnamed | 1 |  | confirmed | Returns how much memory the process has committed (svc 0x3A on its resource limit) |
 | `0x00105960` | unnamed | 1 |  | confirmed | Grows or shrinks the linear heap to a size (svcControlMemory; base and size at 0x6A403C) |
 | `0x00105a40` | not identified | 1 |  | inferred | svcControlMemory |
-| `0x001081d4` | `__sync_init?` | 1 | candidate | confirmed | svcCreateAddressArbiter |
+| `0x001081d4` | `__sync_init?` | 1 | libctru | confirmed | svcCreateAddressArbiter |
 | `0x001082d0` | not identified | 1 |  | inferred |  |
 | `0x00108314` | unnamed | 1 |  | confirmed | Stores the main thread's thread-storage address at 0x6A4050 |
 | `0x0010894c` | not identified | 1 |  | inferred |  |
-| `0x0010fde0` | `svcGetThreadId` | 1 | decompilation | confirmed | svcGetThreadId |
-| `0x0010fdf8` | `svcQueryMemory` | 1 | decompilation | confirmed | svcQueryMemory, svcSleepThread |
+| `0x0010fde0` | `svcGetThreadId` | 1 | libctru | confirmed | svcGetThreadId |
+| `0x0010fdf8` | `svcQueryMemory` | 1 | libctru | confirmed | svcQueryMemory, svcSleepThread |
 | `0x00121904` | unnamed | 1 |  | confirmed | Clears a new thread's 16 storage slots |
 | `0x00121950` | unnamed | 1 |  | confirmed | Fills a new thread's C++ exception globals (thread storage +0x60, pointer at +0x5C) as __cxa_get_globals (0x1002AA) does |
-| `0x0012da10` | `RecursiveLock_TryLock?` | 1 | candidate | confirmed |  |
+| `0x0012da10` | `RecursiveLock_TryLock?` | 1 | libctru | confirmed |  |
 | `0x0012da54` | unnamed | 1 |  | confirmed | Unmap shared memory (svc 0x20), release its range and close its handle |
-| `0x0014c210` | `svcBreak` | 1 | system call | confirmed | svcBreak |
+| `0x0014c210` | `svcBreak` | 1 | libctru | confirmed | svcBreak |
 | `0x0015af6c` | unnamed | 1 |  | confirmed | Returns the address of that pointer; __cxa_get_globals calls it |
 | `0x00162258` | not identified | 1 |  | inferred |  |
 | `0x00162278` | unnamed | 1 |  | confirmed | Reserve an address range, first fit in a list of blocks; the same in the pool at 0x7B2E14; release a range of that pool |
 | `0x001cdc6c` | not identified | 1 |  | confirmed |  |
-| `0x001d8804` | `svcCreateMemoryBlock` | 1 | decompilation | confirmed | svcCreateMemoryBlock |
+| `0x001d8804` | `svcCreateMemoryBlock` | 1 | libctru | confirmed | svcCreateMemoryBlock |
 | `0x001dccc4` | not identified | 1 |  | inferred |  |
 
 ### Unknown
 
-| Address | Function | Places | Named by | SDK | What it does or reaches |
+| Address | Function | Places | Name from | SDK | What it does or reaches |
 |---|---|---:|---|---|---|
 | `0x0017bc34` | not identified | 4 |  | inferred |  |
 | `0x0017bc60` | not identified | 3 |  | inferred |  |
