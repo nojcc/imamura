@@ -95,6 +95,8 @@ add_subdirectory(tests/game)
 
 add_test(NAME bindings_check
     COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/tests/bindings_check_test.py")
+add_test(NAME check_game_files
+    COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/tests/check_game_files_test.py")
 
 # compile-report prints how much of the decompilation's matched code compiles.
 add_custom_target(compile-report

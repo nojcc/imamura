@@ -10,7 +10,7 @@ Silicon is the first supported platform.
 [sample program](libimamura/README.md#the-sample-program) that shows the two screens, the input and the sound working.
 
 Imamura needs your own copy of the game. This repository contains no game code, models, textures, sounds or other
-game data, and none may be added to it.
+game data, and none may be added to it; CI checks every commit with `tools/check_game_files.py`.
 
 ## Building
 

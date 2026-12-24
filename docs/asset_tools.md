@@ -17,7 +17,9 @@ game's code and from counting names, sizes and headers in a copy of the game. No
 
 ## What is built
 
-Nothing yet.
+- `tools/check_game_files.py`, the check that keeps the game's files out of the repository. CI runs it on every commit.
+
+The rest of this page is design.
 
 ## The formats
 

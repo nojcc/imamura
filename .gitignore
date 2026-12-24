@@ -45,6 +45,21 @@ __pycache__/
 *.bcfnt
 *.bclim
 *.sav
+*.ccb
+*.colb
+*.gfb
+*.gmsg
+*.jhm
+*.jslide
+*.linkb
+*.mfl
+*.mfpk
+*.ptxb
+*.raw
+*.scd
+*.shbin
+*.tbd
+*.vwx
 
 # Local settings and notes
 .env
