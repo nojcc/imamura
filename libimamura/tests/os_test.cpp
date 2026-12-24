@@ -351,8 +351,22 @@ static void Timeouts() {
 }
 
 static void CopyOfCurrentThread() {
-    CHECK(CopyHandle(kCurrentThread) == 0); // not one of the program's threads
+    // Before the program starts, a copy names its first thread.
+    static Handle first[2];
+    first[0] = CopyHandle(kCurrentThread);
+    first[1] = CopyHandle(kCurrentThread);
+    CHECK(first[0] != 0 && first[1] != 0 && first[0] != first[1]);
     RunManual([](void*) {
+        CHECK(GetThreadNumber(first[0]) == GetThreadNumber(kCurrentThread));
+        CHECK(GetThreadNumber(first[1]) == GetThreadNumber(kCurrentThread));
+        Go([](void*) {
+            CHECK(GetThreadNumber(first[0]) != GetThreadNumber(kCurrentThread) && Wait(first[0], 0) == kTimedOut);
+            trace += 'a';
+        }, 10);
+        CHECK(trace == "a");
+        // Once it has started, the host's threads have nothing to copy.
+        std::thread([] { CHECK(CopyHandle(kCurrentThread) == 0); }).join();
+
         static Handle self;
         const Handle thread = Go([](void*) { self = CopyHandle(kCurrentThread); SleepFor(5); }, 10);
         CHECK(self != 0 && self != thread && self != kCurrentThread);

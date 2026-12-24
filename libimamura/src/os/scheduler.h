@@ -75,6 +75,9 @@ class Call {
     Thread* self;
 };
 
+// The thread RunProgram will start, made here if there is none yet. Null once it has been called.
+std::shared_ptr<Thread> GetFirstThread();
+
 Nanoseconds DeadlineAfter(Timeout timeout);
 
 // Readies up to count of the threads waiting at an address, the highest priority first.

@@ -26,6 +26,7 @@ struct Scheduler {
     long long firstOrder = 0;
     long long lastOrder = 0;
 
+    std::shared_ptr<Thread> first; // made by GetFirstThread, until RunProgram starts it
     bool hasStarted = false;
     bool hasEnded = false;
     int exitCode = 0;
@@ -36,14 +37,18 @@ struct Scheduler {
     void (*reportHandler)(const char*) = nullptr;
 };
 
-// Never destroyed, because threads that have not ended still wait on it while the process exits.
-Scheduler& scheduler = *new Scheduler;
+// Made on first use, because constructors of other files may call the library before main. Never destroyed, because
+// threads that have not ended still wait on it while the process exits.
+Scheduler& GetScheduler() {
+    static Scheduler& instance = *new Scheduler;
+    return instance;
+}
 
 thread_local Thread* current = nullptr;
 
 void MakeReady(Thread& thread) {
     thread.state = Thread::State::Ready;
-    thread.order = ++scheduler.lastOrder;
+    thread.order = ++GetScheduler().lastOrder;
     thread.address = nullptr;
     thread.objects.clear();
     thread.deadline = kNever;
@@ -55,7 +60,7 @@ bool GoesBefore(const Thread& a, const Thread& b) {
 
 template <typename Condition> Thread* FindFirst(Condition condition) {
     Thread* first = nullptr;
-    for (const auto& thread : scheduler.threads) {
+    for (const auto& thread : GetScheduler().threads) {
         if (condition(*thread) && (!first || GoesBefore(*thread, *first))) {
             first = thread.get();
         }
@@ -70,7 +75,7 @@ Thread* FindReady() {
 void ExpireDeadlines() {
     const Nanoseconds now = GetTime();
     std::vector<Thread*> expired;
-    for (const auto& thread : scheduler.threads) {
+    for (const auto& thread : GetScheduler().threads) {
         if (thread->state == Thread::State::Waiting && thread->deadline <= now) {
             expired.push_back(thread.get());
         }
@@ -86,28 +91,28 @@ void ExpireDeadlines() {
 
 // Gives the processor to the next thread if it is free.
 void Dispatch() {
-    if (scheduler.running || scheduler.hasEnded) {
+    if (GetScheduler().running || GetScheduler().hasEnded) {
         return;
     }
     if (Thread* next = FindReady()) {
-        scheduler.running = next;
+        GetScheduler().running = next;
         next->state = Thread::State::Running;
-        scheduler.progress++;
+        GetScheduler().progress++;
         next->turn.notify_one();
     }
 }
 
 void End(int code) {
-    if (!scheduler.hasEnded) {
-        scheduler.hasEnded = true;
-        scheduler.exitCode = code;
-        scheduler.ended.notify_all();
+    if (!GetScheduler().hasEnded) {
+        GetScheduler().hasEnded = true;
+        GetScheduler().exitCode = code;
+        GetScheduler().ended.notify_all();
     }
 }
 
 std::string DescribeThreads() {
     std::string text;
-    for (const auto& thread : scheduler.threads) {
+    for (const auto& thread : GetScheduler().threads) {
         char line[256];
         const char* state = thread->state == Thread::State::Running ? "running"
                             : thread->state == Thread::State::Ready ? "ready"
@@ -125,8 +130,8 @@ std::string DescribeThreads() {
 }
 
 void Report(const std::string& text) {
-    if (scheduler.reportHandler) {
-        scheduler.reportHandler(text.c_str());
+    if (GetScheduler().reportHandler) {
+        GetScheduler().reportHandler(text.c_str());
     } else {
         std::fputs(text.c_str(), stderr);
     }
@@ -135,13 +140,13 @@ void Report(const std::string& text) {
 // What is wrong, given that no thread has called the library or been switched for the watchdog's limit. Empty if
 // nothing is.
 std::string FindStall() {
-    if (scheduler.running) {
+    if (const Thread* running = GetScheduler().running) {
         ExpireDeadlines();
-        return FindReady() ? "Thread " + std::to_string(scheduler.running->number) + ", " + scheduler.running->name +
+        return FindReady() ? "Thread " + std::to_string(running->number) + ", " + running->name +
                                  ", keeps the processor from threads that are ready:\n"
                            : "";
     }
-    const bool canContinue = std::any_of(scheduler.threads.begin(), scheduler.threads.end(),
+    const bool canContinue = std::any_of(GetScheduler().threads.begin(), GetScheduler().threads.end(),
                                          [](const auto& t) { return t->deadline != kNever; });
     return canContinue ? "" : "Every thread waits for something only another could do:\n";
 }
@@ -150,20 +155,20 @@ int SDLCALL RunThread(void* data) {
     const std::shared_ptr<Thread> self = std::move(*static_cast<std::shared_ptr<Thread>*>(data));
     delete static_cast<std::shared_ptr<Thread>*>(data);
     {
-        std::unique_lock lock(scheduler.mutex);
-        self->turn.wait(lock, [&] { return scheduler.running == self.get(); });
+        std::unique_lock lock(GetScheduler().mutex);
+        self->turn.wait(lock, [&] { return GetScheduler().running == self.get(); });
         current = self.get();
     }
     self->entry(self->argument);
 
-    std::unique_lock lock(scheduler.mutex);
+    std::unique_lock lock(GetScheduler().mutex);
     current = nullptr;
-    if (scheduler.hasEnded) {
+    if (GetScheduler().hasEnded) {
         return 0;
     }
     self->state = Thread::State::Ended;
-    scheduler.running = nullptr;
-    std::erase(scheduler.threads, self);
+    GetScheduler().running = nullptr;
+    std::erase(GetScheduler().threads, self);
     if (self->isFirst) {
         End(0);
     }
@@ -174,9 +179,12 @@ int SDLCALL RunThread(void* data) {
 }
 
 std::shared_ptr<Thread> Start(const char* name, ThreadEntry entry, void* argument, int priority, bool isFirst) {
-    auto thread = std::make_shared<Thread>();
+    auto thread = isFirst ? std::move(GetScheduler().first) : nullptr;
+    if (!thread) {
+        thread = std::make_shared<Thread>();
+    }
     thread->name = name ? name : "unnamed";
-    thread->number = ++scheduler.lastNumber;
+    thread->number = ++GetScheduler().lastNumber;
     thread->priority = std::clamp(priority, kHighestPriority, kLowestPriority);
     thread->entry = entry;
     thread->argument = argument;
@@ -196,17 +204,17 @@ std::shared_ptr<Thread> Start(const char* name, ThreadEntry entry, void* argumen
         return nullptr;
     }
     SDL_DetachThread(host);
-    scheduler.threads.push_back(thread);
+    GetScheduler().threads.push_back(thread);
     MakeReady(*thread);
     return thread;
 }
 
 } // namespace
 
-Call::Call() : lock(scheduler.mutex), self(current) {
+Call::Call() : lock(GetScheduler().mutex), self(current) {
     if (self) {
-        scheduler.progress++;
-        if (scheduler.hasEnded) {
+        GetScheduler().progress++;
+        if (GetScheduler().hasEnded) {
             AwaitTurn();
         }
     }
@@ -214,13 +222,13 @@ Call::Call() : lock(scheduler.mutex), self(current) {
 
 Call::~Call() {
     ExpireDeadlines();
-    if (self && scheduler.running == self) {
+    if (self && GetScheduler().running == self) {
         const Thread* next = FindReady();
-        if ((next && next->priority < self->priority) || scheduler.hasEnded) {
+        if ((next && next->priority < self->priority) || GetScheduler().hasEnded) {
             // It was interrupted, so it goes before the others of its priority.
             self->state = Thread::State::Ready;
-            self->order = --scheduler.firstOrder;
-            scheduler.running = nullptr;
+            self->order = --GetScheduler().firstOrder;
+            GetScheduler().running = nullptr;
             Dispatch();
             AwaitTurn();
         }
@@ -238,10 +246,10 @@ Thread& Call::NeedThread(const char* function) {
 }
 
 void Call::AwaitTurn() {
-    if (scheduler.hasEnded) {
+    if (GetScheduler().hasEnded) {
         self->turn.wait(lock, [] { return false; });
     }
-    while (scheduler.running != self) {
+    while (GetScheduler().running != self) {
         if (self->deadline == kNever || IsClockManual()) {
             self->turn.wait(lock);
             continue;
@@ -260,11 +268,11 @@ void Call::AwaitTurn() {
 
 bool Call::Block(const char* waitsFor, Nanoseconds deadline) {
     self->state = Thread::State::Waiting;
-    self->order = ++scheduler.lastOrder;
+    self->order = ++GetScheduler().lastOrder;
     self->waitsFor = waitsFor;
     self->deadline = deadline;
     self->timedOut = false;
-    scheduler.running = nullptr;
+    GetScheduler().running = nullptr;
     ExpireDeadlines();
     Dispatch();
     AwaitTurn();
@@ -284,11 +292,19 @@ bool Call::WaitForObjects(std::vector<std::shared_ptr<Object>> objects, bool all
 
 void Call::GiveWay() {
     self->state = Thread::State::Ready;
-    self->order = ++scheduler.lastOrder;
-    scheduler.running = nullptr;
+    self->order = ++GetScheduler().lastOrder;
+    GetScheduler().running = nullptr;
     ExpireDeadlines();
     Dispatch();
     AwaitTurn();
+}
+
+std::shared_ptr<Thread> GetFirstThread() {
+    Scheduler& scheduler = GetScheduler();
+    if (!scheduler.hasStarted && !scheduler.first) {
+        scheduler.first = std::make_shared<Thread>();
+    }
+    return scheduler.first;
 }
 
 Nanoseconds DeadlineAfter(Timeout timeout) {
@@ -309,7 +325,7 @@ void WakeAt(const void* address, int count) {
 void Signal(Object& object) {
     object.isSignalled = true;
     std::vector<Thread*> waiting;
-    for (const auto& thread : scheduler.threads) {
+    for (const auto& thread : GetScheduler().threads) {
         if (thread->state == Thread::State::Waiting &&
             std::any_of(thread->objects.begin(), thread->objects.end(),
                         [&](const auto& waited) { return waited.get() == &object; })) {
@@ -349,8 +365,8 @@ void OnClockAdvanced() {
 using namespace Os;
 
 int RunProgram(ThreadEntry entry, void* argument, int priority, void (*hostLoop)()) {
-    std::unique_lock lock(scheduler.mutex);
-    if (std::exchange(scheduler.hasStarted, true)) {
+    std::unique_lock lock(GetScheduler().mutex);
+    if (std::exchange(GetScheduler().hasStarted, true)) {
         lock.unlock();
         StopWithReport("RunProgram was called twice.");
     }
@@ -361,26 +377,26 @@ int RunProgram(ThreadEntry entry, void* argument, int priority, void (*hostLoop)
     Dispatch();
 
     using Clock = std::chrono::steady_clock;
-    const std::chrono::nanoseconds limit(scheduler.watchdogLimit);
+    const std::chrono::nanoseconds limit(GetScheduler().watchdogLimit);
     std::chrono::nanoseconds pause = hostLoop ? std::chrono::milliseconds(1) : std::chrono::milliseconds(100);
     if (limit.count() > 0) {
         pause = std::min(pause, limit / 4);
     }
-    unsigned long long progress = scheduler.progress;
+    unsigned long long progress = GetScheduler().progress;
     Clock::time_point since = Clock::now();
     bool isReported = false;
-    while (!scheduler.hasEnded) {
+    while (!GetScheduler().hasEnded) {
         if (hostLoop) {
             lock.unlock();
             hostLoop();
             lock.lock();
         }
-        scheduler.ended.wait_for(lock, pause, [] { return scheduler.hasEnded; });
-        if (progress != scheduler.progress) {
-            progress = scheduler.progress;
+        GetScheduler().ended.wait_for(lock, pause, [] { return GetScheduler().hasEnded; });
+        if (progress != GetScheduler().progress) {
+            progress = GetScheduler().progress;
             since = Clock::now();
             isReported = false;
-        } else if (limit.count() > 0 && !isReported && !scheduler.hasEnded && Clock::now() - since >= limit) {
+        } else if (limit.count() > 0 && !isReported && !GetScheduler().hasEnded && Clock::now() - since >= limit) {
             std::string stall = FindStall();
             if (!stall.empty()) {
                 isReported = true;
@@ -391,7 +407,7 @@ int RunProgram(ThreadEntry entry, void* argument, int priority, void (*hostLoop)
             }
         }
     }
-    return scheduler.exitCode;
+    return GetScheduler().exitCode;
 }
 
 void ExitProgram(int code) {
@@ -402,7 +418,7 @@ void ExitProgram(int code) {
 void StopWithReport(const char* reason) {
     std::string text = std::string(reason) + "\n";
     {
-        std::lock_guard lock(scheduler.mutex);
+        std::lock_guard lock(GetScheduler().mutex);
         text += DescribeThreads();
     }
     Report(text);
@@ -410,13 +426,13 @@ void StopWithReport(const char* reason) {
 }
 
 void SetReportHandler(void (*handler)(const char* report)) {
-    std::lock_guard lock(scheduler.mutex);
-    scheduler.reportHandler = handler;
+    std::lock_guard lock(GetScheduler().mutex);
+    GetScheduler().reportHandler = handler;
 }
 
 void SetWatchdogLimit(Timeout limit) {
-    std::lock_guard lock(scheduler.mutex);
-    scheduler.watchdogLimit = limit;
+    std::lock_guard lock(GetScheduler().mutex);
+    GetScheduler().watchdogLimit = limit;
 }
 
 Handle StartThread(const char* name, ThreadEntry entry, void* argument, int priority) {

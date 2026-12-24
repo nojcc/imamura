@@ -9,8 +9,12 @@ namespace {
 
 struct Event : Object {};
 
-// Never destroyed, for the same reason as the scheduler.
-std::unordered_map<Handle, std::shared_ptr<Object>>& handles = *new std::unordered_map<Handle, std::shared_ptr<Object>>;
+// Made on first use and never destroyed, for the same reasons as the scheduler.
+std::unordered_map<Handle, std::shared_ptr<Object>>& GetHandles() {
+    static auto& handles = *new std::unordered_map<Handle, std::shared_ptr<Object>>;
+    return handles;
+}
+
 Handle lastHandle = 0;
 
 } // namespace
@@ -19,12 +23,13 @@ Handle AddHandle(std::shared_ptr<Object> object) {
     // Below 0x80000000, where negative numbers and kCurrentThread are, and not one that is in use.
     do {
         lastHandle = lastHandle % 0x7FFFFFFF + 1;
-    } while (handles.contains(lastHandle));
-    handles.emplace(lastHandle, std::move(object));
+    } while (GetHandles().contains(lastHandle));
+    GetHandles().emplace(lastHandle, std::move(object));
     return lastHandle;
 }
 
 std::shared_ptr<Object> FindObject(Handle handle) {
+    const auto& handles = GetHandles();
     const auto found = handles.find(handle);
     return found == handles.end() ? nullptr : found->second;
 }
@@ -61,15 +66,15 @@ bool ClearEvent(Handle handle) {
 Handle CopyHandle(Handle handle) {
     Call call;
     std::shared_ptr<Object> object = FindObject(handle);
-    if (handle == kCurrentThread && call.GetThread()) {
-        object = call.GetThread()->shared_from_this();
+    if (handle == kCurrentThread) {
+        object = call.GetThread() ? call.GetThread()->shared_from_this() : GetFirstThread();
     }
     return object ? AddHandle(std::move(object)) : 0;
 }
 
 bool CloseHandle(Handle handle) {
     Call call;
-    return handles.erase(handle) != 0;
+    return GetHandles().erase(handle) != 0;
 }
 
 WaitResult Wait(Handle handle, Timeout timeout) {

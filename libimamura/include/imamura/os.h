@@ -70,8 +70,9 @@ Handle NewEvent(bool sticky);
 bool SignalEvent(Handle event);
 bool ClearEvent(Handle event);
 
-// Another handle for the same object. A copy of kCurrentThread names the thread that made it, on every thread. Returns 0
-// when the handle names nothing.
+// Another handle for the same object. A copy of kCurrentThread names the thread that made it, on every thread. One
+// made before RunProgram, by a constructor that runs before main for example, names the program's first thread. Returns
+// 0 when the handle names nothing.
 Handle CopyHandle(Handle handle);
 
 // The object lasts until its last handle is closed. Closing a thread's handle does not end the thread.
