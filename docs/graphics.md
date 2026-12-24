@@ -1,0 +1,311 @@
+# The game's graphics
+
+How the game draws on the 3DS, and a design for drawing the same on other systems, first on macOS. The counts are of the
+USA 1.1 version. Nothing from "The parts" on exists yet.
+
+## In short
+
+- The game drives the graphics chip with lists of register writes. **The graphics library writes some of them, and the
+  game's own model code writes the rest itself**, into the same list, down to the write that starts a draw.
+- The chip has no fragment programs. How a pixel gets its colour is set by registers, and the models use 1,190 different
+  settings of its colour stages.
+- There are only seven shader programs, and the game loads five of them.
+- The design translates the lists, because that is the one place where everything the game draws passes.
+- Shader programs are translated when the port starts, on the player's machine, from the player's copy.
+
+## How the game draws
+
+### A frame
+
+| Function | What it does |
+|---|---|
+| `Play_Draw` (`0x15E9EC`) | records what the scene draws |
+| `Graph_DrawFrame` (`0x106750`) | turns that into command lists: `Graph_DrawTopScreen` (`0x1109F8`), called from two places, one for each eye, and then the touch screen |
+| `0x125A74` | in the top screen's pass, copies the picture into a texture of 512 by 400 and draws with it again |
+| `Graph_FrameEnd` (`0x124EC0`) | ends the frame, and calls the next one last |
+| `Graph_RunBoundCmdlist` (`0x140B10`) | runs the list that was filled and selects the other one: there are two, used in turn |
+
+A list also has requests, which the chip or its driver carries out in order. `0x148FAC` sends them:
+
+| Kind | Request | In a tick in South Clock Town |
+|---:|---|---:|
+| 0 | copy memory (DMA) | 2 |
+| 1 | run a command list | 23 |
+| 2 | fill memory, which clears a buffer | 1 |
+| 3 | display transfer: a drawn picture to a screen's buffer | 2 |
+| 4 | copy a texture | 0 |
+
+The last column and the size of the lists, about 31 KB a tick, are measurements in mm3d-decomp's `docs/frame.md`.
+
+### Commands
+
+A command is a value and then a header: the register, which of its 4 bytes to write, how many more values follow, and
+whether those go to the registers after it. Two variables hold where the next command goes (`0x6A3A88`) and the end of
+the buffer (`0x6A3A8C`).
+
+The code writes at least **228 different registers**. Names and numbers are libctru's (`registers.h`):
+
+| Registers | For | All | Library | Game |
+|---|---|---:|---:|---:|
+| `010` | end of a list | 1 | 1 | |
+| `040`-`06F` | viewport, scissor, culling, depth range, what a vertex program puts out | 34 | 32 | 15 |
+| `080`-`0B7` | the three textures, the procedural one | 27 | 19 | 21 |
+| `0C0`-`0FD` | the six colour stages, fog | 33 | 1 | 32 |
+| `100`-`130` | blending, alpha test, stencil, depth, the buffers drawn to | 23 | 23 | 18 |
+| `140`-`1D9` | lighting | 18 | 10 | 10 |
+| `200`-`25F` | vertices, indices, starting a draw, jumping to another list | 61 | 57 | 15 |
+| `280`-`2AD` | geometry program | 18 | 15 | 9 |
+| `2B0`-`2DD` | vertex program and its constants | 13 | 10 | 8 |
+
+The library's count includes the ranges it clears when it starts. A header that is put together from parts the count
+can't follow is missing, so the true number is higher.
+
+Three things about the game's own commands matter for the port:
+
+- **Draws.** `0x156F98` writes a whole draw of a model: the indices, their number, the kind of triangles, the start
+  (`22F`) and the clean-up after it.
+- **Lists made ahead.** `0x5EA6EC` and `0x5E495C` record the commands of each material of a model into a buffer, end
+  them with a jump, and copy them into memory of their own. Using them is a jump into that list and back (`0x16B8BC`,
+  registers `238` to `23D`). The two are called through pointers, so when they run was not followed.
+- **Physical addresses.** Textures, vertices and lists are given to the chip as physical addresses divided by 8.
+  `0x13EF14` turns an address into a physical one, for exactly two areas: the memory at `0x14000000` and video memory
+  at `0x1F000000`.
+
+### Shader programs
+
+They are in `/shaders/`, in the form libctru's `shbin.h` describes. No other file has one, nor has the executable.
+
+| File | Programs | Instructions | Loaded by | For |
+|---|---|---:|---|---|
+| `GzwShader` | 1 vertex | 507 | `0x103ED4`, `0x105B40` | models, with two other modes: flat boards and Miis |
+| `LayoutShader` | 1 vertex | 67 | `0x103ED4` | layouts and text: the vertices come from the constants, and the only input says which |
+| `LineShader` | 1 vertex, 1 geometry | 169 | `0x105B40` | turns lines into triangles; what draws with it was not found |
+| `DummyShader` | 1 vertex | 4 | `0x105B40` | passes the position on |
+| `DebugShader` | 2 vertex | 25 | nothing names it | |
+
+- The five that are loaded have 747 instructions in all.
+- `GzwShader` does most of the work: up to 10 bones, 4 lights at the vertices, three ways to make texture coordinates
+  and the rotation that the lighting of a pixel needs. Eleven switches and a mode choose among them.
+- The game loads `GzwShader` and `LayoutShader` with code of its own: `0x107F08` and `0x113488` read the file, and
+  `0x10A244` writes the registers. The library's functions load the other two.
+
+### Models and materials
+
+| | |
+|---|---:|
+| Models | 1,788 |
+| Materials | 8,278 |
+| Draws, if every model were drawn once | 10,475, all of separate triangles |
+| Different settings of the colour stages | 1,190 |
+| The same with fog, lighting and alpha test | 1,421 |
+| Different settings of culling, depth, blending and depth offset | 47 |
+| Different vertex layouts | 73 |
+
+How many materials use what:
+
+| Stages | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---:|---:|---:|---:|---:|---:|
+| Materials | 683 | 5,196 | 1,774 | 501 | 112 | 12 |
+
+| Textures | 0 | 1 | 2 | 3 |
+|---|---:|---:|---:|---:|
+| Materials | 177 | 5,697 | 1,929 | 475 |
+
+- **Lighting of each pixel:** 7,895 materials. The models have 753 tables for it. **Lighting at the vertices:** 122.
+- **Fog:** 6,528. **Alpha test:** 932. **Blending:** 1,322. **Depth offset:** 414.
+- **Texture settings:** the materials use a texture 10,980 times, with 23 different sets of filter and wrap. Wrapping is
+  repeat, mirror or clamp to the edge. The coordinates come from the model 9,290 times. They are computed from the
+  normal or the position the other 1,696 times.
+- **Vertices:** 8,739 of 10,027 shapes have normals of 3 bytes. 8,065 of 10,475 draws have indices of 8 bits.
+- **Bones:** 1,364 draws move with more than one bone.
+
+The offsets of a material's fields are the ones the game's code reads (`0x5E63E0`, `0x5E373C`, `0x5E9C7C`,
+`0x5EA6EC`). The code that reads a shape's fields was not found. Their layout comes from the files, and all 1,788 fit
+it.
+
+These functions turn a material into commands:
+
+| Function | What it writes |
+|---|---|
+| `0x5E63E0` | nothing itself: it goes through the parts of a material and calls the others |
+| `0x1675B0`, `0x1677D0` | a texture's size, filter, wrap and address; which textures are on |
+| `0x157384` | the colour stages; the ones that are off pass the colour on |
+| `0x1565E4` | culling, depth, alpha test, stencil, depth range |
+| `0x156F98` | the draw |
+
+The files number the settings in another way than the chip. Tables at `0x6308A0`-`0x630A24` say which number of the chip
+each one is.
+
+### Screens
+
+| | Size | Format |
+|---|---|---|
+| What the top screen is drawn into | 480 by 400 | colour, and depth of 24 bits with 8 of stencil |
+| Top screen, for each eye | 240 by 400 | `RGB8`, two buffers |
+| Touch screen | 240 by 320 | `RGB8`, two buffers |
+
+Both screens lie on their side, so the picture has to be turned. The top one is drawn at twice the height and halved by
+the display transfer, which smooths the edges.
+
+## How the port could draw
+
+| | Translate the lists | Replace the drawing code | Both, by kind |
+|---|---|---|---|
+| How | read the registers as the chip does, and draw the same with SDL's GPU API | write new code for models, materials, layouts and effects, and never make a list | lists for some things, new code for others |
+| Covers | everything, whoever wrote the command | only what was replaced | everything, if nothing falls between the two |
+| Needs matched code | to run, the game's own drawing code has to be matched | less of it, but what it does has to be known just as well | in between |
+| Same picture | as good as the registers are understood | each material needs its own check | differs where the two meet |
+| Work | large, once: 228 registers | large, for every kind of thing drawn | the most |
+| 64-bit | the lists keep 32-bit addresses, so memory needs a map | no addresses of the chip | both |
+| Later: more resolution | yes | yes | yes |
+| Later: wide screen, more frames a second | needs help from the game's code | easier | easier |
+
+**The recommendation is to translate the lists.** Replacing the library's 78 functions alone would not do: the models
+don't use them to draw. Replacing the model code means writing 51 KB of code again before the first model is right.
+
+New code at a higher level stays possible later, one thing at a time, for what a list can't express, such as a wider
+view.
+
+## The parts
+
+All of them belong in libimamura, because they are about the 3DS and not about this game.
+
+| Part | What it does |
+|---|---|
+| Graphics memory | One block that stands for the two areas above. An address in it has a physical address of 32 bits and the other way round, so the lists stay as they are on 64-bit |
+| List writer | The library's 78 functions. They write the same commands into the same list, so the order between them and the game's own is kept |
+| List reader | Follows a list and its jumps, keeps the registers, and gives a description of each draw. It checks every address and number |
+| Vertex programs | Reads a `DVLB` and decodes its instructions. Writing them for a graphics card is a part of its own, one for each language |
+| Pixel program | One program for all materials. It gets the stages, the lighting and the fog as data |
+| Drawing | Pipelines, buffers and textures of SDL's GPU API, the display transfers and the window |
+
+- **One pixel program, not 1,421.** Making a program while the game runs stops the picture for a moment. With one, only
+  the 47 fixed settings and the programs for vertices make different pipelines. Special versions for common materials
+  can come later if speed needs them.
+- **Vertices** are unpacked into one common layout, since SDL has no formats of 3 bytes and no indices of 8 bits. That
+  also makes the 73 layouts one.
+- **Textures** go through the decoder that exists and are kept by address, size and format. The game tells the driver
+  which memory it changed (`0x13F2E8`), and fills and copies name theirs. Those are the moments to decode again.
+- **Pictures drawn earlier** can be textures later, as in `0x125A74`. A texture whose address is that of a drawn picture
+  uses the picture.
+- **The window** draws with SDL's simpler renderer now. It has to use the GPU API for both screens instead.
+
+## Translating the shader programs
+
+**On the player's machine, when the port starts.** Extraction leaves the `.shbin` files as they are.
+
+- There are five programs, so it takes no time worth saving.
+- The result depends on the graphics card's API and on the port's version, and not on the game. Files made at
+  extraction would be out of date after an update.
+- Nothing made from the game's programs is in the repository.
+
+The result is text in Metal's shading language, which SDL takes as it is, so no other compiler or library is needed.
+**Only macOS can draw with it.** SDL's other drivers need other languages. Each would be a second writer beside the one
+for Metal, fed by the same decoded program.
+
+- **Structure.** A program's calls name a range of instructions, and each range becomes a function. There are four jumps
+  in the five programs, all forward: two in `GzwShader`, and two in the geometry program, which is not translated.
+- **Numbers.** The chip's numbers have 24 bits and the graphics card's 32, so the last digits can differ. The chip also
+  gives 0 for 0 times infinity, and the translation has to as well.
+- **Depth.** The chip's depth goes from -1 to 0 where the card's goes from 0 to 1. The last instruction of every
+  translated program converts it.
+- **The geometry program** can't be translated, because SDL's GPU API has vertex and fragment programs only. It would
+  have to run on the processor.
+
+### How instructions are encoded
+
+An instruction is 32 bits, and what an operand's parts and signs are is in a second table, the operand descriptors. The
+source for both is nihstro. Read its way, all 772 instructions of the game's five files are ones it knows, and every
+register, descriptor and jump in them is in range.
+
+What nihstro leaves out or says differently:
+
+| | nihstro | Used here |
+|---|---|---|
+| `rcp`, `rsq`, `exp`, `log` | its notes work on each component | the first component, written to all, as Azahar does. All 17 in the game's files read a single component, so both give the same |
+| The lowest bit of the count of `jmpu` | not mentioned | turns the condition round, as in Azahar. It is 0 in all four jumps of the game |
+| An output's meaning 4 | not mentioned | the third part of the first texture coordinate, as in libctru |
+
+## The first part: a model on the screen
+
+`imamura_models`, a program that shows the logo of the title screen on the upper screen, turned by hand. It is for macOS
+only. **It runs no code of the game.** It uses files of the game, read from the player's copy, and commands that the
+port's code writes.
+
+| From the game | Made by the port's code |
+|---|---|
+| The model, its materials, textures and bones: `/actors/zelda2_mag.gar.lzs` | **The command list.** The port writes it, because the game's code that does is not matched. It writes the registers that the game's functions above write, with the values they would have for this model |
+| The vertex program: `GzwShader` in `/shaders/`, translated, and not written again | The program that colours pixels. The chip has none, so there is nothing of the game's to translate |
+| | The camera, the background, the light colours the vertex program asks for and the turning by hand |
+| | Reading the files, following the list, decoding textures, halving and turning the picture, the window |
+
+- What the code of the port does was learned from the game's code, as described above. None of it is copied from there.
+- The logo has 8 materials, 9 textures, up to four stages, blending and 13 bones. Its materials turn lighting on, but
+  **no stage uses the result**, so the picture is complete without it.
+- Where the logo stands, how large it is and what moves is up to the game's code, and is not shown.
+- Lighting, fog, animation, other models, layouts and the touch screen are left out. 237 of the 1,788 models need
+  neither lighting nor fog.
+
+### Tests
+
+| Where | What |
+|---|---|
+| Everywhere, without a graphics card | Lists built by the tests: registers, bytes left alone, repeated and following values, jumps, draws. Damaged ones: addresses outside the memory, lists that never end |
+| the same | Shader files built by the tests, read and translated. Damaged ones are refused |
+| macOS, with a graphics card | The tests' own shaders, triangles and textures, drawn into a picture without a window and compared with known pixels: instructions, each kind of stage, blending, alpha and depth tests |
+| Local only | The game's own programs and the logo |
+
+SDL's Metal driver needs the normal video driver; there is no graphics card with the `dummy` or `offscreen` ones. It
+draws without opening a window. A test that finds no graphics card is reported as skipped, not as passed. On Linux that
+is every drawing test.
+
+## What depends on unmatched code
+
+The first part depends on none. The game's own frames depend on nearly all of it: of the functions below, few are
+matched.
+
+| Area, most important first | Functions | Bytes | Matched bytes |
+|---|---:|---:|---:|
+| Model and material classes, `0x5E0000`-`0x5ECF00` | 270 | 51,436 | 6.3% |
+| The frame and the passes of the screens | 14 | 9,720 | 0% |
+| Writing commands, `0x1565AC`-`0x157900` and `0x16756C`-`0x168000` | 49 | 7,744 | 5.5% |
+| A material's fields and lights, `0x60AF00`-`0x611000` | 218 | 25,108 | 13.7% |
+| Start: screens, buffers and shaders | 14 | 8,600 | 0% |
+| Layouts and text, from `LayoutDrawManager_DrawQueue` (`0x1267E8`) | 65 | 11,770 | 7.1% |
+
+- The areas given by addresses can include functions that have nothing to do with graphics.
+- `Graph_DrawFrame` reaches 539 functions by direct calls, 76,102 bytes, and 12.5% of those bytes are matched. Most of
+  the model classes are not among them, because they are called through pointers.
+- **The graphics library needs no matching.** It is 165 functions and 86,968 bytes, and libimamura takes its place.
+- `Play_Draw`, `Player_Draw` (`0x1F8E28`), the effects and the vertex blend at `0x1971E0` decide what is drawn. They
+  matter next, for what each scene shows.
+
+## 64-bit
+
+These are on top of the cases in [64bit_layouts.md](64bit_layouts.md):
+
+- `0x13EF14` takes an address of 32 bits, and knows only the 3DS's two areas. The port's own version has to use the
+  graphics memory.
+- `0x14867C` returns the start of video memory as a fixed number.
+- `GxCmdlist` and `GxRequest` keep addresses in 32 bits. The library's functions are the ones that use them, so the
+  port can keep its own.
+
+## Sources
+
+| What | Source |
+|---|---|
+| Registers and their names | libctru (`registers.h`, `enums.h`); Azahar (`regs_*.h`) for behaviour |
+| Requests, the frame, the two lists | mm3d-decomp (`docs/frame.md`, `include/z3Dgfx.h`) |
+| Shader files | libctru (`shbin.h`, `shbin.c`) |
+| How an instruction is encoded | [nihstro](https://github.com/neobrain/nihstro) |
+| What an instruction does | nihstro; Azahar for its edges, such as 0 times infinity |
+| A material's fields and what they become | the game's code |
+| Depth range, rounding of the colour stages | Azahar |
+| Metal's language | Apple's Metal Shading Language specification |
+| What SDL's GPU API can do | SDL 3.4.22's headers and source |
+
+Azahar is under the GPL, nihstro under the BSD licence, and this project is under CC0. They are sources for facts alone:
+no code comes from them.
+
+Drawing on Linux and Windows needs a second language and a source for it. None has been chosen, and nothing is built for
+it.
