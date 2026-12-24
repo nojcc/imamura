@@ -448,29 +448,25 @@ static void QueueStress() {
 // The host, the end and the watchdog
 
 static void Host() {
-    static int loops;
+    // The host may make them too, which it does here before anything else can use them.
+    InitLightEvent(&light, false);
+    events[0] = NewEvent(false);
+    InitQueue(&queue, entries, 4);
     const int code = RunProgram(
         [](void*) {
-            InitLightEvent(&light, false);
-            events[0] = NewEvent(false);
-            InitQueue(&queue, entries, 4);
             SignalLightEvent(&light);
             CHECK(Wait(events[0], kForever) == kSignalled);
             CHECK(Take(&queue) == &items[5]);
             trace = "done";
         },
         nullptr, 32, [] {
-            loops++;
-            if (events[0] == 0 && loops < 3) {
-                return;
-            }
             if (TryWaitLightEvent(&light)) {
                 SignalEvent(events[0]);
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
                 TryPut(&queue, &items[5]);
             }
         });
-    CHECK(code == 0 && trace == "done" && loops > 0);
+    CHECK(code == 0 && trace == "done");
 }
 
 static void Exit() {
