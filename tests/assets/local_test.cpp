@@ -3,12 +3,14 @@
 #include <algorithm>
 #include <cstdlib>
 #include <iterator>
+#include <set>
 #include <string>
 #include <string_view>
 
 #include "assets/archive.h"
 #include "assets/compression.h"
 #include "assets/extract.h"
+#include "assets/textures.h"
 #include "test.h"
 
 using namespace Imamura;
@@ -86,6 +88,90 @@ static void Archives() {
     CHECK(packed == 400 && total == 137121800 && archives == 623);
 }
 
+// Every texture is found and every level of it decodes. The counts are those of docs/textures.md.
+static void Textures() {
+    struct Holder {
+        const char* name;
+        int expected;
+        int count = 0;
+    };
+    Holder rooms{"models of rooms", 5365}, models{"models in archives", 3081}, files{"files of their own", 446},
+        members{"files in archives", 272}, slides{"hint slides", 83}, effects{"gfb", 12}, fonts{"font sheets", 3};
+    int counts[kTextureFormatCount] = {};
+    std::set<std::string> different[kTextureFormatCount];
+    int images = 0;
+    unsigned long long pixels = 0;
+    Image* image = Open();
+    std::string data, unpacked;
+    std::vector<Assets::Texture> textures;
+    for (int i = 0; i < GetImageFileCount(image); i++) {
+        char start[4];
+        CHECK(ReadImageFile(image, i, 0, start, 4));
+        if (!Assets::IsPacked({start, 4}) && !Assets::CanHoldTextures({start, 4})) {
+            continue;
+        }
+        data.resize(GetImageFileSize(image, i));
+        CHECK(ReadImageFile(image, i, 0, data.data(), data.size()));
+        if (Assets::IsPacked(data)) {
+            CHECK(Assets::Unpack(data, unpacked) == "");
+            data.swap(unpacked);
+        }
+        const std::string error = Assets::ListTextures(data, textures);
+        if (!error.empty()) {
+            std::fprintf(stderr, "file %d: %s\n", i, error.c_str());
+        }
+        CHECK(error.empty());
+        for (const Assets::Texture& texture : textures) {
+            const bool isInArchive = Assets::IsArchive(data);
+            const bool isModel = texture.name.find(".cmb") != std::string::npos;
+            const bool isEffect = texture.name.find(".gfb") != std::string::npos;
+            Holder& holder = isInArchive ? (isModel ? models : isEffect ? effects : members)
+                             : data.starts_with("ZSI") ? rooms
+                             : data.starts_with("JSLD") ? slides
+                             : data.starts_with("GZFX") ? fonts : files;
+            holder.count++;
+            counts[texture.format]++;
+            Sha256 hash;
+            hash.Add(&texture.width, sizeof(int));
+            hash.Add(&texture.height, sizeof(int));
+            hash.Add(data.data() + texture.offset, texture.size);
+            unsigned char result[kSha256Size];
+            hash.Finish(result);
+            different[texture.format].insert(Assets::FormatHash(result));
+            for (int level = 0; level < texture.levels; level++) {
+                const std::vector<unsigned char> decoded = Assets::DecodeLevel(data, texture, level);
+                CHECK(!decoded.empty());
+                images++;
+                pixels += decoded.size() / 4;
+            }
+        }
+    }
+    CloseImage(image);
+    const auto holders = {&rooms, &models, &files, &members, &slides, &effects, &fonts};
+    for (const Holder* holder : holders) {
+        std::printf("%5d in %s\n", holder->count, holder->name);
+    }
+    for (int i = 0; i < kTextureFormatCount; i++) {
+        std::printf("%5d %-8s %5zu different\n", counts[i], GetTextureFormatName(static_cast<TextureFormat>(i)),
+                    different[i].size());
+    }
+    std::printf("%d images with the smaller levels, %llu pixels\n", images, pixels);
+    std::fflush(stdout);
+
+    for (const Holder* holder : holders) {
+        CHECK(holder->count == holder->expected);
+    }
+    // By the number of the format: how many there are, and how many different ones
+    constexpr int kCounts[kTextureFormatCount][2] = {
+        {15, 12},   {0, 0},   {21, 17}, {525, 335}, {33, 24}, {34, 28},     {0, 0},
+        {497, 314}, {14, 12}, {2, 2},   {0, 0},     {3, 3},   {6142, 3861}, {1976, 1381},
+    };
+    for (int i = 0; i < kTextureFormatCount; i++) {
+        CHECK(counts[i] == kCounts[i][0] && static_cast<int>(different[i].size()) == kCounts[i][1]);
+    }
+    CHECK(images == 20445);
+}
+
 // Extracts the game, checks the folder and removes it again.
 static void Extract() {
     const std::filesystem::path folder = std::filesystem::current_path() / "local_test_game";
@@ -103,6 +189,11 @@ int main(int argc, char** argv) {
         std::printf("IMAMURA_IMAGE is not set\n");
         return 77;
     }
-    const TestCase cases[] = {{"formats", Formats}, {"archives", Archives}, {"extract", Extract}};
+    const TestCase cases[] = {
+        {"formats", Formats},
+        {"archives", Archives},
+        {"textures", Textures},
+        {"extract", Extract},
+    };
     return RunCase(cases, argc, argv);
 }

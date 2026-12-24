@@ -14,8 +14,9 @@ the design. What of it exists is listed under "What is built". The counts are of
 ## What is built
 
 - The decoder, in libimamura.
+- The reader, in `src/assets/`.
 
-The reader and the viewer do not exist yet.
+The viewer does not exist yet.
 
 ## Where they are
 
@@ -60,7 +61,7 @@ The other holders lead to a `cmb` or a `ctxb`, by offsets in the file:
 
 | Holder | Where the model or texture is |
 |---|---|
-| `ZSI\9` | Command 0A names the mesh header, which has the number of entries at +1 and their offset at +4. An entry is 16 bytes, with the offsets of up to two models at +8 and +0x0C. All of them count from 0x10 |
+| `ZSI\9` | Command 0A names the mesh header, in the file's own header or in one that command 18 lists. The mesh header has the number of entries at +1 and their offset at +4. An entry is 16 bytes, with the offsets of up to two models at +8 and +0x0C. All of them count from 0x10. In an archive, a file of this format holds the collision of an actor and no model |
 | `JSLD` | The `ctxb` is at 0x14, and its size at +0x10 |
 | `gfb` | The number of parts is at +4 and their offsets start at +0x10. A part has the size of its `ctxb` at +0x20 and the offset at +0x2C, counted from the part |
 | `GZFX` | A table of sheets in place of the entry: an offset, a width and a height each. The offset of the table is at +8, the size of a row at +0x0A and the number of rows at +0x10. The number at +0x1C stands for the format, and is 2 in the only font |

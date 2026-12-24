@@ -103,6 +103,7 @@ std::string ReadArchive(std::string_view data, Archive& archive) {
             return "a file is damaged";
         }
         file.data = data.substr(offset, size);
+        file.offset = offset;
         archive.files.push_back(std::move(file));
     }
     return "";

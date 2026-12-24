@@ -1,6 +1,7 @@
 // Reads and writes the game's archives, which start with GAR\2.
 #pragma once
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -16,6 +17,7 @@ struct Archive {
         std::string name;
         std::string path; // the name with its extension
         std::string data;
+        std::size_t offset = 0; // of the data in the archive it was read from; WriteArchive does not use it
     };
     std::vector<Type> types;
     std::vector<File> files;
