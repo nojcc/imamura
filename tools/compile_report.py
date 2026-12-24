@@ -46,6 +46,7 @@ FLAGS = "-x c++ -std=gnu++98 -fsigned-char -fno-rtti -fno-exceptions -ferror-lim
 CAUSES = (
     ("armcc intrinsic", "armcc-only code", r"undeclared identifier '__"),
     ("armcc `__svc` declaration", "armcc-only code", r"type specifier is required|after top level declarator"),
+    ("armcc inline assembly", "armcc-only code", r"expected 'volatile', 'inline', 'goto'|unknown register name"),
     ("pointer cast to a 32-bit integer", "32-bit assumptions", r"cast from pointer to smaller type"),
     (
         "`size_t` and `uintptr_t` declared as 32-bit",

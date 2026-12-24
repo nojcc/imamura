@@ -1,7 +1,7 @@
 # What compiles for 64-bit ARM
 
 How much of [mm3d-decomp](https://github.com/nojcc/mm3d-decomp)'s matched code Apple clang compiles for 64-bit ARM, and
-what stops the rest. The figures are for mm3d-decomp `f9da03b` and Apple clang 17.0.0, target `arm64-apple-macos11`.
+what stops the rest. The figures are for mm3d-decomp `dc994ff` and Apple clang 17.0.0, target `arm64-apple-macos11`.
 
 ```bash
 python3 tools/compile_report.py --errors
@@ -9,37 +9,42 @@ python3 tools/compile_report.py --errors
 
 | | Bytes | % | Functions | % |
 |---|---:|---:|---:|---:|
-| Matched code | 586,984 | 100.00 | 6,217 | 100.00 |
-| **Compiles** | **544,752** | **92.81** | **5,950** | **95.71** |
-| Compiles, but uses moved fields | 453,016 | 77.18 | 3,262 | 52.47 |
-| Does not compile | 42,232 | 7.19 | 267 | 4.29 |
+| Matched code | 601,372 | 100.00 | 6,375 | 100.00 |
+| **Compiles** | **555,896** | **92.44** | **6,080** | **95.37** |
+| Compiles, but uses moved fields | 459,612 | 76.43 | 3,340 | 52.39 |
+| Does not compile | 45,476 | 7.56 | 295 | 4.63 |
 
 Sizes are the functions' code sizes in the original game, as in mm3d-decomp's own progress report. The code is compiled
 unchanged, without `NON_MATCHING`, as C++98 with signed `char`, no RTTI and no exceptions.
 [src/compat/armcc.h](../src/compat/armcc.h) is included ahead of each file to supply the armcc intrinsics clang lacks.
 
-An error counts against its whole file: 66 of the 2,575 files with matched code fail, and one error keeps out every
+An error counts against its whole file: 79 of the 2,678 files with matched code fail, and one error keeps out every
 function in the file, so the code that does not compile includes functions with nothing wrong in them.
 
 ## What fails
 
-Each file that fails does so for one of these causes only.
+Each file that fails does so for one of these causes only, except `src/sdk/gspgpu.cpp` (40 bytes, one function), which
+uses both `__svc` and inline assembly and is in both rows.
 
 | Group | Cause | Files | Bytes | Functions |
 |---|---|---:|---:|---:|
-| 32-bit assumptions | pointer cast to a 32-bit integer | 41 | 38,936 | 203 |
-| 32-bit assumptions | `size_t` and `uintptr_t` declared as 32-bit | 18 | 1,948 | 37 |
+| 32-bit assumptions | pointer cast to a 32-bit integer | 42 | 38,988 | 204 |
+| 32-bit assumptions | `size_t` and `uintptr_t` declared as 32-bit | 25 | 4,432 | 55 |
 | 32-bit assumptions | array sized from a 32-bit layout | 1 | 116 | 1 |
-| armcc-only code | `__svc` declarations | 5 | 920 | 23 |
-| armcc-only code | function from armcc's library | 0 | 16 | 1 |
+| armcc-only code | `__svc` declarations | 8 | 1,124 | 26 |
+| armcc-only code | inline assembly | 3 | 464 | 6 |
+| armcc-only code | functions armcc adds | 0 | 96 | 2 |
 | anything else | conflicting declarations | 1 | 296 | 2 |
 
 ### armcc-only code
 
-- **`__svc`.** Five files declare 3DS system calls with armcc's `__svc(number)` syntax. The calls themselves mean
+- **`__svc`.** Eight files declare 3DS system calls with armcc's `__svc(number)` syntax. The calls themselves mean
   nothing outside the 3DS.
-- **Library function.** `__ARM_common_memclr4_8` is a helper armcc adds to the file it compiles. No source defines it,
-  so clang's build of the file does not have it, and does not need it.
+- **Inline assembly.** Two files use armcc's `__asm { }` blocks, and one reads the 3DS's thread register through
+  a register variable.
+- **Functions armcc adds.** `__ARM_common_memclr4_8` is a helper armcc puts in the file it compiles, and
+  `__sti___27_duplicate_thread_handle_cpp_7a688c05` is its name for a file's static constructors. No source defines
+  them, and clang does without the first and names the second its own way.
 
 `src/compat/armcc.h` supplies the intrinsics. `__fabsf` and `__sqrtf` are the same single instructions as in the
 original. `__current_pc`, which the game only passes to its error reports, gives the low 32 bits of the address on a

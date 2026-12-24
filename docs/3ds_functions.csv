@@ -1,26 +1,32 @@
 address,name,named_by,purpose,area,membership,calls_from_game,calls_from_sdk,reaches
-00103ec8,svcExitProcess,system call,,"Threads, memory and synchronisation",confirmed,0,0,
-00103ecc,svcExitProcess,system call,,"Threads, memory and synchronisation",confirmed,1,0,
-0010590c,,,,"Threads, memory and synchronisation",confirmed,1,0,svcGetResourceLimitCurrentValues; svcCloseHandle; svcGetResourceLimit
-00105960,,,,"Threads, memory and synchronisation",inferred,1,0,svcControlMemory
-00105afc,,,,Input,inferred,1,0,hid:USER GetIPCHandles; svcMapMemoryBlock; srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
-001066c0,svcControlMemory,system call,,"Threads, memory and synchronisation",confirmed,2,2,
-001066e4,svcGetResourceLimit,system call,,"Threads, memory and synchronisation",confirmed,0,1,
+00103ec8,,,,"Threads, memory and synchronisation",confirmed,0,0,svcExitProcess
+00103ecc,svcExitProcess,system call,,"Threads, memory and synchronisation",confirmed,1,0,svcExitProcess
+001043d4,,,,System services,inferred,1,0,APT:U SetScreenCapturePostPermission; svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U Initialize; APT:U GetLockHandle; svcCreateEvent; svcCreateThread; srv: GetServiceHandle
+0010590c,,,returns how much memory the process has committed (svc 0x3A on its resource limit),"Threads, memory and synchronisation",confirmed,1,0,svcGetResourceLimitCurrentValues; svcCloseHandle; svcGetResourceLimit
+00105960,,,grows or shrinks the linear heap to a size (svcControlMemory; base and size at 0x6A403C),"Threads, memory and synchronisation",confirmed,1,0,svcControlMemory
+00105a40,,,,"Threads, memory and synchronisation",inferred,1,0,svcControlMemory
+001066c0,svcControlMemory,decompilation,,"Threads, memory and synchronisation",confirmed,0,4,svcControlMemory
+001066e4,svcGetResourceLimit,decompilation,,"Threads, memory and synchronisation",confirmed,0,1,svcGetResourceLimit
 00107e78,,,,System services,inferred,1,0,svcCloseHandle; cfg:u GetConfig; srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
-001081d4,,,,"Threads, memory and synchronisation",inferred,1,0,svcCreateAddressArbiter
-001082d0,,,,Unknown,inferred,1,0,
-00108314,,,,Unknown,confirmed,1,0,
-00108328,,,,Input,inferred,0,1,hid:USER GetIPCHandles; svcMapMemoryBlock; srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
+001081d4,__sync_init?,candidate,,"Threads, memory and synchronisation",confirmed,1,0,svcCreateAddressArbiter
+0010827c,,,,"Threads, memory and synchronisation",inferred,0,1,
+001082b0,,,,Unknown,inferred,0,1,
+001082d0,,,,"Threads, memory and synchronisation",inferred,1,0,
+00108314,,,stores the main thread's thread-storage address at 0x6A4050,"Threads, memory and synchronisation",confirmed,1,0,
+00108328,hidInit?,candidate,,Input,confirmed,1,0,hid:USER GetIPCHandles; svcMapMemoryBlock; srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
 00108500,GyroscopeReader_EnableZeroPlay,decompilation,,Input,confirmed,1,0,
 0010850c,GyroscopeReader_EnableZeroDrift,decompilation,,Input,confirmed,1,0,
-00108518,,,,Input,inferred,1,0,svcGetSystemTick; hid:USER EnableGyroscopeLow; hid:USER EnableAccelerometer; hid:USER GetGyroscopeLowCalibrateParam; hid:USER GetGyroscopeLowRawToDpsCoefficient
+00108518,,,,Input,inferred,1,0,svcGetSystemTick; hid:USER EnableGyroscopeLow; hid:USER GetGyroscopeLowCalibrateParam; hid:USER GetGyroscopeLowRawToDpsCoefficient
 001087b8,,,,System services,inferred,1,0,srv: EnableNotification; svcCreateThread
-00108880,,,,"Threads, memory and synchronisation",inferred,1,0,
-00108910,srv: RegisterClient,service command,,System services,confirmed,0,1,
-00108a10,,,,Graphics,inferred,1,0,gsp::Gpu SetInternalPriorities
-00108c00,APT:U CloseApplication,service command,,System services,confirmed,1,0,
-00108c54,APT:U PrepareToCloseApplication,service command,,System services,confirmed,2,0,
-00108c90,APT:U SetScreenCapturePostPermission,service command,,System services,confirmed,1,0,
+00108880,,,add an entry to a linked list under a lock; the second keeps its list in order of the word at +0x10,"Threads, memory and synchronisation",confirmed,0,1,
+00108910,srvRegisterClient,decompilation,,System services,confirmed,0,1,srv: RegisterClient
+0010894c,,,,"Threads, memory and synchronisation",inferred,1,0,
+00108a54,,,,System services,inferred,0,1,
+00108a8c,,,,System services,inferred,0,1,
+00108a9c,,,,System services,inferred,0,1,svcCloseHandle; APT:U Initialize; APT:U GetLockHandle; svcWaitSynchronization1; svcReleaseMutex; svcCreateEvent; svcCreateThread; srv: GetServiceHandle
+00108c00,APT_CloseApplication,decompilation,,System services,confirmed,0,1,APT:U CloseApplication
+00108c54,APT_PrepareToCloseApplication,decompilation,,System services,confirmed,0,2,APT:U PrepareToCloseApplication
+00108c90,APT_SetScreenCapturePostPermission,decompilation,,System services,confirmed,0,1,APT:U SetScreenCapturePostPermission
 0010a470,,,,Graphics,inferred,0,1,
 0010a5b8,,,,Graphics,inferred,0,1,
 0010aa80,,,,Graphics,inferred,0,1,
@@ -34,40 +40,45 @@ address,name,named_by,purpose,area,membership,calls_from_game,calls_from_sdk,rea
 0010eea0,,,sets how the depth test compares,Graphics,inferred,1,0,
 0010f000,,,sets which winding order counts as the front of a triangle,Graphics,inferred,1,0,
 0010f0c8,,,selects the shader program to draw with,Graphics,inferred,1,0,
+0010f5d0,,,,"Threads, memory and synchronisation",inferred,2,0,
 0010f648,,,,Graphics,inferred,0,1,
-0010fdc8,svcCreateAddressArbiter,system call,,"Threads, memory and synchronisation",confirmed,0,1,
-0010fde0,svcGetThreadId,system call,,"Threads, memory and synchronisation",confirmed,1,0,
-0010fdf8,,,,"Threads, memory and synchronisation",confirmed,1,0,svcQueryMemory; svcSleepThread
-0010fe28,svcSleepThread,system call,,"Threads, memory and synchronisation",confirmed,0,1,
-00113174,,,,Files,inferred,1,0,fs:USER InitializeWithSdkVersion
-001131a0,fs:USER SetPriority,service command,,Files,confirmed,1,0,
-001142cc,,,,Unknown,inferred,0,0,
-001142d0,,,,Unknown,inferred,1,0,
-00114328,,,,Unknown,inferred,2,0,
-00114338,,,,System services,inferred,0,1,svcCloseHandle; cfg:u GetConfig; srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
-001143b0,,,,System services,inferred,0,1,svcCloseHandle; cfg:u GetConfig; srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
-00114420,,,,Unknown,inferred,2,0,
+0010fdc8,svcCreateAddressArbiter,decompilation,,"Threads, memory and synchronisation",confirmed,0,1,svcCreateAddressArbiter
+0010fde0,svcGetThreadId,decompilation,,"Threads, memory and synchronisation",confirmed,1,0,svcGetThreadId
+0010fdf8,svcQueryMemory,decompilation,,"Threads, memory and synchronisation",confirmed,1,0,svcQueryMemory; svcSleepThread
+0010fe28,svcSleepThread,system call,,"Threads, memory and synchronisation",confirmed,0,1,svcSleepThread
+00112ff0,,,,Files,inferred,1,0,svcCloseHandle; fs:USER OpenFileDirectly
+00113174,FSUSER_InitializeWithSdkVersion_WithSession,decompilation,,Files,confirmed,1,0,fs:USER InitializeWithSdkVersion
+001131a0,FSUSER_SetPriority,decompilation,,Files,confirmed,1,0,fs:USER SetPriority
+001142cc,,,,"Threads, memory and synchronisation",inferred,0,0,
+001142d0,,,,"Threads, memory and synchronisation",inferred,0,1,
+00114328,,,,"Threads, memory and synchronisation",inferred,2,0,
+00114338,,,"bit 0 of byte 1, and byte 2, of configuration block 0x130000; 0 when bit 0 of the shared page's byte at 0x1FF80014 is set",System services,confirmed,0,1,svcCloseHandle; cfg:u GetConfig; srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
+001143b0,,,"bit 0 of byte 1, and byte 2, of configuration block 0x130000; 0 when bit 0 of the shared page's byte at 0x1FF80014 is set",System services,confirmed,0,1,svcCloseHandle; cfg:u GetConfig; srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
+00114420,,,,System services,inferred,2,0,
 001144ec,GyroscopeReader_Read,decompilation,,Input,confirmed,1,0,svcGetSystemTick
 00114618,GyroscopeReader_SetZeroDriftMode,decompilation,,Input,confirmed,1,1,
 0011469c,,,,Unknown,confirmed,0,1,
 00114760,,,,Input,confirmed,0,1,hid:USER GetGyroscopeLowCalibrateParam; hid:USER GetGyroscopeLowRawToDpsCoefficient
 00114870,GyroscopeReader_Reset,decompilation,,Input,confirmed,1,1,hid:USER GetGyroscopeLowCalibrateParam; hid:USER GetGyroscopeLowRawToDpsCoefficient
-001149f0,,,,Input,inferred,0,1,hid:USER EnableAccelerometer
-00114a78,hid:USER GetIPCHandles,service command,,Input,confirmed,0,1,
-00114af0,hid:USER EnableGyroscopeLow,service command,,Input,confirmed,0,1,
-00114b88,,,,System services,inferred,1,0,srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
+00114a78,HIDUSER_GetHandles,decompilation,,Input,confirmed,0,1,hid:USER GetIPCHandles
+00114af0,HIDUSER_EnableGyroscope,decompilation,,Input,confirmed,0,1,hid:USER EnableGyroscopeLow
+00114b88,ndmuInit,decompilation,,System services,confirmed,1,0,srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
 00114c14,,,,System services,inferred,0,0,svcWaitSynchronization1; srv: ReceiveNotification
-00114d10,srv: EnableNotification,service command,,System services,confirmed,0,1,
-00114fdc,,,,Unknown,inferred,1,0,
-00114ff0,gsp::Gpu SetInternalPriorities,service command,,Graphics,confirmed,0,1,
+00114d10,srvEnableNotification,decompilation,,System services,confirmed,0,1,srv: EnableNotification
+00114fdc,,,,Unknown,inferred,0,1,
+00114ff0,GSPGPU_SetInternalPriorities,decompilation,,Graphics,confirmed,1,0,gsp::Gpu SetInternalPriorities
 00115024,,,,Graphics,inferred,0,1,svcCloseHandle; svcSignalEvent; svcWaitSynchronization1; svcUnmapMemoryBlock; gsp::Gpu UnregisterInterruptRelayQueue
-00115160,,,,System services,inferred,2,0,svcCloseHandle
-001151ac,,,,Unknown,inferred,1,0,
-00115374,APT:U Initialize,service command,,System services,confirmed,1,0,
-001153c4,APT:U GetLockHandle,service command,,System services,confirmed,1,0,
-00115420,APT:U CancelLibraryApplet,service command,,System services,confirmed,1,0,
-0011545c,,,,System services,inferred,1,1,srv: GetServiceHandle
-00116db8,,,,"Threads, memory and synchronisation",inferred,2,0,
+0011508c,,,,System services,inferred,0,1,
+001150ac,,,,System services,inferred,0,1,
+001150bc,,,,System services,inferred,0,1,
+00115150,,,,System services,inferred,0,1,
+00115160,,,,System services,inferred,0,2,svcCloseHandle
+001151ac,,,,System services,inferred,0,1,
+001151bc,,,,"Threads, memory and synchronisation",inferred,0,1,svcCloseHandle; svcCreateEvent; svcCreateThread
+00115374,APT_Initialize,decompilation,,System services,confirmed,0,1,APT:U Initialize
+001153c4,APT_GetLockHandle,decompilation,,System services,confirmed,0,1,APT:U GetLockHandle
+00115420,APT_CancelLibraryApplet,decompilation,,System services,confirmed,1,0,APT:U CancelLibraryApplet
+0011545c,,,,System services,inferred,0,2,srv: GetServiceHandle
 00117558,,,,Unknown,inferred,0,4,
 001175b8,,,,Unknown,inferred,0,9,
 001175e8,,,turns a drawing feature on,Graphics,inferred,2,0,
@@ -88,35 +99,53 @@ address,name,named_by,purpose,area,membership,calls_from_game,calls_from_sdk,rea
 0011bf08,,,,Graphics,inferred,0,2,
 0011c0ac,,,,Graphics,inferred,0,1,
 0011d054,,,,Graphics,inferred,0,2,
-0011d868,svcConnectToPort,system call,,"Threads, memory and synchronisation",confirmed,0,2,
-0011d880,svcCreateThread,system call,,"Threads, memory and synchronisation",confirmed,0,1,
-0011d8a4,svcDuplicateHandle,system call,,"Threads, memory and synchronisation",confirmed,2,0,
-00120e14,,,,"Threads, memory and synchronisation",inferred,0,1,svcGetSystemTick
-001211f0,fs:USER FormatSaveData,service command,,Files,confirmed,1,0,
-00121248,fs:USER InitializeWithSdkVersion,service command,,Files,confirmed,0,1,
-001218f0,,,,Unknown,inferred,2,0,
-00121904,,,,Unknown,confirmed,1,1,
-001219b4,,,,System services,inferred,3,0,srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
-001219dc,,,,System services,inferred,0,2,srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
+0011d868,svcConnectToPort,decompilation,,"Threads, memory and synchronisation",confirmed,0,2,svcConnectToPort
+0011d880,svcCreateThread,decompilation,,"Threads, memory and synchronisation",confirmed,0,1,svcCreateThread
+0011d8a4,svcDuplicateHandle,decompilation,,"Threads, memory and synchronisation",confirmed,2,0,svcDuplicateHandle
+00120e74,,,,Files,inferred,1,1,
+00120fd0,,,,Files,inferred,1,0,fs:USER OpenFileDirectly; fs:USER GetPriority
+00121130,,,,Files,inferred,0,1,fs:USER OpenArchive; fs:USER CloseArchive
+001211f0,FSUSER_FormatSaveData,decompilation,,Files,confirmed,0,1,fs:USER FormatSaveData
+00121248,FSUSER_InitializeWithSdkVersion,decompilation,,Files,confirmed,0,1,fs:USER InitializeWithSdkVersion
+001218f0,,,"reserve an address range, first fit in a list of blocks; the same in the pool at 0x7B2E14; release a range of that pool","Threads, memory and synchronisation",confirmed,2,0,
+00121904,,,clears a new thread's 16 storage slots,"Threads, memory and synchronisation",confirmed,1,1,
+00121950,,,"fills a new thread's C++ exception globals (thread storage +0x60, pointer at +0x5C) as __cxa_get_globals (0x1002AA) does","Threads, memory and synchronisation",confirmed,1,1,
+001219b4,cfguInit_CheckResult,decompilation,,System services,confirmed,2,1,srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
+001219dc,cfguInit,decompilation,,System services,confirmed,0,2,srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
 00121a8c,,,,System services,inferred,0,2,svcCloseHandle
 00121b24,,,,System services,inferred,0,2,srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
-00121b8c,,,,System services,inferred,2,0,svcCloseHandle
+00121b8c,cfguExit,decompilation,,System services,confirmed,1,1,svcCloseHandle
 00121bfc,,,,System services,inferred,0,3,svcCloseHandle; svcConnectToPort; svcGetProcessId; err:f ThrowFatalError; svcArbitrateAddress
 00121f88,GyroscopeReader_ReadLocal,decompilation,,Input,confirmed,0,4,svcGetSystemTick
 00122650,TouchPanelReader_ReadLatest,decompilation,,Input,confirmed,1,0,
 00122780,,,,Unknown,confirmed,0,1,
-001227b4,,,,Unknown,inferred,0,2,
-0012285c,,,,Unknown,inferred,0,1,
-00122a84,hid:USER EnableAccelerometer,service command,,Input,confirmed,0,1,
-00122ab4,hid:USER GetGyroscopeLowCalibrateParam,service command,,Input,confirmed,0,1,
-00122b10,hid:USER GetGyroscopeLowRawToDpsCoefficient,service command,,Input,confirmed,0,1,
-00122b50,ndm:u SuspendDaemons,service command,,System services,confirmed,0,0,
-00122b88,ndm:u OverrideDefaultDaemons,service command,,System services,confirmed,1,0,
-00122bc4,srv: ReceiveNotification,service command,,System services,confirmed,0,1,
-00123650,,,,"Threads, memory and synchronisation",inferred,0,3,svcArbitrateAddress
+00122a84,HIDUSER_EnableAccelerometer,decompilation,,Input,confirmed,1,0,hid:USER EnableAccelerometer
+00122ab4,HIDUSER_GetGyroscopeLowCalibrateParam,decompilation,,Input,confirmed,0,1,hid:USER GetGyroscopeLowCalibrateParam
+00122b10,HIDUSER_GetGyroscopeRawToDpsCoefficient,decompilation,,Input,confirmed,0,1,hid:USER GetGyroscopeLowRawToDpsCoefficient
+00122b50,NDMU_SuspendDaemons,decompilation,,System services,confirmed,0,0,ndm:u SuspendDaemons
+00122b88,NDMU_OverrideDefaultDaemons,decompilation,,System services,confirmed,1,0,ndm:u OverrideDefaultDaemons
+00122bc4,srvReceiveNotification,decompilation,,System services,confirmed,0,1,srv: ReceiveNotification
+00123548,,,,Unknown,inferred,0,2,
+00123650,,,waits for the event the GPU interrupt object holds at +0x64,"Threads, memory and synchronisation",confirmed,0,3,svcArbitrateAddress
 00123664,,,,Graphics,inferred,0,1,svcSignalEvent; svcWaitSynchronization1; svcCloseHandle; svcUnmapMemoryBlock; gsp::Gpu UnregisterInterruptRelayQueue
-00123760,,,,Unknown,inferred,0,1,
-00124dc0,,,,"Threads, memory and synchronisation",inferred,0,0,svcArbitrateAddress
+00123750,,,,System services,inferred,2,1,
+00123770,,,,System services,inferred,1,0,
+00123784,,,,System services,inferred,0,2,
+00123794,,,,System services,inferred,1,0,svcExitProcess; svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U JumpToHomeMenu; APT:U GetAppletManInfo; APT:U StartSystemApplet; APT:U PrepareToJumpToHomeMenu; APT:U PrepareToStartSystemApplet; APT:U IsRegistered; dsp::DSP UnloadComponent; gsp::Gpu SaveVramSysArea; svcGetSystemTick; cam:u GetSleepCamera; cam:u SetSleepCamera; cam:u GetActivatedCamera; cam:u Activate; gsp::Gpu AcquireRight; gsp::Gpu ReleaseRight; svcSignalEvent; APT:U SendParameter; APT:U ReplySleepQuery; APT:U SendCaptureBufferInfo; srv: GetServiceHandle; APT:U AppletUtility; APT:U ReceiveParameter; gsp::Gpu ImportDisplayCaptureInfo; svcArbitrateAddress
+00123838,,,,System services,inferred,1,0,
+0012384c,,,,System services,inferred,5,4,
+0012385c,,,,System services,inferred,0,0,svcCloseHandle; svcGetSystemTick; svcWaitSynchronization1; svcReleaseMutex; svcSignalEvent; APT:U SendParameter; APT:U CancelParameter; APT:U GlanceParameter; APT:U ReplySleepQuery; APT:U ReplySleepNotificationComplete; dsp::DSP LoadComponent; dsp::DSP UnloadComponent; dsp::DSP ForceHeadphoneOut; srv: GetServiceHandle
+00123d38,,,,System services,inferred,0,0,svcSignalEvent; svcClearEvent; APT:U SleepSystem; APT:U InquireNotification; svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; svcWaitSynchronizationN; svcArbitrateAddress; srv: GetServiceHandle
+00124090,,,,System services,inferred,6,0,svcGetSystemTick; svcCloseHandle; svcWaitSynchronization1; svcReleaseMutex; APT:U NotifyToWait; APT:U ReceiveParameter; gsp::Gpu AcquireRight; gsp::Gpu ReleaseRight; dsp::DSP LoadComponent; dsp::DSP UnloadComponent; dsp::DSP ForceHeadphoneOut; gsp::Gpu RestoreVramSysArea; APT:U AppletUtility; cam:u SetSleepCamera; cam:u Activate; svcArbitrateAddress; srv: GetServiceHandle
+00124488,,,"shuts the application down: prepares to close through APT, retrying while it is busy, closes, then exits the process (svc 0x03)",System services,confirmed,2,0,svcExitProcess; APT:U CloseApplication; APT:U PrepareToCloseApplication; svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; gsp::Gpu AcquireRight; gsp::Gpu ReleaseRight; srv: GetServiceHandle
+001245e8,,,,System services,inferred,1,0,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U JumpToHomeMenu; APT:U GetAppletManInfo; APT:U PrepareToJumpToHomeMenu; APT:U IsRegistered; dsp::DSP UnloadComponent; gsp::Gpu SaveVramSysArea; svcGetSystemTick; cam:u GetSleepCamera; cam:u SetSleepCamera; cam:u GetActivatedCamera; cam:u Activate; gsp::Gpu AcquireRight; gsp::Gpu ReleaseRight; svcSignalEvent; APT:U SendParameter; APT:U SendCaptureBufferInfo; srv: GetServiceHandle; APT:U ReceiveParameter; gsp::Gpu ImportDisplayCaptureInfo; svcArbitrateAddress
+00124688,,,,Unknown,inferred,0,1,
+00124698,,,,System services,inferred,1,0,
+001246a8,,,,System services,inferred,0,3,
+001246b8,,,,System services,inferred,5,5,
+001246c8,,,,System services,inferred,0,3,
+001246d8,,,"prepares to close the application the same way, and reports a failure",System services,confirmed,2,0,APT:U PrepareToCloseApplication; svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; srv: GetServiceHandle
+00124830,,,,System services,inferred,0,2,
 001273f0,,,,Graphics,inferred,0,1,
 00127434,,,,Graphics,inferred,0,1,
 00127c7c,,,,Graphics,inferred,0,1,
@@ -142,7 +171,7 @@ address,name,named_by,purpose,area,membership,calls_from_game,calls_from_sdk,rea
 001297d8,,,creates display buffers and returns their numbers,Graphics,inferred,1,0,
 00129910,,,reads a property of the current display buffer,Graphics,inferred,2,0,
 00129968,,,,Unknown,inferred,0,1,
-001299a4,,,,Unknown,inferred,2,0,
+001299a4,,,the start and size of a video memory bank,Graphics,confirmed,2,0,
 001299ec,,,,Graphics,inferred,2,0,
 00129a04,,,sets a property of the bound GPU command list,Graphics,inferred,1,0,
 00129a44,,,,Graphics,inferred,4,0,
@@ -153,61 +182,93 @@ address,name,named_by,purpose,area,membership,calls_from_game,calls_from_sdk,rea
 00129f3c,,,,Graphics,inferred,0,0,
 00129f80,,,,Graphics,inferred,0,0,
 00129fc8,,,,Graphics,inferred,0,0,gsp::Gpu TriggerCmdReqQueue
-0012a0f4,,,,Unknown,inferred,0,1,
-0012a11c,svcArbitrateAddress,system call,,"Threads, memory and synchronisation",confirmed,0,8,
+00129fd4,,,,Files,inferred,2,0,
+0012a0f4,,,,"Threads, memory and synchronisation",inferred,0,1,
+0012a11c,svcArbitrateAddressNoTimeout,decompilation,,"Threads, memory and synchronisation",confirmed,0,8,svcArbitrateAddress
 0012a134,,,,"Threads, memory and synchronisation",inferred,0,0,svcExitThread
-0012a17c,svcGetProcessId,system call,,"Threads, memory and synchronisation",confirmed,0,1,
-0012a194,svcGetSystemTick,system call,,"Threads, memory and synchronisation",inferred,0,4,
-0012d64c,,,,"Threads, memory and synchronisation",inferred,0,2,svcGetSystemTick
-0012d8a8,fs:USER OpenArchive,service command,,Files,confirmed,1,0,
-0012d908,fs:USER CloseArchive,service command,,Files,confirmed,1,1,
-0012d938,fs:USER OpenFileDirectly,service command,,Files,confirmed,2,0,
-0012d9d8,,,,Unknown,inferred,1,1,
-0012da10,,,,Unknown,confirmed,1,0,
-0012da54,,,,"Threads, memory and synchronisation",inferred,0,2,svcUnmapMemoryBlock; svcCloseHandle
+0012a17c,svcGetProcessId,decompilation,,"Threads, memory and synchronisation",confirmed,0,1,svcGetProcessId
+0012a194,svcGetSystemTick,decompilation,,"Threads, memory and synchronisation",confirmed,0,4,svcGetSystemTick
+0012d1f0,,,,Files,inferred,2,0,fs:USER OpenArchive; fs:USER CloseArchive
+0012d26c,,,,Files,inferred,0,1,fs:USER GetPriority
+0012d64c,,,,"Threads, memory and synchronisation",inferred,2,0,svcGetSystemTick
+0012d6dc,,,,"Threads, memory and synchronisation",inferred,0,1,
+0012d7c4,,,,Unknown,inferred,0,1,
+0012d8a8,FSUSER_OpenArchive,decompilation,,Files,confirmed,0,1,fs:USER OpenArchive
+0012d908,FSUSER_CloseArchive,decompilation,,Files,confirmed,1,1,fs:USER CloseArchive
+0012d938,FSUSER_OpenFileDirectly,decompilation,,Files,confirmed,0,2,fs:USER OpenFileDirectly
+0012da10,RecursiveLock_TryLock?,candidate,,"Threads, memory and synchronisation",confirmed,1,0,
+0012da54,,,"unmap shared memory (svc 0x20), release its range and close its handle","Threads, memory and synchronisation",confirmed,1,1,svcUnmapMemoryBlock; svcCloseHandle
 0012dac0,,,,System services,inferred,0,1,svcCloseHandle
 0012db28,,,,System services,inferred,0,1,svcCloseHandle
-0012db88,,,,System services,inferred,0,1,srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
-0012dc04,,,,System services,inferred,0,1,srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
-0012dc84,cfg:u GetConfig,service command,,System services,confirmed,2,3,
-0012dd1c,,,,Sound,inferred,1,0,dsp::DSP LoadComponent; dsp::DSP ForceHeadphoneOut
-0012dd38,err:f ThrowFatalError,service command,,System services,confirmed,0,1,
+0012db88,,,"open cfg:s and cfg:i through 0x13C804 and count their users, as cfguInit does cfg:u",System services,confirmed,0,1,srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
+0012dc04,,,"open cfg:s and cfg:i through 0x13C804 and count their users, as cfguInit does cfg:u",System services,confirmed,0,1,srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
+0012dc84,CFGU_GetConfigInfoBlk2,decompilation,,System services,confirmed,1,4,cfg:u GetConfig
+0012dcd4,,,,Sound,inferred,0,2,
+0012dd1c,,,,Sound,inferred,0,1,dsp::DSP LoadComponent; dsp::DSP ForceHeadphoneOut
+0012dd38,ERRF_Throw?,candidate,,System services,confirmed,0,1,err:f ThrowFatalError
 0012e0e4,GyroscopeReader_UpdateDirection,decompilation,,Input,confirmed,0,1,
 0012e2b0,GyroscopeReader_CalculateAxis,decompilation,,Input,confirmed,0,3,
 0012e46c,GyroscopeReader_ReviseDirection,decompilation,,Input,confirmed,0,1,
 0012e958,,,,Unknown,inferred,0,1,
 0012ea1c,,,,Unknown,confirmed,0,1,
-0012ec2c,srv: GetServiceHandle,service command,,System services,confirmed,0,1,
-0012ec88,y2r:u DriverFinalize,service command,,Video,confirmed,1,0,
-0012ecb8,y2r:u DriverInitialize,service command,,Video,confirmed,1,0,
-0012f430,,,,Graphics,inferred,0,1,gsp::Gpu AcquireRight; srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle; svcMapMemoryBlock; gsp::Gpu RegisterInterruptRelayQueue; svcCreateEvent; svcCreateThread
-0012f538,,,,Graphics,inferred,0,64,gsp::Gpu WriteHWRegs
+0012ec2c,srvGetServiceHandleDirect,decompilation,,System services,confirmed,0,1,srv: GetServiceHandle
+0012ec88,Y2RU_DriverFinalize,decompilation,,Video,confirmed,0,1,y2r:u DriverFinalize
+0012ecb8,Y2RU_DriverInitialize,decompilation,,Video,confirmed,0,1,y2r:u DriverInitialize
+0012f430,gspInit?,candidate,,Graphics,confirmed,0,1,gsp::Gpu AcquireRight; srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle; svcMapMemoryBlock; gsp::Gpu RegisterInterruptRelayQueue; svcCreateEvent; svcCreateThread
+0012f538,GSPGPU_WriteHWRegs_WithSession,decompilation,,Graphics,confirmed,0,64,gsp::Gpu WriteHWRegs
 0012f564,,,,Unknown,inferred,0,1,
-0012f5c8,,,,Graphics,inferred,0,1,gsp::Gpu FlushDataCache
+0012f5c8,GSPGPU_FlushDataCache_WithSession,decompilation,,Graphics,confirmed,0,1,gsp::Gpu FlushDataCache
+0012f5f8,,,,Graphics,inferred,0,1,gsp::Gpu AcquireRight
+0012f660,,,,Graphics,inferred,0,1,gsp::Gpu ReleaseRight
 0012f6b4,,,,"Threads, memory and synchronisation",inferred,0,1,svcArbitrateAddress
-0012f6fc,,,,Graphics,inferred,0,4,gsp::Gpu WriteHWRegsWithMask
+0012f6fc,GSPGPU_WriteHWRegsWithMask_WithSession,decompilation,,Graphics,confirmed,0,4,gsp::Gpu WriteHWRegsWithMask
 0012f730,,,,Unknown,inferred,0,1,
-0012f748,,,,"Threads, memory and synchronisation",inferred,0,7,
+0012f748,gspSetEventCallback?,candidate,,"Threads, memory and synchronisation",confirmed,0,7,
 0012f794,,,,Unknown,inferred,0,1,
-0012f7a8,gsp::Gpu UnregisterInterruptRelayQueue,service command,,Graphics,confirmed,0,1,
-0012f7d0,,,,"Threads, memory and synchronisation",inferred,0,16,
-0012f7e0,,,,"Threads, memory and synchronisation",inferred,0,16,
-0012f940,,,,Unknown,inferred,0,1,
-0012faf0,,,,System services,inferred,1,0,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U AppletUtility; srv: GetServiceHandle
-0012fb24,,,,System services,inferred,2,0,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U CancelParameter; srv: GetServiceHandle
-0012fb78,,,,System services,inferred,1,0,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U GetAppletManInfo; srv: GetServiceHandle
-0012fc2c,,,,System services,inferred,3,0,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U AppletUtility; srv: GetServiceHandle
-0012fe4c,,,,Graphics,inferred,1,0,gsp::Gpu RestoreVramSysArea
-0012fe90,,,,System services,inferred,3,1,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U AppletUtility; srv: GetServiceHandle
-00130270,APT:U SleepSystem,service command,,System services,confirmed,1,0,
-001302a8,APT:U InquireNotification,service command,,System services,confirmed,1,0,
-001302ec,APT:U Enable,service command,,System services,confirmed,1,0,
+0012f7a8,GSPGPU_UnregisterInterruptRelayQueue?,candidate,,Graphics,confirmed,0,1,gsp::Gpu UnregisterInterruptRelayQueue
+0012f7d0,,,take and release the graphics library's lock (0x7C0F50),"Threads, memory and synchronisation",confirmed,0,16,
+0012f7e0,,,take and release the graphics library's lock (0x7C0F50),"Threads, memory and synchronisation",confirmed,0,16,
+0012f7f0,,,,System services,inferred,1,5,
+0012f804,,,,System services,inferred,3,1,
+0012f814,,,"answer a sleep query; clear the flag at 0x6A3E14, and answer with 0 when asked to",System services,confirmed,1,0,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U ReplySleepQuery; srv: GetServiceHandle
+0012f858,,,,System services,inferred,2,8,
+0012f868,,,,System services,inferred,1,4,
+0012f878,,,,System services,inferred,1,3,
+0012f888,,,,System services,inferred,0,1,
+0012f89c,,,,System services,inferred,0,1,
+0012f8ac,,,,System services,inferred,0,1,
+0012f8c0,,,,System services,inferred,1,1,
+0012f8d0,,,,System services,inferred,0,2,
+0012f8e0,,,,System services,inferred,0,1,
+0012f908,,,,System services,inferred,0,1,
+0012f918,,,,System services,inferred,0,1,
+0012f92c,,,,System services,inferred,0,1,
+0012f940,,,,System services,inferred,1,0,
+0012f958,,,,Sound,inferred,0,3,dsp::DSP LoadComponent; dsp::DSP UnloadComponent; dsp::DSP ForceHeadphoneOut
+0012f9a8,,,,Camera,inferred,0,2,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U JumpToHomeMenu; APT:U GetAppletManInfo; APT:U IsRegistered; dsp::DSP UnloadComponent; gsp::Gpu SaveVramSysArea; svcGetSystemTick; cam:u GetSleepCamera; cam:u SetSleepCamera; cam:u GetActivatedCamera; cam:u Activate; gsp::Gpu AcquireRight; gsp::Gpu ReleaseRight; svcSignalEvent; APT:U SendParameter; APT:U SendCaptureBufferInfo; srv: GetServiceHandle; APT:U ReceiveParameter; gsp::Gpu ImportDisplayCaptureInfo; svcArbitrateAddress
+0012faf0,,,,System services,inferred,0,1,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U AppletUtility; srv: GetServiceHandle
+0012fb24,APT_CancelParameter_Locked,decompilation,,System services,confirmed,0,2,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U CancelParameter; srv: GetServiceHandle
+0012fb78,APT_GetAppletManInfo_Locked,decompilation,,System services,confirmed,0,1,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U GetAppletManInfo; srv: GetServiceHandle
+0012fbfc,,,,System services,inferred,0,2,
+0012fc0c,,,,System services,inferred,0,1,
+0012fc1c,,,,System services,inferred,0,1,
+0012fc58,,,,Camera,inferred,0,1,svcExitProcess; svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U StartSystemApplet; dsp::DSP UnloadComponent; gsp::Gpu SaveVramSysArea; svcGetSystemTick; cam:u GetSleepCamera; cam:u SetSleepCamera; cam:u GetActivatedCamera; cam:u Activate; gsp::Gpu AcquireRight; gsp::Gpu ReleaseRight; svcSignalEvent; APT:U SendParameter; APT:U ReplySleepQuery; APT:U IsRegistered; APT:U SendCaptureBufferInfo; srv: GetServiceHandle; APT:U AppletUtility; APT:U ReceiveParameter; gsp::Gpu ImportDisplayCaptureInfo; svcArbitrateAddress
+0012fe38,,,,System services,inferred,0,1,
+0012fe4c,,,,Graphics,inferred,0,1,gsp::Gpu RestoreVramSysArea
+0012fe90,,,,System services,inferred,0,4,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U AppletUtility; srv: GetServiceHandle
+0012fefc,,,"prepare to jump to the HOME Menu, prepare to start a system applet, preload a library applet, prepare to start one: each sends its APT_* request under the APT lock, every 10 ms while the service is busy",System services,confirmed,0,2,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U PrepareToJumpToHomeMenu; srv: GetServiceHandle
+0012ff98,,,,System services,inferred,0,3,
+0012ffa8,,,"prepare to jump to the HOME Menu, prepare to start a system applet, preload a library applet, prepare to start one: each sends its APT_* request under the APT lock, every 10 ms while the service is busy",System services,confirmed,0,1,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U PrepareToStartSystemApplet; APT:U ReplySleepQuery; srv: GetServiceHandle; APT:U AppletUtility
+001300b4,,,,System services,inferred,0,1,
+001300c4,,,,System services,inferred,0,1,
+0013024c,APT_ReplySleepNotificationComplete_Locked,decompilation,,System services,confirmed,0,1,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U ReplySleepNotificationComplete; srv: GetServiceHandle
+00130270,APT_SleepSystem,decompilation,,System services,confirmed,0,1,APT:U SleepSystem
+001302a8,APT_InquireNotification,decompilation,,System services,confirmed,0,1,APT:U InquireNotification
+001302ec,APT_Enable,decompilation,,System services,confirmed,1,0,APT:U Enable
+00130324,APT_GlanceParameter_Locked,decompilation,,System services,confirmed,0,1,svcCloseHandle; svcWaitSynchronization1; svcReleaseMutex; APT:U GlanceParameter; srv: GetServiceHandle
+001303c0,,,,System services,inferred,3,3,
 00130568,,,,Unknown,confirmed,0,1,
 001306dc,,,,Unknown,confirmed,0,1,
-00130850,,,,Unknown,inferred,0,2,
-001345cc,,,,"Threads, memory and synchronisation",inferred,1,0,
-001356bc,,,,System services,inferred,1,0,cfg:u GetConfig; cfg:u GetRegion
-00136240,,,,"Threads, memory and synchronisation",inferred,1,0,
 001362c4,,,,Unknown,inferred,0,29,
 00136458,,,,Unknown,inferred,0,9,
 00136548,,,,Graphics,inferred,0,1,
@@ -216,17 +277,16 @@ address,name,named_by,purpose,area,membership,calls_from_game,calls_from_sdk,rea
 001366cc,,,,Graphics,inferred,1,0,gsp::Gpu TriggerCmdReqQueue; gsp::Gpu FlushDataCache
 001367ac,,,,Graphics,inferred,1,0,gsp::Gpu TriggerCmdReqQueue; gsp::Gpu FlushDataCache
 00136868,,,,Graphics,inferred,1,0,gsp::Gpu TriggerCmdReqQueue
-001368b4,,,,Graphics,inferred,2,0,gsp::Gpu TriggerCmdReqQueue
+001368b4,,,"add a DMA (0), command list (1), display transfer (3) or texture copy (4) request to the bound list; 0x148FAC sends the next request through GX_*",Graphics,confirmed,2,0,gsp::Gpu TriggerCmdReqQueue
 00136954,,,,Graphics,inferred,1,0,gsp::Gpu TriggerCmdReqQueue
 001369f4,,,selects the GPU command list that drawing calls add to,Graphics,confirmed,23,2,
-00136b5c,,,,Graphics,inferred,5,0,
+00136b5c,,,empties the bound GPU command list,Graphics,confirmed,5,0,
 00136bec,,,,Graphics,inferred,3,0,gsp::Gpu TriggerCmdReqQueue
 00136c28,,,reads a property of the bound GPU command list,Graphics,inferred,17,0,
 00136e00,,,,Graphics,inferred,2,0,
 00136e30,,,,Graphics,inferred,1,0,gsp::Gpu FlushDataCache; gsp::Gpu TriggerCmdReqQueue
 0013735c,,,,Graphics,inferred,4,0,gsp::Gpu TriggerCmdReqQueue; gsp::Gpu FlushDataCache
-00137634,,,"waits until a frame counter changes: the one at 0x7B2854 for 0x400, 0x7B2858 for 0x401, both for 0x402",Graphics,inferred,3,0,svcArbitrateAddress
-001376bc,,,,Graphics,inferred,0,1,gsp::Gpu TriggerCmdReqQueue
+00137634,,,"waits until a frame counter changes: the one at 0x7B2854 for 0x400, 0x7B2858 for 0x401, both for 0x402",Graphics,confirmed,3,0,svcArbitrateAddress
 001376d0,,,,Graphics,inferred,0,1,gsp::Gpu TriggerCmdReqQueue
 001376f0,,,,Graphics,inferred,0,1,gsp::Gpu TriggerCmdReqQueue
 00137710,,,,Graphics,inferred,0,1,gsp::Gpu TriggerCmdReqQueue
@@ -235,60 +295,82 @@ address,name,named_by,purpose,area,membership,calls_from_game,calls_from_sdk,rea
 001378e8,,,,Graphics,inferred,0,4,gsp::Gpu TriggerCmdReqQueue
 001379b4,,,,Graphics,inferred,0,1,gsp::Gpu FlushDataCache
 00137a0c,,,,Graphics,inferred,0,4,
-0013c100,,,,Files,inferred,1,0,fs:USER GetPriority
-0013c184,,,,"Threads, memory and synchronisation",inferred,7,3,svcGetSystemTick
-0013c47c,,,,Input,inferred,1,0,ir:USER ClearSendBuffer
+0013c100,FSUSER_GetPriority_WithSession,decompilation,,Files,confirmed,0,1,fs:USER GetPriority
+0013c120,,,,Files,inferred,3,0,fs:USER ControlArchive
+0013c20c,,,,Files,inferred,6,0,
+0013c47c,IRUSER_ClearSendBuffer_CheckResult?,candidate,,Input,confirmed,1,0,ir:USER ClearSendBuffer
 0013c4bc,,,,Input,inferred,1,0,ir:USER ClearReceiveBuffer
-0013c524,,,,"Threads, memory and synchronisation",inferred,0,3,svcArbitrateAddress
-0013c578,,,,Unknown,confirmed,0,1,
-0013c5a8,,,,"Threads, memory and synchronisation",inferred,0,3,svcArbitrateAddress
-0013c6c8,,,,"Threads, memory and synchronisation",confirmed,0,2,svcMapMemoryBlock
-0013c774,,,,Unknown,inferred,0,1,
-0013c784,,,,System services,inferred,1,1,cfg:u GetConfig
+0013c524,LightLock_Unlock?,candidate,,"Threads, memory and synchronisation",confirmed,0,3,svcArbitrateAddress
+0013c578,LightLock_TryLock?,candidate,,Unknown,confirmed,0,1,
+0013c5a8,LightLock_Lock?,candidate,,"Threads, memory and synchronisation",confirmed,0,3,svcArbitrateAddress
+0013c68c,,,,Unknown,inferred,0,1,
+0013c6c8,,,"reserve an address range and map shared memory there (svc 0x1F); the second passes read and write access to 0x5C700C, which does it","Threads, memory and synchronisation",confirmed,0,2,svcMapMemoryBlock
+0013c774,,,,"Threads, memory and synchronisation",inferred,0,1,
+0013c784,CFGU_GetSystemLanguage,decompilation,,System services,confirmed,2,0,cfg:u GetConfig
 0013c7c0,,,,"Threads, memory and synchronisation",inferred,0,2,svcCloseHandle
-0013c804,,,,System services,inferred,0,2,srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
-0013c860,,,,System services,inferred,1,0,srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
-0013c92c,,,,Sound,inferred,1,0,dsp::DSP LoadComponent
-0013c9bc,,,,Sound,inferred,3,0,dsp::DSP UnloadComponent
-0013ca24,,,,Sound,inferred,1,1,dsp::DSP LoadComponent; dsp::DSP ForceHeadphoneOut
-0013caf0,,,,Unknown,inferred,19,10,
+0013c804,,,starts the service manager and opens a session to a named service,System services,confirmed,0,2,srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
+0013c860,dspInit?,candidate,,System services,confirmed,1,0,srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
+0013c92c,DSP_LoadComponent_BuiltIn,decompilation,,Sound,confirmed,1,0,dsp::DSP LoadComponent
+0013c9bc,,,"calls up to 8 callbacks, then unloads the DSP program (0x151C84)",Sound,confirmed,0,3,dsp::DSP UnloadComponent
+0013ca24,,,,Sound,inferred,0,2,dsp::DSP LoadComponent; dsp::DSP ForceHeadphoneOut
+0013caf0,,,report a failed result to err:f; the first ignores results of levels 1 and 7,System services,confirmed,7,22,
 0013cf28,,,,Unknown,inferred,0,1,
 0013d0a4,,,,Unknown,confirmed,0,2,
-0013ecec,,,,Graphics,inferred,0,1,gsp::Gpu TriggerCmdReqQueue
-0013ed6c,,,,Graphics,inferred,0,1,gsp::Gpu TriggerCmdReqQueue
-0013eddc,,,,Graphics,inferred,0,1,gsp::Gpu TriggerCmdReqQueue
-0013eeac,,,,Graphics,inferred,0,1,gsp::Gpu TriggerCmdReqQueue
+0013d340,,,,Sound,inferred,1,0,svcCloseHandle; srv: RegisterClient; svcConnectToPort; cfg:u GetConfig; svcWaitSynchronization1; svcClearEvent; svcSignalEvent; svcCreateEvent; dsp::DSP SetSemaphoreMask; dsp::DSP GetSemaphoreEventHandle; dsp::DSP RegisterInterruptEvents; dsp::DSP SetSemaphore; dsp::DSP WriteProcessPipe; dsp::DSP ReadPipeIfPossible; dsp::DSP ConvertProcessAddressFromDspDram; srv: GetServiceHandle
+0013d3f8,,,,Sound,inferred,1,0,
+0013d408,,,,Sound,inferred,1,0,
+0013d418,y2rExit,decompilation,,Video,confirmed,3,0,svcCloseHandle; y2r:u DriverFinalize
+0013d454,y2rInit,decompilation,,Video,confirmed,3,0,svcCloseHandle; y2r:u DriverInitialize; srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
+0013ecec,GX_RequestDma,decompilation,,Graphics,confirmed,1,0,gsp::Gpu TriggerCmdReqQueue
+0013ed6c,GX_MemoryFill,decompilation,,Graphics,confirmed,0,1,gsp::Gpu TriggerCmdReqQueue
+0013eddc,GX_ProcessCommandList,decompilation,,Graphics,confirmed,0,1,gsp::Gpu TriggerCmdReqQueue
+0013eeac,GX_TextureCopy,decompilation,,Graphics,confirmed,0,1,gsp::Gpu TriggerCmdReqQueue
 0013ef10,,,,Unknown,inferred,0,16,
-0013ef4c,,,,Graphics,inferred,3,0,gsp::Gpu SaveVramSysArea
+0013ef4c,GSPGPU_SaveVramSysArea_WithSession?,candidate,,Graphics,confirmed,0,3,gsp::Gpu SaveVramSysArea
 0013ef74,,,,Graphics,inferred,0,1,svcMapMemoryBlock; gsp::Gpu RegisterInterruptRelayQueue; svcCreateEvent; svcCreateThread
-0013f164,,,,Graphics,inferred,0,1,gsp::Gpu RestoreVramSysArea
-0013f18c,,,,Graphics,inferred,0,1,gsp::Gpu TriggerCmdReqQueue
-0013f234,gsp::Gpu WriteHWRegs,service command,,Graphics,confirmed,0,1,
-0013f27c,gsp::Gpu AcquireRight,service command,,Graphics,confirmed,1,1,
-0013f2c0,gsp::Gpu ReleaseRight,service command,,Graphics,confirmed,1,0,
-0013f2e8,gsp::Gpu FlushDataCache,service command,,Graphics,confirmed,0,1,
-0013f324,gsp::Gpu WriteHWRegsWithMask,service command,,Graphics,confirmed,0,1,
-0013f384,,,,Unknown,inferred,2,7,
-0013f39c,,,,System services,inferred,6,0,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U AppletUtility; srv: GetServiceHandle
-0013f59c,,,,System services,inferred,0,3,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U AppletUtility; srv: GetServiceHandle
-0013f6f4,,,,System services,inferred,27,6,svcWaitSynchronization1; srv: GetServiceHandle
-0013f74c,,,,System services,inferred,26,6,svcCloseHandle; svcReleaseMutex
-0013f954,APT:U NotifyToWait,service command,,System services,confirmed,1,0,
-0013f98c,APT:U SendParameter,service command,,System services,confirmed,1,0,
-0013f9e4,APT:U JumpToHomeMenu,service command,,System services,confirmed,1,0,
-0013fa38,APT:U CancelParameter,service command,,System services,confirmed,0,1,
-0013fa94,APT:U GlanceParameter,service command,,System services,confirmed,1,0,
-0013fb20,APT:U ReplySleepQuery,service command,,System services,confirmed,1,0,
-0013fb64,APT:U GetAppletManInfo,service command,,System services,confirmed,1,1,
-0013fbd4,APT:U StartSystemApplet,service command,,System services,confirmed,1,0,
-0013fc24,APT:U PrepareToJumpToHomeMenu,service command,,System services,confirmed,1,0,
-0013fc54,APT:U PrepareToStartSystemApplet,service command,,System services,confirmed,1,0,
-0013fc8c,APT:U ReplySleepNotificationComplete,service command,,System services,confirmed,1,0,
-0013fcc4,,,,Camera,inferred,1,0,cam:u SetSleepCamera; cam:u Activate
-0013fcd8,,,,Camera,inferred,2,0,cam:u GetSleepCamera; cam:u SetSleepCamera; cam:u GetActivatedCamera; cam:u Activate
-0013fd48,,,,Camera,inferred,0,1,cam:u SetSleepCamera; cam:u Activate
-00140804,,,,"Threads, memory and synchronisation",inferred,5,0,
-00146360,,,,"Threads, memory and synchronisation",inferred,6,0,
+0013f164,GSPGPU_RestoreVramSysArea_WithSession,decompilation,,Graphics,confirmed,0,1,gsp::Gpu RestoreVramSysArea
+0013f18c,GX_DisplayTransfer,decompilation,,Graphics,confirmed,0,1,gsp::Gpu TriggerCmdReqQueue
+0013f1f8,,,,Unknown,inferred,0,2,
+0013f234,GSPGPU_WriteHWRegs,decompilation,,Graphics,confirmed,0,1,gsp::Gpu WriteHWRegs
+0013f27c,GSPGPU_AcquireRight,decompilation,,Graphics,confirmed,0,2,gsp::Gpu AcquireRight
+0013f2c0,GSPGPU_ReleaseRight,decompilation,,Graphics,confirmed,0,1,gsp::Gpu ReleaseRight
+0013f2e8,GSPGPU_FlushDataCache,decompilation,,Graphics,confirmed,0,1,gsp::Gpu FlushDataCache
+0013f324,GSPGPU_WriteHWRegsWithMask,decompilation,,Graphics,confirmed,0,1,gsp::Gpu WriteHWRegsWithMask
+0013f384,,,,Unknown,inferred,0,9,
+0013f39c,,,,System services,inferred,1,5,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U AppletUtility; srv: GetServiceHandle
+0013f3c4,,,"answer a sleep query; clear the flag at 0x6A3E14, and answer with 0 when asked to",System services,confirmed,0,10,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U ReplySleepQuery; srv: GetServiceHandle
+0013f3fc,,,,System services,inferred,2,8,
+0013f418,,,,System services,inferred,0,15,
+0013f428,,,,System services,inferred,0,3,
+0013f438,,,,System services,inferred,1,0,
+0013f448,,,,System services,inferred,0,6,
+0013f458,,,,System services,inferred,0,9,
+0013f468,,,,System services,inferred,0,1,svcCloseHandle; svcWaitSynchronization1; svcReleaseMutex; APT:U ReceiveParameter; svcArbitrateAddress; srv: GetServiceHandle
+0013f59c,APT_AppletUtility_Locked,decompilation,,System services,confirmed,1,2,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U AppletUtility; srv: GetServiceHandle
+0013f668,,,,System services,inferred,0,5,
+0013f67c,,,,Graphics,confirmed,0,7,gsp::Gpu AcquireRight; gsp::Gpu ReleaseRight
+0013f6f4,,,take the APT lock (the mutex at 0x6A453C) and open its session; close the session and release the lock,System services,confirmed,4,29,svcWaitSynchronization1; srv: GetServiceHandle
+0013f728,APT_NotifyToWait_Locked,decompilation,,System services,confirmed,0,1,svcWaitSynchronization1; APT:U NotifyToWait; srv: GetServiceHandle
+0013f74c,,,take the APT lock (the mutex at 0x6A453C) and open its session; close the session and release the lock,System services,confirmed,4,28,svcCloseHandle; svcReleaseMutex
+0013f7bc,,,,"Threads, memory and synchronisation",inferred,0,1,svcSignalEvent; svcWaitSynchronization1; svcCloseHandle
+0013f85c,APT_ReplySleepQuery_Locked,decompilation,,System services,confirmed,0,3,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U ReplySleepQuery; srv: GetServiceHandle
+0013f888,,,,Graphics,inferred,0,2,svcGetSystemTick; svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; svcSignalEvent; APT:U SendParameter; APT:U IsRegistered; APT:U SendCaptureBufferInfo; APT:U ReceiveParameter; gsp::Gpu ImportDisplayCaptureInfo; srv: GetServiceHandle; svcArbitrateAddress
+0013f954,APT_NotifyToWait,decompilation,,System services,confirmed,0,1,APT:U NotifyToWait
+0013f98c,APT_SendParameter,decompilation,,System services,confirmed,0,1,APT:U SendParameter
+0013f9e4,APT_JumpToHomeMenu,decompilation,,System services,confirmed,0,1,APT:U JumpToHomeMenu
+0013fa38,APT_CancelParameter,decompilation,,System services,confirmed,0,1,APT:U CancelParameter
+0013fa94,APT_GlanceParameter,decompilation,,System services,confirmed,0,1,APT:U GlanceParameter
+0013fb20,APT_ReplySleepQuery,decompilation,,System services,confirmed,0,1,APT:U ReplySleepQuery
+0013fb64,APT_GetAppletManInfo,decompilation,,System services,confirmed,0,2,APT:U GetAppletManInfo
+0013fbd4,APT_StartSystemApplet,decompilation,,System services,confirmed,0,1,APT:U StartSystemApplet
+0013fc24,APT_PrepareToJumpToHomeMenu,decompilation,,System services,confirmed,0,1,APT:U PrepareToJumpToHomeMenu
+0013fc54,APT_PrepareToStartSystemApplet,decompilation,,System services,confirmed,0,1,APT:U PrepareToStartSystemApplet
+0013fc8c,APT_ReplySleepNotificationComplete,decompilation,,System services,confirmed,0,1,APT:U ReplySleepNotificationComplete
+0013fcc4,,,save which cameras are on and turn them off; turn them on again (0x13FD48) when the argument is not 0,Camera,confirmed,0,1,cam:u SetSleepCamera; cam:u Activate
+0013fcd8,,,save which cameras are on and turn them off; turn them on again (0x13FD48) when the argument is not 0,Camera,confirmed,0,2,cam:u GetSleepCamera; cam:u SetSleepCamera; cam:u GetActivatedCamera; cam:u Activate
+0013fd48,,,,Camera,confirmed,0,1,cam:u SetSleepCamera; cam:u Activate
+00140600,,,take or look at the first entry of one of three queues; call 0x1561F0 under a lock,"Threads, memory and synchronisation",confirmed,2,0,
+00140804,RecursiveLock_Unlock_Thunk?,candidate,,"Threads, memory and synchronisation",confirmed,5,0,
 001464d0,,,,Graphics,inferred,0,8,
 00146560,,,,Graphics,inferred,0,1,
 00146e3c,,,,Unknown,inferred,0,1,
@@ -301,10 +383,10 @@ address,name,named_by,purpose,area,membership,calls_from_game,calls_from_sdk,rea
 00148234,,,reads a property of the current vertex or index buffer,Graphics,inferred,4,0,
 00148298,,,reads a property of the current texture,Graphics,inferred,1,0,
 001484b8,,,gives the current texture an uncompressed image,Graphics,inferred,1,0,gsp::Gpu FlushDataCache; gsp::Gpu TriggerCmdReqQueue
-0014867c,,,,Unknown,inferred,4,0,
-001486e4,,,,Graphics,inferred,4,6,gsp::Gpu FlushDataCache; gsp::Gpu TriggerCmdReqQueue
+0014867c,,,the start and size of a video memory bank,Graphics,confirmed,4,0,
+001486e4,,,"add a DMA (0), command list (1), display transfer (3) or texture copy (4) request to the bound list; 0x148FAC sends the next request through GX_*",Graphics,confirmed,4,6,gsp::Gpu FlushDataCache; gsp::Gpu TriggerCmdReqQueue
 0014887c,,,,Graphics,inferred,1,0,
-00148a14,,,,Graphics,inferred,1,0,svcGetSystemTick; svcArbitrateAddress
+00148a14,,,"waits while the byte at 0x7B2711 is set, and calls a function if that takes longer than a limit in system ticks",Graphics,confirmed,1,0,svcGetSystemTick; svcArbitrateAddress
 00148ab0,,,,Graphics,inferred,0,1,gsp::Gpu TriggerCmdReqQueue
 00148d58,,,,Graphics,inferred,0,1,gsp::Gpu TriggerCmdReqQueue
 00148e8c,,,,Graphics,inferred,0,1,gsp::Gpu TriggerCmdReqQueue
@@ -314,54 +396,69 @@ address,name,named_by,purpose,area,membership,calls_from_game,calls_from_sdk,rea
 00149370,,,,Graphics,inferred,0,9,
 00149458,,,,Graphics,inferred,0,3,
 0014c104,,,,"Threads, memory and synchronisation",confirmed,0,0,svcBreak
-0014c210,svcBreak,system call,,"Threads, memory and synchronisation",confirmed,1,0,
-001515f4,fs:USER GetPriority,service command,,Files,confirmed,0,1,
-0015162c,fs:USER ControlArchive,service command,,Files,confirmed,1,0,
-00151700,ir:USER Disconnect,service command,,Input,confirmed,0,1,
-00151730,ir:USER FinalizeIrNop,service command,,Input,confirmed,0,1,
-00151760,ir:USER ClearSendBuffer,service command,,Input,confirmed,0,1,
-00151790,ir:USER ClearReceiveBuffer,service command,,Input,confirmed,0,1,
-00151810,,,,"Threads, memory and synchronisation",inferred,0,2,svcArbitrateAddress
-001518c4,,,,"Threads, memory and synchronisation",inferred,0,4,svcArbitrateAddress
-00151994,,,,"Threads, memory and synchronisation",inferred,1,3,
-00151b7c,,,puts the calling thread to sleep for a number of nanoseconds,Unknown,confirmed,33,5,
-00151bac,,,,System services,inferred,6,1,cfg:u GetRegion
-00151c24,dsp::DSP LoadComponent,service command,,Sound,confirmed,0,2,
-00151c84,dsp::DSP UnloadComponent,service command,,Sound,confirmed,0,2,
-00151cac,dsp::DSP ForceHeadphoneOut,service command,,Sound,confirmed,0,1,
+0014c210,svcBreak,system call,,"Threads, memory and synchronisation",confirmed,1,0,svcBreak
+001514d0,,,,Files,inferred,2,0,fs:USER FormatSaveData
+001515f4,FSUSER_GetPriority,decompilation,,Files,confirmed,0,1,fs:USER GetPriority
+0015162c,FSUSER_ControlArchive,decompilation,,Files,confirmed,0,1,fs:USER ControlArchive
+00151700,IRUSER_Disconnect,decompilation,,Input,confirmed,0,1,ir:USER Disconnect
+00151730,IRUSER_FinalizeIrNop,decompilation,,Input,confirmed,0,1,ir:USER FinalizeIrNop
+00151760,IRUSER_ClearSendBuffer?,candidate,,Input,confirmed,0,1,ir:USER ClearSendBuffer
+00151790,IRUSER_ClearReceiveBuffer?,candidate,,Input,confirmed,0,1,ir:USER ClearReceiveBuffer
+001517c0,LightEvent_TryWait?,candidate,,"Threads, memory and synchronisation",confirmed,5,2,
+00151810,LightSemaphore_Acquire?,candidate,,"Threads, memory and synchronisation",confirmed,0,2,svcArbitrateAddress
+001518c4,LightSemaphore_Release?,candidate,,"Threads, memory and synchronisation",confirmed,0,4,svcArbitrateAddress
+00151994,,,"reserve an address range, first fit in a list of blocks; the same in the pool at 0x7B2E14; release a range of that pool","Threads, memory and synchronisation",confirmed,0,4,
+00151b44,,,waits once for a thread to end,"Threads, memory and synchronisation",confirmed,14,4,svcWaitSynchronization1
+00151b7c,,,puts the calling thread to sleep for a number of nanoseconds,"Threads, memory and synchronisation",confirmed,18,20,
+00151bac,CFGU_SecureInfoGetRegion_ByValue,decompilation,,System services,confirmed,7,0,cfg:u GetRegion
+00151bcc,,,,Unknown,inferred,0,1,
+00151c24,DSP_LoadComponent,decompilation,,Sound,confirmed,0,2,dsp::DSP LoadComponent
+00151c84,DSP_UnloadComponent,decompilation,,Sound,confirmed,0,2,dsp::DSP UnloadComponent
+00151cac,DSP_ForceHeadphoneOut,decompilation,,Sound,confirmed,0,1,dsp::DSP ForceHeadphoneOut
+00151e64,,,,System services,inferred,0,1,svcCloseHandle; cfg:u GetConfig; srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
+00151f44,,,,Sound,inferred,0,1,
+00151f50,,,,Sound,inferred,0,1,
+00151f5c,,,,Sound,inferred,2,0,
 00151f6c,,,,"Threads, memory and synchronisation",inferred,0,0,svcArbitrateAddress
-0015209c,,,connects to the service manager,System services,inferred,3,7,srv: RegisterClient; svcConnectToPort
+00151fa8,,,,Sound,inferred,0,0,svcCloseHandle; dsp::DSP RegisterInterruptEvents; dsp::DSP RecvDataIsReady; dsp::DSP WriteProcessPipe; dsp::DSP RecvData
+00151ff0,,,,Sound,inferred,0,0,svcCloseHandle; svcArbitrateAddress; svcWaitSynchronization1; svcClearEvent; svcSignalEvent; svcCreateEvent; dsp::DSP SetSemaphoreMask; dsp::DSP GetSemaphoreEventHandle; dsp::DSP RegisterInterruptEvents; dsp::DSP SetSemaphore; dsp::DSP WriteProcessPipe; dsp::DSP ReadPipeIfPossible; dsp::DSP ConvertProcessAddressFromDspDram
+0015209c,srvInit,decompilation,,System services,confirmed,1,9,srv: RegisterClient; svcConnectToPort
 00153e8c,,,,Unknown,inferred,0,1,
-00153e90,,,,Graphics,inferred,0,0,gsp::Gpu ReadHWRegs
+00153e90,GSPGPU_ReadHWRegs_WithSession,decompilation,,Graphics,confirmed,0,0,gsp::Gpu ReadHWRegs
 00153eb8,,,,Unknown,inferred,0,1,
-00153f18,,,,Graphics,inferred,0,6,gsp::Gpu TriggerCmdReqQueue
-00154010,,,,Unknown,inferred,2,2,
-00154020,,,,Graphics,inferred,1,0,gsp::Gpu SetLcdForceBlack
+00153f18,gspSubmitGxCommand,decompilation,,Graphics,confirmed,0,6,gsp::Gpu TriggerCmdReqQueue
+00154010,,,,Unknown,inferred,0,4,
+00154020,GSPGPU_SetLcdForceBlack_WithSession,decompilation,,Graphics,confirmed,1,0,gsp::Gpu SetLcdForceBlack
 0015404c,,,,"Threads, memory and synchronisation",inferred,0,0,svcWaitSynchronization1; svcClearEvent; svcArbitrateAddress
-001541a4,gsp::Gpu SaveVramSysArea,service command,,Graphics,confirmed,0,1,
-001541cc,gsp::Gpu RestoreVramSysArea,service command,,Graphics,confirmed,0,1,
-001541f4,gsp::Gpu RegisterInterruptRelayQueue,service command,,Graphics,confirmed,0,1,
+001541a4,GSPGPU_SaveVramSysArea,decompilation,,Graphics,confirmed,0,1,gsp::Gpu SaveVramSysArea
+001541cc,GSPGPU_RestoreVramSysArea,decompilation,,Graphics,confirmed,0,1,gsp::Gpu RestoreVramSysArea
+001541f4,GSPGPU_RegisterInterruptRelayQueue,decompilation,,Graphics,confirmed,0,1,gsp::Gpu RegisterInterruptRelayQueue
 00154244,,,,Unknown,inferred,0,1,
-00154254,,,,Unknown,inferred,2,7,
-00154264,,,,Unknown,inferred,2,11,
-001542a4,,,,"Threads, memory and synchronisation",inferred,0,1,
-00154378,,,,Graphics,inferred,2,0,gsp::Gpu ImportDisplayCaptureInfo
-001543dc,,,,System services,inferred,2,0,svcGetSystemTick; svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U IsRegistered; srv: GetServiceHandle
-00154560,,,,"Threads, memory and synchronisation",inferred,4,0,svcArbitrateAddress
-0015456c,,,,"Threads, memory and synchronisation",inferred,1,0,svcArbitrateAddress
-001547a8,,,,System services,inferred,2,0,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U SendCaptureBufferInfo; srv: GetServiceHandle
-001549d4,APT:U IsRegistered,service command,,System services,confirmed,3,2,
-00154a18,APT:U AppletUtility,service command,,System services,confirmed,0,1,
-00154a94,APT:U ReceiveParameter,service command,,System services,confirmed,2,0,
-00154de4,cam:u GetSleepCamera,service command,,Camera,confirmed,0,1,
-00154e20,cam:u SetSleepCamera,service command,,Camera,confirmed,0,2,
-00154e5c,cam:u GetActivatedCamera,service command,,Camera,confirmed,0,1,
-00154e98,cam:u Activate,service command,,Camera,confirmed,0,2,
-00155c90,,,,"Threads, memory and synchronisation",inferred,2,0,svcArbitrateAddress
-00155d84,,,,"Threads, memory and synchronisation",inferred,1,0,
-00159408,,,,"Threads, memory and synchronisation",inferred,3,0,
+00154254,,,,Unknown,inferred,0,9,
+00154264,,,,Graphics,inferred,1,12,
+00154270,,,,System services,inferred,2,4,
+00154294,,,,System services,inferred,0,4,
+001542a4,,,add an entry to a linked list under a lock; the second keeps its list in order of the word at +0x10,System services,confirmed,0,1,
+00154378,,,,Graphics,inferred,0,2,gsp::Gpu ImportDisplayCaptureInfo
+001543dc,,,,System services,inferred,0,2,svcGetSystemTick; svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U IsRegistered; srv: GetServiceHandle
+00154560,LightEvent_Clear_AptEvent?,candidate,,"Threads, memory and synchronisation",confirmed,0,4,svcArbitrateAddress
+0015456c,LightEvent_Wait_AptEvent?,candidate,,"Threads, memory and synchronisation",confirmed,0,1,svcArbitrateAddress
+00154578,,,,System services,inferred,0,2,svcGetSystemTick; svcCloseHandle; svcWaitSynchronization1; svcReleaseMutex; APT:U ReceiveParameter; svcArbitrateAddress; srv: GetServiceHandle
+00154674,,,,Unknown,inferred,0,2,
+001547a8,APT_SendCaptureBufferInfo_Locked,decompilation,,System services,confirmed,0,2,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U SendCaptureBufferInfo; srv: GetServiceHandle
+001547d4,,,,Unknown,inferred,0,2,
+001547e0,,,,System services,inferred,1,3,svcGetSystemTick; svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; svcSignalEvent; APT:U SendParameter; srv: GetServiceHandle
+001549d4,APT_IsRegistered,decompilation,,System services,confirmed,2,3,APT:U IsRegistered
+00154a18,APT_AppletUtility,decompilation,,System services,confirmed,0,1,APT:U AppletUtility
+00154a94,APT_ReceiveParameter,decompilation,,System services,confirmed,0,2,APT:U ReceiveParameter
+00154b20,,,,System services,inferred,0,2,svcGetSystemTick; svcCloseHandle; svcWaitSynchronization1; svcReleaseMutex; APT:U ReceiveParameter; svcArbitrateAddress; srv: GetServiceHandle
+00154de4,CAMU_GetSleepCamera?,candidate,,Camera,confirmed,0,1,cam:u GetSleepCamera
+00154e20,CAMU_SetSleepCamera?,candidate,,Camera,confirmed,0,2,cam:u SetSleepCamera
+00154e5c,CAMU_GetActivatedCamera?,candidate,,Camera,confirmed,0,1,cam:u GetActivatedCamera
+00154e98,CAMU_Activate?,candidate,,Camera,confirmed,0,2,cam:u Activate
+001561f0,,,,Unknown,inferred,0,1,
 0015aea4,,,,Unknown,inferred,0,7,
-0015af6c,,,,Unknown,confirmed,1,0,
+0015af6c,,,returns the address of that pointer; __cxa_get_globals calls it,"Threads, memory and synchronisation",confirmed,1,0,
 0015af78,,,,Unknown,inferred,0,2,
 0015b4c4,,,deletes vertex or index buffers,Graphics,inferred,2,1,
 0015bab8,,,sends the bound GPU command list to the GPU to run,Graphics,confirmed,1,0,gsp::Gpu TriggerCmdReqQueue
@@ -370,173 +467,292 @@ address,name,named_by,purpose,area,membership,calls_from_game,calls_from_sdk,rea
 0015bc90,,,,Graphics,inferred,0,3,gsp::Gpu FlushDataCache; gsp::Gpu TriggerCmdReqQueue
 0015c6d0,,,,Graphics,inferred,0,1,
 0015c86c,,,,Graphics,inferred,0,3,
-0015cc28,,,,"Threads, memory and synchronisation",inferred,2,1,svcArbitrateAddress
-0015ccb4,,,,"Threads, memory and synchronisation",inferred,4,1,svcArbitrateAddress
-0016209c,,,,"Threads, memory and synchronisation",inferred,5,1,svcArbitrateAddress
-00162100,,,,"Threads, memory and synchronisation",inferred,0,3,
-00162168,,,starts a thread,"Threads, memory and synchronisation",inferred,11,2,svcCreateThread
-00162268,,,,Unknown,inferred,0,2,
-00162278,,,,Unknown,inferred,1,0,
-001622b0,cfg:u GetRegion,service command,,System services,confirmed,0,1,
-00162344,,,,Sound,inferred,1,0,dsp::DSP SetSemaphoreMask
-00162370,,,,Sound,inferred,1,0,dsp::DSP GetSemaphoreEventHandle
-00162568,,,,System services,inferred,1,0,srv: GetServiceHandle
-00162874,,,,System services,inferred,1,0,svcCloseHandle
-0016332c,,,,Sound,inferred,1,0,svcCloseHandle; dsp::DSP RegisterInterruptEvents; dsp::DSP RecvDataIsReady; dsp::DSP WriteProcessPipe; dsp::DSP RecvData
-0016356c,,,"gets a handle to a service, by its name",System services,inferred,2,11,srv: GetServiceHandle
+0015cb28,,,,Files,inferred,0,1,
+0015cc28,,,"take the oldest entry of a message queue, waiting for one or not","Threads, memory and synchronisation",confirmed,3,0,svcArbitrateAddress
+0015ccb4,,,"take the oldest entry of a message queue, waiting for one or not","Threads, memory and synchronisation",confirmed,5,0,svcArbitrateAddress
+0016209c,LightEvent_Clear?,candidate,,"Threads, memory and synchronisation",confirmed,3,3,svcArbitrateAddress
+00162168,threadCreate?,candidate,,"Threads, memory and synchronisation",confirmed,10,3,svcCreateThread
+00162258,,,,"Threads, memory and synchronisation",inferred,1,0,
+00162268,,,,"Threads, memory and synchronisation",inferred,0,2,
+00162278,,,"reserve an address range, first fit in a list of blocks; the same in the pool at 0x7B2E14; release a range of that pool","Threads, memory and synchronisation",confirmed,1,0,
+00162294,PTMU_GetStepHistory_CheckResult?,candidate,,System services,confirmed,1,0,ptm:u GetStepHistory
+001622b0,CFGU_SecureInfoGetRegion,decompilation,,System services,confirmed,0,1,cfg:u GetRegion
+00162344,DSP_SetSemaphoreMask_WithSession,decompilation,,Sound,confirmed,0,1,dsp::DSP SetSemaphoreMask
+00162370,DSP_GetSemaphoreHandle_WithSession,decompilation,,Sound,confirmed,0,1,dsp::DSP GetSemaphoreEventHandle
+00162568,ptmuInit,decompilation,,System services,confirmed,1,0,srv: GetServiceHandle
+00162874,ptmuExit,decompilation,,System services,confirmed,1,0,svcCloseHandle
+00162928,,,,Sound,inferred,0,1,
+0016295c,,,,Sound,inferred,0,1,
+0016296c,,,,Sound,inferred,1,0,
+00162984,,,,Sound,inferred,1,0,
+001629d4,,,,Sound,inferred,0,0,
+00162b40,,,,Sound,inferred,0,1,
+00162be0,,,,Sound,inferred,0,1,
+00162c08,,,,Sound,inferred,0,1,
+00162c18,,,,"Threads, memory and synchronisation",inferred,0,1,
+00162dd4,,,,Sound,inferred,0,1,
+00162ec0,,,,Sound,inferred,0,1,
+00162ee4,,,,Sound,inferred,0,1,
+00162ef0,,,,Sound,inferred,1,0,
+00162efc,,,,Sound,inferred,0,2,svcCloseHandle; svcWaitSynchronization1; svcClearEvent; svcSignalEvent; svcCreateEvent; dsp::DSP SetSemaphoreMask; dsp::DSP GetSemaphoreEventHandle; dsp::DSP RegisterInterruptEvents; dsp::DSP SetSemaphore; dsp::DSP WriteProcessPipe; dsp::DSP ReadPipeIfPossible; dsp::DSP ConvertProcessAddressFromDspDram
+00163080,,,,Sound,inferred,0,1,svcWaitSynchronization1; svcClearEvent; svcSignalEvent; dsp::DSP SetSemaphore; dsp::DSP WriteProcessPipe; dsp::DSP ReadPipeIfPossible; dsp::DSP ConvertProcessAddressFromDspDram
+0016332c,,,,Sound,inferred,0,1,svcCloseHandle; dsp::DSP RegisterInterruptEvents; dsp::DSP RecvDataIsReady; dsp::DSP WriteProcessPipe; dsp::DSP RecvData
+0016356c,srvGetServiceHandle,decompilation,,System services,confirmed,1,12,srv: GetServiceHandle
+001635a0,Y2RU_SetRotation_CheckResult?,candidate,,Video,confirmed,1,0,y2r:u SetRotation
+001635bc,Y2RU_SetSendingU_CheckResult?,candidate,,Video,confirmed,1,0,y2r:u SetSendingU
+001635f8,Y2RU_SetSendingV_CheckResult?,candidate,,Video,confirmed,1,0,y2r:u SetSendingV
+00163634,Y2RU_SetSendingY_CheckResult?,candidate,,Video,confirmed,1,0,y2r:u SetSendingY
+00163670,Y2RU_SetReceiving_CheckResult?,candidate,,Video,confirmed,1,0,y2r:u SetReceiving
+001636ac,Y2RU_SetInputLines_CheckResult?,candidate,,Video,confirmed,1,0,y2r:u SetInputLines
+001636c8,Y2RU_SetInputFormat_CheckResult?,candidate,,Video,confirmed,1,0,y2r:u SetInputFormat
+001636e4,Y2RU_StopConversion_CheckResult?,candidate,,Video,confirmed,1,0,y2r:u StopConversion
+00163700,Y2RU_SetOutputFormat_CheckResult?,candidate,,Video,confirmed,1,0,y2r:u SetOutputFormat
+0016371c,Y2RU_StartConversion_CheckResult,decompilation,,Video,confirmed,1,0,y2r:u StartConversion
+00163744,Y2RU_IsBusyConversion_ByValue,decompilation,,Video,confirmed,1,0,y2r:u IsBusyConversion
+00163760,Y2RU_SetBlockAlignment_CheckResult?,candidate,,Video,confirmed,1,0,y2r:u SetBlockAlignment
+0016377c,Y2RU_SetInputLineWidth_CheckResult?,candidate,,Video,confirmed,1,0,y2r:u SetInputLineWidth
+00163798,Y2RU_GetTransferEndEvent_ToEvent,decompilation,,Video,confirmed,1,0,svcCloseHandle; y2r:u GetTransferEndEvent
+001637d8,Y2RU_SetStandardCoefficient_CheckResult?,candidate,,Video,confirmed,1,0,y2r:u SetStandardCoefficient
+001637f4,Y2RU_SetTransferEndInterrupt_CheckResult?,candidate,,Video,confirmed,2,0,y2r:u SetTransferEndInterrupt
+00163810,Y2RU_SetAlpha_CheckResult?,candidate,,Video,confirmed,1,0,y2r:u SetAlpha
 00164d90,,,,Unknown,inferred,0,1,
 00164e24,,,,Graphics,inferred,0,1,gsp::Gpu ImportDisplayCaptureInfo
-00164e98,gsp::Gpu ReadHWRegs,service command,,Graphics,confirmed,0,1,
-00164eec,gsp::Gpu SetLcdForceBlack,service command,,Graphics,confirmed,0,1,
-00164f24,gsp::Gpu TriggerCmdReqQueue,service command,,Graphics,confirmed,0,1,
-00164f4c,APT:U SendCaptureBufferInfo,service command,,System services,confirmed,0,1,
-00165890,,,,"Threads, memory and synchronisation",inferred,3,0,svcGetSystemTick
-00166718,,,,"Threads, memory and synchronisation",inferred,2,0,svcArbitrateAddress
-0016ae84,,,,Graphics,inferred,0,1,gsp::Gpu TriggerCmdReqQueue
+00164e98,GSPGPU_ReadHWRegs,decompilation,,Graphics,confirmed,0,1,gsp::Gpu ReadHWRegs
+00164eec,GSPGPU_SetLcdForceBlack,decompilation,,Graphics,confirmed,0,1,gsp::Gpu SetLcdForceBlack
+00164f24,GSPGPU_TriggerCmdReqQueue,decompilation,,Graphics,confirmed,0,1,gsp::Gpu TriggerCmdReqQueue
+00164f4c,APT_SendCaptureBufferInfo,decompilation,,System services,confirmed,0,1,APT:U SendCaptureBufferInfo
+00165028,,,,Unknown,inferred,1,0,
+00165168,,,,Unknown,inferred,0,1,
+0016ae84,,,"add a DMA (0), command list (1), display transfer (3) or texture copy (4) request to the bound list; 0x148FAC sends the next request through GX_*",Graphics,confirmed,0,1,gsp::Gpu TriggerCmdReqQueue
 0016af44,,,selects the vertex or index buffer the next calls act on,Graphics,inferred,5,0,
-0016b574,,,,"Threads, memory and synchronisation",inferred,3,0,
-0016b5ac,,,,"Threads, memory and synchronisation",inferred,2,0,
 0016b8bc,,,,Graphics,inferred,1,0,
 0016b9b8,,,,Graphics,inferred,0,6,gsp::Gpu FlushDataCache
 0016b9bc,,,,Graphics,inferred,0,1,
-0016bc0c,,,,"Threads, memory and synchronisation",inferred,4,0,svcArbitrateAddress
-0017a82c,,,,"Threads, memory and synchronisation",inferred,12,3,svcArbitrateAddress
-0017a900,,,,"Threads, memory and synchronisation",inferred,15,5,svcArbitrateAddress
-0017aa38,,,,Sound,inferred,2,0,dsp::DSP SetSemaphore
-0017aa64,,,,Sound,inferred,0,1,dsp::DSP RecvDataIsReady
-0017aa98,,,,Sound,inferred,1,1,dsp::DSP WriteProcessPipe
-0017aae0,,,,Sound,inferred,2,0,dsp::DSP ReadPipeIfPossible
-0017ab34,,,,Sound,inferred,1,1,dsp::DSP RegisterInterruptEvents
-0017abcc,,,,Sound,inferred,2,0,dsp::DSP ConvertProcessAddressFromDspDram
-0017ac0c,dsp::DSP SetSemaphoreMask,service command,,Sound,confirmed,0,1,
-0017ac44,dsp::DSP GetSemaphoreEventHandle,service command,,Sound,confirmed,0,1,
-0017ac78,dsp::DSP RegisterInterruptEvents,service command,,Sound,confirmed,0,2,
-0017acb4,,,,Sound,inferred,0,1,dsp::DSP RecvData
-0017ad80,ndm:u GetTargetState,service command,,System services,confirmed,1,0,
-0017b2d8,y2r:u SetRotation,service command,,Video,confirmed,1,0,
-0017b314,y2r:u SetSendingU,service command,,Video,confirmed,1,0,
-0017b370,y2r:u SetSendingV,service command,,Video,confirmed,1,0,
-0017b3cc,y2r:u SetSendingY,service command,,Video,confirmed,1,0,
-0017b428,y2r:u SetReceiving,service command,,Video,confirmed,1,0,
-0017b484,y2r:u SetInputLines,service command,,Video,confirmed,1,0,
-0017b4c0,y2r:u SetInputFormat,service command,,Video,confirmed,1,0,
-0017b4fc,y2r:u StopConversion,service command,,Video,confirmed,1,0,
-0017b52c,y2r:u SetOutputFormat,service command,,Video,confirmed,1,0,
-0017b568,y2r:u StartConversion,service command,,Video,confirmed,1,0,
-0017b598,y2r:u IsBusyConversion,service command,,Video,confirmed,1,0,
-0017b5d4,y2r:u SetBlockAlignment,service command,,Video,confirmed,1,0,
-0017b610,y2r:u SetInputLineWidth,service command,,Video,confirmed,1,0,
-0017b64c,y2r:u GetTransferEndEvent,service command,,Video,confirmed,1,0,
-0017b688,y2r:u SetStandardCoefficient,service command,,Video,confirmed,1,0,
-0017b6c4,y2r:u SetTransferEndInterrupt,service command,,Video,confirmed,1,0,
-0017b700,y2r:u SetAlpha,service command,,Video,confirmed,1,0,
-0017bb6c,gsp::Gpu ImportDisplayCaptureInfo,service command,,Graphics,confirmed,0,1,
-00180aec,,,,Graphics,inferred,0,5,gsp::Gpu TriggerCmdReqQueue
-00182468,,,,"Threads, memory and synchronisation",inferred,2,0,svcArbitrateAddress
-00182534,svcWaitSynchronizationN,system call,,"Threads, memory and synchronisation",confirmed,2,1,
-00192be0,,,"enters a lock, which the thread that holds it may enter again","Threads, memory and synchronisation",confirmed,110,45,svcArbitrateAddress
-00192c18,,,,"Threads, memory and synchronisation",inferred,3,0,
-00192c40,,,"leaves a lock, which the thread that holds it may enter again","Threads, memory and synchronisation",confirmed,123,62,svcArbitrateAddress
-00192c70,dsp::DSP SetSemaphore,service command,,Sound,confirmed,0,1,
-00192ca8,dsp::DSP RecvDataIsReady,service command,,Sound,confirmed,0,1,
-00192cec,dsp::DSP WriteProcessPipe,service command,,Sound,confirmed,0,1,
-00192d34,dsp::DSP ReadPipeIfPossible,service command,,Sound,confirmed,0,1,
-00192d9c,dsp::DSP ConvertProcessAddressFromDspDram,service command,,Sound,confirmed,0,1,
-00192dd8,dsp::DSP RecvData,service command,,Sound,confirmed,0,1,
-00192e1c,,,reports a failed result to `err:f`,Unknown,confirmed,49,30,
-00193954,srv: PublishToSubscriber,service command,,System services,confirmed,4,0,
-001b4448,,,,Sound,inferred,2,0,dsp::DSP FlushDataCache
-001b4484,dsp::DSP FlushDataCache,service command,,Sound,confirmed,0,1,
+0016bc0c,,,"add an entry to a message queue, waiting for room or not","Threads, memory and synchronisation",confirmed,4,0,svcArbitrateAddress
+0017a7f8,LightEvent_Init?,candidate,,"Threads, memory and synchronisation",confirmed,8,4,
+0017a82c,LightEvent_Wait?,candidate,,"Threads, memory and synchronisation",confirmed,8,7,svcArbitrateAddress
+0017a900,LightEvent_Signal?,candidate,,"Threads, memory and synchronisation",confirmed,12,8,svcArbitrateAddress
+0017a9b8,,,,"Threads, memory and synchronisation",inferred,6,0,
+0017aa38,DSP_SetSemaphore_WithSession,decompilation,,Sound,confirmed,0,2,dsp::DSP SetSemaphore
+0017aa64,DSP_RecvDataIsReady_WithSession,decompilation,,Sound,confirmed,0,1,dsp::DSP RecvDataIsReady
+0017aa98,DSP_WriteProcessPipe_WithSession,decompilation,,Sound,confirmed,0,2,dsp::DSP WriteProcessPipe
+0017aae0,DSP_ReadPipeIfPossible_WithSession,decompilation,,Sound,confirmed,0,2,dsp::DSP ReadPipeIfPossible
+0017ab34,DSP_RegisterInterruptEvents_WithSession,decompilation,,Sound,confirmed,0,2,dsp::DSP RegisterInterruptEvents
+0017abcc,DSP_ConvertProcessAddressFromDspDram_WithSession,decompilation,,Sound,confirmed,0,2,dsp::DSP ConvertProcessAddressFromDspDram
+0017ac0c,DSP_SetSemaphoreMask,decompilation,,Sound,confirmed,0,1,dsp::DSP SetSemaphoreMask
+0017ac44,DSP_GetSemaphoreHandle,decompilation,,Sound,confirmed,0,1,dsp::DSP GetSemaphoreEventHandle
+0017ac78,DSP_RegisterInterruptEvents,decompilation,,Sound,confirmed,0,2,dsp::DSP RegisterInterruptEvents
+0017acb4,DSP_RecvData_WithSession,decompilation,,Sound,confirmed,0,1,dsp::DSP RecvData
+0017ad80,PTMU_GetStepHistory,decompilation,,System services,confirmed,0,1,ptm:u GetStepHistory
+0017adcc,,,,Sound,inferred,0,1,
+0017aeac,,,,Sound,inferred,0,2,
+0017aee0,,,,Unknown,inferred,0,3,
+0017af24,,,,Unknown,inferred,0,2,
+0017af74,,,,Unknown,inferred,0,2,
+0017afbc,,,,Unknown,inferred,0,2,
+0017b010,,,,Unknown,inferred,0,3,
+0017b07c,,,,Unknown,inferred,0,2,
+0017b0c4,,,,Unknown,inferred,0,3,
+0017b150,,,,Unknown,inferred,0,1,
+0017b2d8,Y2RU_SetRotation,decompilation,,Video,confirmed,0,1,y2r:u SetRotation
+0017b314,Y2RU_SetSendingU,decompilation,,Video,confirmed,0,1,y2r:u SetSendingU
+0017b370,Y2RU_SetSendingV,decompilation,,Video,confirmed,0,1,y2r:u SetSendingV
+0017b3cc,Y2RU_SetSendingY,decompilation,,Video,confirmed,0,1,y2r:u SetSendingY
+0017b428,Y2RU_SetReceiving,decompilation,,Video,confirmed,0,1,y2r:u SetReceiving
+0017b484,Y2RU_SetInputLines,decompilation,,Video,confirmed,0,1,y2r:u SetInputLines
+0017b4c0,Y2RU_SetInputFormat,decompilation,,Video,confirmed,0,1,y2r:u SetInputFormat
+0017b4fc,Y2RU_StopConversion,decompilation,,Video,confirmed,0,1,y2r:u StopConversion
+0017b52c,Y2RU_SetOutputFormat,decompilation,,Video,confirmed,0,1,y2r:u SetOutputFormat
+0017b568,Y2RU_StartConversion,decompilation,,Video,confirmed,0,1,y2r:u StartConversion
+0017b598,Y2RU_IsBusyConversion,decompilation,,Video,confirmed,0,1,y2r:u IsBusyConversion
+0017b5d4,Y2RU_SetBlockAlignment,decompilation,,Video,confirmed,0,1,y2r:u SetBlockAlignment
+0017b610,Y2RU_SetInputLineWidth,decompilation,,Video,confirmed,0,1,y2r:u SetInputLineWidth
+0017b64c,Y2RU_GetTransferEndEvent,decompilation,,Video,confirmed,0,1,y2r:u GetTransferEndEvent
+0017b688,Y2RU_SetStandardCoefficient,decompilation,,Video,confirmed,0,1,y2r:u SetStandardCoefficient
+0017b6c4,Y2RU_SetTransferEndInterrupt,decompilation,,Video,confirmed,0,1,y2r:u SetTransferEndInterrupt
+0017b700,Y2RU_SetAlpha,decompilation,,Video,confirmed,0,1,y2r:u SetAlpha
+0017bb6c,GSPGPU_ImportDisplayCaptureInfo,decompilation,,Graphics,confirmed,0,1,gsp::Gpu ImportDisplayCaptureInfo
+0017bbc8,,,,Unknown,inferred,0,1,
+0017bc34,,,,Unknown,inferred,4,0,
+0017bc60,,,,Unknown,inferred,3,0,
+0017bca4,,,,Unknown,inferred,0,2,
+00180aec,,,"add a DMA (0), command list (1), display transfer (3) or texture copy (4) request to the bound list; 0x148FAC sends the next request through GX_*",Graphics,confirmed,0,5,gsp::Gpu TriggerCmdReqQueue
+00182468,,,"add an entry to a message queue, waiting for room or not","Threads, memory and synchronisation",confirmed,2,0,svcArbitrateAddress
+00182534,svcWaitSynchronizationN,decompilation,,"Threads, memory and synchronisation",confirmed,2,1,svcWaitSynchronizationN
+00192be0,RecursiveLock_Lock?,candidate,,"Threads, memory and synchronisation",confirmed,99,56,svcArbitrateAddress
+00192c40,RecursiveLock_Unlock?,candidate,,"Threads, memory and synchronisation",confirmed,110,75,svcArbitrateAddress
+00192c60,,,,"Threads, memory and synchronisation",inferred,5,0,
+00192c70,DSP_SetSemaphore,decompilation,,Sound,confirmed,0,1,dsp::DSP SetSemaphore
+00192ca8,DSP_RecvDataIsReady,decompilation,,Sound,confirmed,0,1,dsp::DSP RecvDataIsReady
+00192cec,DSP_WriteProcessPipe,decompilation,,Sound,confirmed,0,1,dsp::DSP WriteProcessPipe
+00192d34,DSP_ReadPipeIfPossible,decompilation,,Sound,confirmed,0,1,dsp::DSP ReadPipeIfPossible
+00192d9c,DSP_ConvertProcessAddressFromDspDram,decompilation,,Sound,confirmed,0,1,dsp::DSP ConvertProcessAddressFromDspDram
+00192dd8,DSP_RecvData,decompilation,,Sound,confirmed,0,1,dsp::DSP RecvData
+00192e1c,,,report a failed result to err:f; the first ignores results of levels 1 and 7,System services,confirmed,45,34,
+0019347c,,,,Sound,inferred,0,1,
+00193494,,,,Sound,inferred,0,3,
+00193874,,,,"Threads, memory and synchronisation",inferred,0,0,svcCloseHandle; svcWaitSynchronization1
+001938c8,,,,"Threads, memory and synchronisation",inferred,0,1,svcCloseHandle; svcWaitSynchronization1
+001938f0,,,,Sound,inferred,3,0,
+00193954,srvPublishToSubscriber,decompilation,,System services,confirmed,4,0,srv: PublishToSubscriber
+0019410c,,,take or look at the first entry of one of three queues; call 0x1561F0 under a lock,"Threads, memory and synchronisation",confirmed,6,0,
+001b4448,DSP_FlushDataCache_WithSession,decompilation,,Sound,confirmed,2,0,dsp::DSP FlushDataCache
+001b4484,DSP_FlushDataCache,decompilation,,Sound,confirmed,0,1,dsp::DSP FlushDataCache
+001b4678,,,,"Threads, memory and synchronisation",inferred,0,0,svcArbitrateAddress
+001b470c,,,,Unknown,inferred,0,6,
+001b4778,,,,Unknown,inferred,0,1,
+001b47e0,,,,Unknown,inferred,0,1,
+001b4840,,,,Unknown,inferred,0,3,
+001b4924,,,,Unknown,inferred,0,4,
+001b4994,,,,Unknown,inferred,0,3,
+001b4ae0,,,,Unknown,inferred,0,1,
+001b4b38,,,,Unknown,inferred,0,1,
+001b4b98,,,,Unknown,inferred,0,1,
+001b4c0c,,,,Sound,inferred,0,1,
 001bde88,,,replaces part of the current vertex or index buffer,Graphics,inferred,1,0,gsp::Gpu FlushDataCache; gsp::Gpu TriggerCmdReqQueue
-001bed60,svcCreateEvent,system call,,"Threads, memory and synchronisation",confirmed,7,1,
-001bed78,,,,"Threads, memory and synchronisation",inferred,0,0,svcWaitSynchronization1; svcWaitSynchronizationN
-001c1254,,,,"Threads, memory and synchronisation",inferred,3,3,svcUnmapMemoryBlock; svcCloseHandle
+001bed60,svcCreateEvent,decompilation,,"Threads, memory and synchronisation",confirmed,3,5,svcCreateEvent
+001c1254,,,"unmap shared memory (svc 0x20), release its range and close its handle","Threads, memory and synchronisation",confirmed,2,4,svcUnmapMemoryBlock; svcCloseHandle
+001c12b0,,,,Sound,inferred,3,35,
+001c1520,,,,Sound,inferred,1,0,
+001c1608,,,,Sound,inferred,2,0,
+001c1628,,,,Sound,inferred,0,1,
+001c1664,,,,"Threads, memory and synchronisation",inferred,0,0,svcGetSystemTick; svcArbitrateAddress; svcSignalEvent; svcWaitSynchronization1; svcClearEvent
+001c17e8,,,,Sound,inferred,1,0,
+001c17f8,,,,Sound,inferred,3,0,
+001c18fc,,,"set the callback of one of two mixes, or turn it off for NULL; pass the mix's four channels of 160 samples to it","Threads, memory and synchronisation",confirmed,0,2,
+001c1a34,,,,Unknown,inferred,0,1,
 001c1af8,,,,System services,inferred,0,2,svcCloseHandle
-001cabe4,,,,Input,inferred,4,0,ir:USER Disconnect
+001cabe4,IRUSER_Disconnect_CheckResult,decompilation,,Input,confirmed,4,0,ir:USER Disconnect
 001cb5f4,,,,Input,inferred,4,0,svcCloseHandle; ir:USER FinalizeIrNop; svcUnmapMemoryBlock
-001cc85c,,,,"Threads, memory and synchronisation",inferred,4,0,svcArbitrateAddress
-001cfd04,,,,Input,inferred,1,0,svcCloseHandle; ir:USER GetSendEvent
-001d016c,,,,Input,inferred,2,0,ir:USER ReleaseReceivedData
-001d0344,,,,Unknown,inferred,4,0,
-001d0d28,,,,Unknown,inferred,6,0,
-001d0f8c,,,,Unknown,inferred,1,0,
+001cb900,,,"put an effect of the first or second kind on a mix, removing the ones there; remove both","Threads, memory and synchronisation",confirmed,0,1,
+001cb960,,,,Sound,inferred,0,1,
+001cb980,,,,"Threads, memory and synchronisation",inferred,0,1,svcGetSystemTick; svcWaitSynchronization1; svcClearEvent; svcArbitrateAddress
+001cba7c,,,,Sound,inferred,0,1,
+001cbaa0,,,,"Threads, memory and synchronisation",inferred,0,1,svcSignalEvent; svcWaitSynchronization1; svcClearEvent; svcArbitrateAddress
+001cbafc,,,,Sound,inferred,6,0,
+001cbb0c,,,,Sound,inferred,1,0,
+001cbb20,,,,Sound,inferred,1,0,
+001cbb34,,,,Unknown,inferred,0,1,
+001cbb40,,,,Sound,inferred,0,1,
+001cc85c,LightEvent_Signal_Member?,candidate,,"Threads, memory and synchronisation",confirmed,4,0,svcArbitrateAddress
+001cdc6c,,,,"Threads, memory and synchronisation",confirmed,1,0,
+001cfd04,IRUSER_GetSendEvent_ToEvent,decompilation,,Input,confirmed,1,0,svcCloseHandle; ir:USER GetSendEvent
+001d016c,,,"releases the infrared packets that have been read, when connected",Input,confirmed,2,0,ir:USER ReleaseReceivedData
+001d0344,,,"passes mixed sound to the callback of one effect bus (0x1D649C), when its flag is set",Sound,confirmed,0,4,
+001d0360,,,"put an effect of the first or second kind on a mix, removing the ones there; remove both","Threads, memory and synchronisation",confirmed,0,1,
+001d0404,,,"put an effect of the first or second kind on a mix, removing the ones there; remove both","Threads, memory and synchronisation",confirmed,0,1,
+001d04a8,,,,"Threads, memory and synchronisation",inferred,0,2,svcWaitSynchronization1; svcClearEvent; svcArbitrateAddress
+001d0554,,,,Sound,inferred,4,0,
+001d0628,,,,"Threads, memory and synchronisation",inferred,0,1,svcSignalEvent
+001d0760,,,,Sound,inferred,0,3,
+001d0868,,,,"Threads, memory and synchronisation",inferred,0,2,svcWaitSynchronization1; svcClearEvent
+001d08f0,,,,"Threads, memory and synchronisation",inferred,0,2,svcWaitSynchronization1; svcClearEvent
 001d536c,,,,Input,inferred,2,0,svcCloseHandle; svcUnmapMemoryBlock; ir:USER InitializeIrNopShared; srv: RegisterClient; svcConnectToPort; srv: GetServiceHandle
-001d55ac,,,,Input,inferred,2,0,svcCloseHandle; ir:USER GetReceiveEvent
+001d55ac,IRUSER_GetReceiveEvent_ToEvent,decompilation,,Input,confirmed,2,0,svcCloseHandle; ir:USER GetReceiveEvent
 001d5a00,,,,Input,inferred,1,0,ir:USER RequireConnection
-001d5ca8,,,,Unknown,inferred,1,0,
+001d5ca8,,,,Input,inferred,1,0,
 001d5cbc,,,,Unknown,inferred,0,1,
-001d5d00,,,,Input,inferred,1,0,svcCloseHandle; ir:USER GetConnectionStatusEvent
-001d5d44,,,,Input,inferred,3,0,ir:USER SendIrNopLarge; ir:USER SendIrNop
-001d5d98,ir:USER GetSendEvent,service command,,Input,confirmed,0,1,
-001d5dd4,ir:USER ReleaseReceivedData,service command,,Input,confirmed,0,2,
-001d5e0c,ir:USER InitializeIrNopShared,service command,,Input,confirmed,0,1,
+001d5d00,IRUSER_GetConnectionStatusEvent_ToEvent,decompilation,,Input,confirmed,1,0,svcCloseHandle; ir:USER GetConnectionStatusEvent
+001d5d44,,,"sends through IRUSER_SendIrNop, or 0x1D9588 for more than 252 bytes, and reports a failure",Input,confirmed,3,0,ir:USER SendIrNopLarge; ir:USER SendIrNop
+001d5d98,IRUSER_GetSendEvent,decompilation,,Input,confirmed,0,1,ir:USER GetSendEvent
+001d5dd4,IRUSER_ReleaseReceivedData,decompilation,,Input,confirmed,0,2,ir:USER ReleaseReceivedData
+001d5e0c,IRUSER_InitializeIrNopShared,decompilation,,Input,confirmed,0,1,ir:USER InitializeIrNopShared
 001d5e64,,,,Input,inferred,3,0,ir:USER ReleaseReceivedData
-001d649c,,,,"Threads, memory and synchronisation",inferred,0,1,
-001d67c0,,,,Unknown,inferred,3,0,
-001d67e8,,,,"Threads, memory and synchronisation",inferred,0,1,
-001d688c,,,,Unknown,inferred,5,2,
-001d698c,,,,Unknown,inferred,2,1,
-001d8804,svcCreateMemoryBlock,system call,,"Threads, memory and synchronisation",confirmed,1,0,
+001d60d0,,,,Sound,inferred,2,0,
+001d60e8,,,,Unknown,inferred,0,1,
+001d615c,,,,Unknown,inferred,0,1,
+001d6190,,,,"Threads, memory and synchronisation",inferred,0,1,
+001d6308,,,,Unknown,inferred,0,1,
+001d63bc,,,passes a mix's four channels to its effect,"Threads, memory and synchronisation",confirmed,0,2,
+001d6430,,,,Sound,inferred,0,1,
+001d645c,,,,Unknown,inferred,0,1,
+001d649c,,,"set the callback of one of two mixes, or turn it off for NULL; pass the mix's four channels of 160 samples to it","Threads, memory and synchronisation",confirmed,0,1,
+001d651c,,,,"Threads, memory and synchronisation",inferred,0,5,
+001d6580,,,,Unknown,inferred,0,1,
+001d6628,,,,Unknown,inferred,0,3,
+001d6674,,,,Unknown,inferred,0,1,
+001d67c0,,,free a sound voice: stop it and unlink it from the list in priority order; the same on the list at 0x7C2D58,Sound,confirmed,3,0,
+001d67d0,,,,Sound,inferred,1,0,
+001d67e8,ndspChnWaveBufClear?,candidate,,"Threads, memory and synchronisation",confirmed,0,1,
+001d688c,,,"set a sound voice's state, clearing its buffers for state 1; queue a buffer on one of a group's voices",Sound,confirmed,5,2,
+001d68b8,,,,Sound,inferred,0,1,
+001d698c,,,"set a sound voice's state, clearing its buffers for state 1; queue a buffer on one of a group's voices",Sound,confirmed,3,0,
+001d8804,svcCreateMemoryBlock,decompilation,,"Threads, memory and synchronisation",confirmed,1,0,svcCreateMemoryBlock
 001d9424,,,,Unknown,inferred,0,2,
 001d9430,,,,Unknown,inferred,0,1,
 001d9450,,,,Unknown,inferred,0,1,
-001d9588,ir:USER SendIrNopLarge,service command,,Input,confirmed,0,1,
-001d95d0,ir:USER GetReceiveEvent,service command,,Input,confirmed,0,1,
-001d960c,ir:USER RequireConnection,service command,,Input,confirmed,0,1,
-001d9648,ir:USER GetConnectionStatusEvent,service command,,Input,confirmed,0,1,
-001d9684,ir:USER SendIrNop,service command,,Input,confirmed,0,1,
-001d9860,,,,"Threads, memory and synchronisation",inferred,1,1,
-001d9fd0,,,,"Threads, memory and synchronisation",inferred,1,0,
+001d9588,IRUSER_SendIrNopLarge?,candidate,,Input,confirmed,0,1,ir:USER SendIrNopLarge
+001d95d0,IRUSER_GetReceiveEvent,decompilation,,Input,confirmed,0,1,ir:USER GetReceiveEvent
+001d960c,IRUSER_RequireConnection,decompilation,,Input,confirmed,0,1,ir:USER RequireConnection
+001d9648,IRUSER_GetConnectionStatusEvent,decompilation,,Input,confirmed,0,1,ir:USER GetConnectionStatusEvent
+001d9684,IRUSER_SendIrNop,decompilation,,Input,confirmed,0,1,ir:USER SendIrNop
+001d96d0,,,,"Threads, memory and synchronisation",inferred,0,1,
+001d9860,,,free a sound voice: stop it and unlink it from the list in priority order; the same on the list at 0x7C2D58,"Threads, memory and synchronisation",confirmed,0,2,
+001d9918,,,,Sound,inferred,1,0,
+001d9928,,,,Unknown,inferred,0,2,
+001d99bc,,,,Unknown,inferred,0,1,
+001d9a30,,,,Unknown,inferred,0,1,
+001d9a80,,,,Unknown,inferred,0,1,
+001d9b70,,,,Unknown,inferred,0,1,
+001d9da0,,,,Unknown,inferred,0,1,
+001d9f94,,,,Sound,inferred,0,1,
+001d9fd0,ndspiReadChnState?,candidate,,"Threads, memory and synchronisation",confirmed,0,1,
+001da14c,,,,Sound,inferred,0,1,
 001dca60,,,,Unknown,inferred,0,2,
-001dcec4,,,,"Threads, memory and synchronisation",inferred,0,1,
-001de188,,,,Unknown,inferred,1,1,
-001de6e0,,,,Unknown,inferred,1,0,
+001dcb3c,,,,Unknown,inferred,0,1,
+001dcc18,,,,Unknown,inferred,0,1,
+001dcc6c,,,,Unknown,inferred,0,1,
+001dccc4,,,,"Threads, memory and synchronisation",inferred,1,0,
+001dcec4,ndspChnWaveBufAdd?,candidate,,"Threads, memory and synchronisation",confirmed,0,1,
+001dcf68,,,,Unknown,inferred,0,1,
+001de188,,,sets a sound voice's priority (0 to 0x7FFF) and moves it in that list,Sound,confirmed,2,0,
+001de1bc,,,,Unknown,inferred,0,2,
+001de20c,,,,Unknown,inferred,0,1,
+001de374,,,,Unknown,inferred,0,1,
+001de418,,,,Unknown,inferred,0,1,
+001de5d8,,,,Unknown,inferred,0,1,
 001df7dc,,,,"Threads, memory and synchronisation",inferred,0,1,
-005c5fe0,,,,"Threads, memory and synchronisation",inferred,0,0,svcGetSystemTick
-005c6038,,,,Unknown,inferred,0,0,
-005c6260,,,,"Threads, memory and synchronisation",inferred,0,0,
-005c662c,,,,"Threads, memory and synchronisation",inferred,0,1,svcGetSystemTick
-005c6750,,,,Files,inferred,0,0,fs:USER DeleteFile
+00241cb0,,,,Unknown,inferred,0,0,
+002ff594,,,,"Threads, memory and synchronisation",confirmed,5,1,
+00300238,,,,"Threads, memory and synchronisation",inferred,3,0,
 005c67ac,,,,"Threads, memory and synchronisation",inferred,0,0,
 005c67fc,,,,Files,confirmed,0,0,fs file SetSize
 005c6824,,,,Files,confirmed,0,0,fs file OpenLinkFile
 005c6844,,,,Files,confirmed,0,0,fs file SetPriority
 005c6864,,,,Files,inferred,0,0,fs file Close
 005c68d4,,,,Files,confirmed,0,0,fs file Read
-005c6914,,,,Files,inferred,0,0,fs file Write
-005c6a8c,,,,Files,inferred,0,0,fs:USER CloseArchive
+005c69cc,,,,Files,inferred,0,0,svcCloseHandle; fs:USER OpenFile
+005c6ae4,,,,"Threads, memory and synchronisation",inferred,0,0,svcCloseHandle
 005c6b30,,,,"Threads, memory and synchronisation",inferred,0,0,
-005c6c08,fs:USER DeleteFile,service command,,Files,confirmed,0,1,
-005c6c58,fs:USER OpenFile,service command,,Files,confirmed,1,0,
-005c6ccc,fs file SetPriority,service command,,Files,confirmed,0,1,
-005c6cfc,fs file OpenLinkFile,service command,,Files,confirmed,0,1,
-005c6d34,fs file Read,service command,,Files,confirmed,0,1,
-005c6d8c,fs file Close,service command,,Files,confirmed,0,1,
-005c6db8,fs file Write,service command,,Files,confirmed,0,1,
-005c6e18,fs file GetSize,service command,,Files,confirmed,0,1,
-005c6e50,fs file SetSize,service command,,Files,confirmed,0,1,
-005c6ee8,,,,"Threads, memory and synchronisation",inferred,1,0,svcGetSystemTick
+005c6c08,FSUSER_DeleteFile,decompilation,,Files,confirmed,1,0,fs:USER DeleteFile
+005c6c58,FSUSER_OpenFile,decompilation,,Files,confirmed,0,1,fs:USER OpenFile
+005c6ccc,FSFILE_SetPriority,decompilation,,Files,confirmed,0,1,fs file SetPriority
+005c6cfc,FSFILE_OpenLinkFile,decompilation,,Files,confirmed,0,1,fs file OpenLinkFile
+005c6d34,FSFILE_Read,decompilation,,Files,confirmed,0,1,fs file Read
+005c6d8c,FSFILE_Close,decompilation,,Files,confirmed,0,1,fs file Close
+005c6db8,FSFILE_Write,decompilation,,Files,confirmed,1,0,fs file Write
+005c6e18,FSFILE_GetSize,decompilation,,Files,confirmed,0,1,fs file GetSize
+005c6e50,FSFILE_SetSize,decompilation,,Files,confirmed,0,1,fs file SetSize
 005c700c,,,,"Threads, memory and synchronisation",inferred,0,1,svcMapMemoryBlock
-005c70a8,,,,"Threads, memory and synchronisation",inferred,0,0,svcCloseHandle; svcUnmapMemoryBlock
-005c71b8,,,,Unknown,inferred,0,1,
+005c71b8,,,,"Threads, memory and synchronisation",inferred,0,1,
 005c741c,,,,Sound,inferred,0,0,dsp::DSP UnloadComponent
-005c748c,,,,"Threads, memory and synchronisation",inferred,0,0,svcCloseHandle; svcUnmapMemoryBlock
-005d03e4,,,,System services,inferred,0,1,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U IsRegistered; srv: GetServiceHandle
-005d0b10,,,,"Threads, memory and synchronisation",inferred,1,0,svcMapMemoryBlock
-005d0c10,APT:U StartLibraryApplet,service command,,System services,confirmed,1,0,
-005d0c60,APT:U PreloadLibraryApplet,service command,,System services,confirmed,1,0,
-005d0c98,APT:U PrepareToStartLibraryApplet,service command,,System services,confirmed,1,0,
-005d0e28,,,,System services,inferred,1,0,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U IsRegistered; srv: GetServiceHandle
-005d1e08,,,,"Threads, memory and synchronisation",inferred,0,0,
-005d5784,,,,"Threads, memory and synchronisation",inferred,0,0,
-0060a020,,,,"Threads, memory and synchronisation",inferred,2,0,
-0060a15c,,,,"Threads, memory and synchronisation",inferred,1,0,
-0060af44,,,,Unknown,inferred,1,2,
+005d0398,,,,System services,inferred,1,0,
+005d03e4,APT_IsRegistered_Locked,decompilation,,System services,confirmed,1,0,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U IsRegistered; srv: GetServiceHandle
+005d0414,,,,Graphics,inferred,0,1,svcCloseHandle; svcGetSystemTick; svcUnmapMemoryBlock; svcWaitSynchronization1; svcReleaseMutex; svcSignalEvent; APT:U SendParameter; APT:U IsRegistered; APT:U SendCaptureBufferInfo; svcMapMemoryBlock; APT:U ReceiveParameter; gsp::Gpu ImportDisplayCaptureInfo; srv: GetServiceHandle; svcArbitrateAddress
+005d05b8,,,,Unknown,inferred,0,0,
+005d0698,,,,System services,inferred,2,0,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U StartLibraryApplet; gsp::Gpu SaveVramSysArea; svcGetSystemTick; svcUnmapMemoryBlock; gsp::Gpu AcquireRight; gsp::Gpu ReleaseRight; svcSignalEvent; APT:U SendParameter; APT:U ReplySleepQuery; APT:U IsRegistered; APT:U SendCaptureBufferInfo; svcMapMemoryBlock; srv: GetServiceHandle; APT:U AppletUtility; APT:U ReceiveParameter; gsp::Gpu ImportDisplayCaptureInfo; svcArbitrateAddress
+005d07fc,,,"prepare to jump to the HOME Menu, prepare to start a system applet, preload a library applet, prepare to start one: each sends its APT_* request under the APT lock, every 10 ms while the service is busy",System services,confirmed,1,0,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U PreloadLibraryApplet; APT:U ReplySleepQuery; srv: GetServiceHandle; APT:U AppletUtility
+005d08d8,,,,Unknown,inferred,0,1,
+005d096c,,,,Unknown,inferred,0,4,
+005d0b10,,,"reserve an address range and map shared memory there (svc 0x1F); the second passes read and write access to 0x5C700C, which does it","Threads, memory and synchronisation",confirmed,0,1,svcMapMemoryBlock
+005d0b24,,,"prepare to jump to the HOME Menu, prepare to start a system applet, preload a library applet, prepare to start one: each sends its APT_* request under the APT lock, every 10 ms while the service is busy",System services,confirmed,2,0,svcWaitSynchronization1; svcCloseHandle; svcReleaseMutex; APT:U PrepareToStartLibraryApplet; APT:U ReplySleepQuery; srv: GetServiceHandle; APT:U AppletUtility
+005d0c10,APT_StartLibraryApplet,decompilation,,System services,confirmed,0,1,APT:U StartLibraryApplet
+005d0c60,APT_PreloadLibraryApplet,decompilation,,System services,confirmed,0,1,APT:U PreloadLibraryApplet
+005d0c98,APT_PrepareToStartLibraryApplet,decompilation,,System services,confirmed,0,1,APT:U PrepareToStartLibraryApplet
 0060af6c,,,,Files,confirmed,0,0,fs file GetSize
-0060af8c,,,,Unknown,confirmed,0,7,
+0060af8c,,,,Files,confirmed,1,6,
 0061b8c0,,,,Unknown,inferred,0,1,
 0061b930,,,,Unknown,inferred,0,1,
 0061bb88,,,deletes frame buffers,Graphics,inferred,1,0,
 0061bd64,,,deletes render buffers,Graphics,inferred,1,0,
 0061bee8,,,attaches a texture to the current frame buffer,Graphics,inferred,2,0,
-0061c228,,,,"Threads, memory and synchronisation",inferred,0,0,svcArbitrateAddress
