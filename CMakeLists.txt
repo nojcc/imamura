@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.26)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-project(Imamura VERSION 0.1.0 LANGUAGES CXX)
+project(Imamura VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,6 +18,12 @@ endif()
 
 include(CMake/Platform.cmake)
 
+find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+
+set(LIBIMAMURA_TESTS ON CACHE BOOL "Build libimamura's tests")
+enable_testing()
+add_subdirectory(libimamura)
+
 add_executable(imamura src/main.cpp ${IMAMURA_PLATFORM_SOURCES})
 target_include_directories(imamura PRIVATE src)
 target_compile_definitions(imamura PRIVATE IMAMURA_VERSION="${PROJECT_VERSION}")
@@ -27,7 +33,19 @@ else()
     target_compile_options(imamura PRIVATE -Wall -Wextra)
 endif()
 
-enable_testing()
+# The table of the 3DS functions the game calls. The build fails when one of them has no binding.
+set(IMAMURA_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
+add_custom_command(
+    OUTPUT "${IMAMURA_GENERATED_DIR}/function_table.inc"
+    COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/tools/bindings.py"
+            --output "${IMAMURA_GENERATED_DIR}/function_table.inc"
+    DEPENDS tools/bindings.py src/bindings/functions.csv docs/3ds_functions.csv
+            mm3d-decomp/config/us/functions.csv
+    VERBATIM)
+add_library(bindings STATIC src/bindings/bindings.cpp "${IMAMURA_GENERATED_DIR}/function_table.inc")
+target_include_directories(bindings PUBLIC src PRIVATE "${IMAMURA_GENERATED_DIR}")
+target_link_libraries(bindings PUBLIC libimamura)
+
 add_test(NAME version COMMAND imamura --version)
 set_tests_properties(version PROPERTIES PASS_REGULAR_EXPRESSION "Imamura ${PROJECT_VERSION}")
 
@@ -35,12 +53,21 @@ add_executable(compat_test tests/compat_test.cpp)
 target_include_directories(compat_test PRIVATE src)
 add_test(NAME compat COMMAND compat_test)
 
+add_executable(bindings_test tests/bindings_test.cpp)
+target_link_libraries(bindings_test PRIVATE bindings)
+add_test(NAME bindings COMMAND bindings_test)
+
+add_executable(headers_test tests/headers_test.cpp)
+target_include_directories(headers_test PRIVATE mm3d-decomp/include)
+target_link_libraries(headers_test PRIVATE libimamura)
+add_test(NAME headers COMMAND headers_test)
+
+add_test(NAME bindings_check
+    COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/tests/bindings_check_test.py")
+
 # compile-report prints how much of the decompilation's matched code compiles.
-find_package(Python3 3.9 COMPONENTS Interpreter)
-if(Python3_FOUND)
-    add_custom_target(compile-report
-        COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/tools/compile_report.py"
-        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-        USES_TERMINAL
-        VERBATIM)
-endif()
+add_custom_target(compile-report
+    COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/tools/compile_report.py"
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    USES_TERMINAL
+    VERBATIM)

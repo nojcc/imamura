@@ -14,7 +14,7 @@ game data, and none may be added to it.
 ## Building
 
 You need CMake 3.26 or later, a C++20 compiler and Python 3.9 or later. On macOS, the Xcode command line tools provide
-the compiler.
+the compiler. CMake downloads [SDL3](https://www.libsdl.org) and builds it.
 
 ```bash
 git clone --recurse-submodules https://github.com/nojcc/imamura
@@ -36,12 +36,26 @@ python3 tools/compile_report.py
 CI runs it on every pull request and shows the result in the run's summary.
 [docs/compile_report.md](docs/compile_report.md) explains what fails and why.
 
+## Which 3DS functions are provided
+
+[libimamura](libimamura/README.md) stands in for the 3DS. `src/bindings/functions.csv` gives every 3DS function the game
+calls the part of the library it belongs to, and the library function that provides it. One that nothing provides yet
+gets a stand-in, which records the call. The build fails when a function is missing from the table.
+
+```bash
+python3 tools/bindings.py
+```
+
+prints how many functions are provided.
+
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `mm3d-decomp/` | the decompilation, as a git submodule; never changed here |
+| `libimamura/` | the library that stands in for the 3DS; it builds on its own and never refers to the game |
 | `src/` | the port |
+| `src/bindings/` | joins the game's functions to libimamura |
 | `src/compat/` | what the decompilation needs from its original compiler, for clang and GCC |
 | `src/platform/` | the platform interface, with one directory per platform; the only place for platform-specific code |
 | `CMake/` | build modules |

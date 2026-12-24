@@ -1,0 +1,9 @@
+// Compiles libimamura's headers after the decompilation's own types, as the code that joins the two has to.
+#include "types.h"
+
+#include "imamura/record.h"
+#include "imamura/time.h"
+
+int main() {
+    return sizeof(u32) == 4 && sizeof(Imamura::Ticks) == 8 ? 0 : 1;
+}

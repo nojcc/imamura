@@ -1,0 +1,41 @@
+cmake_minimum_required(VERSION 3.26)
+
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
+
+project(libimamura VERSION 0.1.0 LANGUAGES C CXX)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+option(LIBIMAMURA_TESTS "Build libimamura's tests" ${PROJECT_IS_TOP_LEVEL})
+set(LIBIMAMURA_SANITIZER "" CACHE STRING "Sanitizer for libimamura and its tests, such as thread or address")
+
+include(cmake/SDL3.cmake)
+
+add_library(libimamura STATIC
+    src/record/record.cpp
+    src/time/time.cpp
+)
+set_target_properties(libimamura PROPERTIES
+    OUTPUT_NAME imamura
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF
+)
+target_include_directories(libimamura PUBLIC include PRIVATE src)
+target_link_libraries(libimamura PRIVATE SDL3::SDL3-static)
+if(MSVC)
+    target_compile_options(libimamura PRIVATE /W4)
+else()
+    target_compile_options(libimamura PRIVATE -Wall -Wextra)
+endif()
+if(LIBIMAMURA_SANITIZER)
+    target_compile_options(libimamura PUBLIC -fsanitize=${LIBIMAMURA_SANITIZER} -g)
+    target_link_options(libimamura PUBLIC -fsanitize=${LIBIMAMURA_SANITIZER})
+endif()
+
+if(LIBIMAMURA_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

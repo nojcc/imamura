@@ -31,5 +31,26 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+      - name: Show how many 3DS functions are provided
+        run: |
+          { echo '```'; python3 tools/bindings.py; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Measure how much matched code compiles
         run: python3 tools/compile_report.py --errors --markdown "$GITHUB_STEP_SUMMARY"
+
+  linux:
+    name: libimamura on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      # The tests use no window or sound device, so SDL does not need their development packages.
+      - name: Configure
+        run: cmake -S libimamura -B build -DCMAKE_BUILD_TYPE=Release -DSDL_UNIX_CONSOLE_BUILD=ON
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure

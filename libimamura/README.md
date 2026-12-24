@@ -1,0 +1,28 @@
+# libimamura
+
+A library that stands in for the Nintendo 3DS, so that code written for it can run on other systems. It uses
+[SDL3](https://www.libsdl.org) for everything it needs from the system it runs on, and knows nothing of any game.
+
+| Header | Provides |
+|---|---|
+| `imamura/time.h` | the 3DS's tick counter and screen frames, on the host's clock or on one moved by hand |
+| `imamura/record.h` | stand-ins that record the calls to console functions nothing provides yet |
+
+The public headers use only the compiler's own types and include no system header, so they can be used next to code that
+declares its own.
+
+## Building
+
+You need CMake 3.26 or later and a C++20 compiler. CMake downloads SDL3 and builds it.
+
+```bash
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build
+```
+
+Set `LIBIMAMURA_SANITIZER` to `thread` or `address` to build the library and its tests with that sanitizer.
+
+## License
+
+Dedicated to the public domain under [CC0 1.0](LICENSE).

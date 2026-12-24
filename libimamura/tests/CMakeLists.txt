@@ -1,0 +1,18 @@
+# add_cases(<program> <case>...) builds <program>.cpp and adds one test for each case.
+function(add_cases program)
+    add_executable(${program} ${program}.cpp)
+    set_target_properties(${program} PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+    target_link_libraries(${program} PRIVATE libimamura)
+    foreach(case IN LISTS ARGN)
+        add_test(NAME ${program}.${case} COMMAND ${program} ${case})
+        set_tests_properties(${program}.${case} PROPERTIES TIMEOUT 60)
+    endforeach()
+endfunction()
+
+add_cases(time_test conversion frames manual host)
+add_cases(record_test table calls summary strict)
+set_tests_properties(record_test.summary PROPERTIES
+    PASS_REGULAR_EXPRESSION "2  0x000200  video     Second \\(0x7\\).*1  0x000300  +not in the table \\(\\)")
+set_tests_properties(record_test.strict PROPERTIES
+    PASS_REGULAR_EXPRESSION "1  0x000200  video     Second \\(0x7\\)"
+    FAIL_REGULAR_EXPRESSION "failed:")
