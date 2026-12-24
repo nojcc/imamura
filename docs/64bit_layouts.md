@@ -4,7 +4,8 @@ mm3d-decomp's structures are written for the 3DS, where a pointer is 4 bytes. On
 after a pointer move. [compile_report.md](compile_report.md) counts how much matched code uses fields that move. That is
 harmless where all the code agrees on the new layout. This page lists the places where it does not agree, found in the
 matched code that calls the functions in [src/bindings/game_calls.cpp](../src/bindings/game_calls.cpp), makes system
-calls itself, or keeps the state those functions work with. None of them is fixed.
+calls itself, or keeps the state those functions work with. None of them is fixed;
+[decomp_changes.md](decomp_changes.md) gives a change for each.
 
 The figures are for mm3d-decomp `dc994ff`. File names are in its `src/game/unsorted/` unless a folder is given.
 
@@ -24,8 +25,11 @@ The figures are for mm3d-decomp `dc994ff`. File names are in its `src/game/unsor
 (`FUN_0013f428`, `FUN_00115150`, `FUN_001150ac`). `global_word_loads.cpp` reads the three back as 32-bit words. The same
 file stores two more at +4 and +8 of `D_006A4540`.
 
-**What breaks:** each store writes 8 bytes and overwrites half of its neighbour, and each load returns half a pointer.
-Storing all three leaves only the last one whole.
+**What breaks:** each store writes 8 bytes and overwrites half of its neighbour.
+
+The three at `D_006A3DF8` are numbers declared as pointers. The game passes the one at +20 to system calls as an
+application's number (`report_failure_with_pc.cpp`), tests a bit of the one at +24, and takes the one at +16 from a
+system call. What the two at `D_006A4540` are is not settled.
 
 ### 2. Fields reached by a number
 
@@ -71,7 +75,7 @@ at `0x15CC28` is matched code, which works for whole numbers.
 
 **What breaks:** the upper half of the address is lost, and using the rest crashes.
 
-The other 7 files that cast an integer to a pointer pass an animation's number where a pointer is declared. Those are
+The other 19 files that cast an integer to a pointer pass an animation's number where a pointer is declared. Those are
 small numbers and arrive whole.
 
 ### 6. Starting a thread
@@ -87,21 +91,37 @@ does not declare yet. It is not bound to `StartThread`.
 
 **What breaks:** the model is larger if it holds pointers, and its constructor then writes past the end of the block.
 
-## Ways to fix them
+## Decision: real 64-bit pointers
 
-| | A. Real 64-bit pointers | B. 32-bit pointers in the game's structures | C. Build the game's code as 32-bit |
+Pointers in the game's structures are the system's own, 8 bytes on a 64-bit system, and the structures get the layout
+the compiler gives them. Each case above is corrected where it is, and checks in the build guard the sizes and offsets.
+
+| | A. Real 64-bit pointers (chosen) | B. 32-bit pointers in the game's structures | C. Build the game's code as 32-bit |
 |---|---|---|---|
-| **How** | give each case a corrected version of the file or structure | the game's memory lies in one 4 GB range, and its pointer fields hold 32-bit offsets into it | compile for a 32-bit processor and translate or emulate it |
+| **How** | correct each case in the code | the game's memory lies in one 4 GB range, and its pointer fields hold 32-bit offsets into it | compile for a 32-bit processor and translate or emulate it |
 | **Cases it solves** | each one by hand | all seven, since every structure keeps the 3DS's layout | all seven |
 | **Files read from the game** | converted when loaded | used as they are, where they hold offsets or no pointers | used as they are |
-| **Cost** | a change for each case, including those found later | every pointer field needs a type of its own, so the structures have to change or be generated; locals and arguments stay as they are | macOS runs no 32-bit programs, so it needs an emulator |
+| **Cost** | a change for each case, including those found later | every pointer field needs a type of its own, so the structures have to change or be generated | macOS runs no 32-bit programs, so it needs an emulator |
 | **Risk** | a missed case is a silent error | a pointer from outside the range, such as the stack or a system library, cannot be stored | slow, and no longer a native port |
 
-Ship of Harkinian and 2 Ship 2 Harkinian use A: they change the decompiled code itself and convert the game's files.
+The reasons for A:
 
-Two smaller measures help with A:
+- **Most code already works.** Code that reaches fields by name needs no change, and 92.62% of the matched bytes compile
+  as they are.
+- **The cases are few and small.** The changes in [decomp_changes.md](decomp_changes.md) raise that to 99.85%, and the
+  3DS code they compile to stays the same.
+- **Ordinary tools work.** Debuggers, sanitizers and the system's libraries understand the pointers, and nothing depends
+  on where memory lies, which each platform decides differently.
+- **It is proven.** Ship of Harkinian and 2 Ship 2 Harkinian do the same for the Nintendo 64 games.
 
-- **Offsets by name.** `offsetof` and `sizeof` in place of the numbers in cases 2 and 7 give the same code on the 3DS,
-  so mm3d-decomp could take them without losing a match.
-- **Checks when building.** A list of the expected 64-bit sizes and offsets, checked with `static_assert`, makes a
-  structure that changes in mm3d-decomp an error instead of a surprise.
+Its weakness is the silent error, which the checks below are for.
+
+## The checks
+
+[src/bindings/layouts.cpp](../src/bindings/layouts.cpp) lists the size and field offsets of the structures used by the
+matched code that calls the functions in `game_calls.cpp`, for the 3DS and for a 64-bit system. It also checks that the
+structures `game_calls.cpp` passes have the game's layout. A difference stops the build. The test `layouts_3ds` compiles
+the same file with 4-byte pointers, so that the 3DS's numbers are checked too.
+
+The checks notice a structure that changes. They cannot notice a pointer that mm3d-decomp still describes as `char` or
+`u32`, or a field reached by a number, so a new structure has to be compared with the cases above when it is added.
