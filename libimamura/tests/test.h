@@ -13,6 +13,13 @@
         }                                                                                                             \
     } while (0)
 
+// Ends a test that needs something this machine does not have. CMakeLists.txt tells CTest what the number means.
+inline void Skip(const char* reason) {
+    std::printf("skipped: %s\n", reason);
+    std::fflush(stdout);
+    std::_Exit(77);
+}
+
 struct TestCase {
     const char* name;
     void (*run)();
