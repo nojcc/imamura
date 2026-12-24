@@ -89,4 +89,5 @@ because they all agree on the new layout. It breaks code that:
 
 The script finds moved fields by compiling each file for the 3DS's 32-bit ARM as well and comparing the offsets each
 function uses. It does not compare sizes passed as plain numbers, the contents of data tables, or casts from a 32-bit
-integer to a pointer, which clang allows: the files that compile have 48 of those, in 19 files.
+integer to a pointer, which clang allows: the files that compile have 20 of those, in 10 files.
+[64bit_layouts.md](64bit_layouts.md) lists the places known to break.
