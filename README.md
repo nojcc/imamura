@@ -28,7 +28,7 @@ ctest --test-dir build
 ## Reading your copy of the game
 
 `imamura_extract` takes a decrypted `.3ds`, `.cci` or `.cxi` image of the USA 1.1 version and refuses any other. It
-copies the game's files, 645 MB, to a folder outside the repository, and never changes the image:
+unpacks the game's files, 711 MB, to a folder outside the repository, and never changes the image:
 
 ```bash
 ./build/imamura_extract game.3ds

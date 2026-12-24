@@ -22,8 +22,8 @@ EXTENSIONS = """
 MAGICS = [(0x100, b"NCSD"), (0x100, b"NCCH")] + [(0, magic) for magic in (
     b"IVFC", b".code\0", b"GAR\2", b"GAR\5", b"ZAR\1", b"LzS\1", b"ZSI\1", b"ZSI\t", b"cmb ", b"csab", b"cmab", b"ctxb",
     b"lkb\1", b"colb", b"ccb\0", b"tbd\0", b"gfb\5", b"gfb\6", b"VX\1\3", b"GMSG", b"GZFX", b"MFPJ", b"MFPK", b"MFL ",
-    b"scd\1", b"JHNT", b"JSLD", b"\0BDJ", b"DVLB", b"CSAR", b"CSTM", b"CWAV", b"CSEQ", b"CBNK", b"CWSD", b"CWAR", b"CGRP",
-    b"\x4c\x32\xaa\xab")]
+    b"scd\1", b"JHNT", b"JSLD", b"\0BDJ", b"DVLB", b"CSAR", b"CSTM", b"CWAV", b"CSEQ", b"CBNK", b"CWSD", b"CWAR",
+    b"CGRP", b"\x4c\x32\xaa\xab")]
 
 
 def find_problem(path, data):

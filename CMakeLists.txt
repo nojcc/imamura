@@ -40,7 +40,8 @@ if(IMAMURA_PROGRAM)
 endif()
 
 # What reads the game's own formats, and the program that uses it on the player's copy.
-add_library(assets STATIC src/assets/extract.cpp src/assets/version.cpp)
+add_library(assets STATIC src/assets/archive.cpp src/assets/compression.cpp src/assets/extract.cpp
+    src/assets/version.cpp)
 target_include_directories(assets PUBLIC src)
 target_link_libraries(assets PUBLIC libimamura)
 add_executable(imamura_extract src/extract/main.cpp)

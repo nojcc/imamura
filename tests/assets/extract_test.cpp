@@ -39,7 +39,8 @@ struct Game {
     explicit Game(const char* name) : folder(fs::current_path() / "made_up_games" / name) {
         fs::remove_all(folder);
         ImageBuilder builder;
-        builder.files = {{"/a/deep/one", std::string(3000, '1')}, {"/a/two", ""}, {"/three", "33"}};
+        builder.files = {{"/a/deep/one", std::string(3000, '1')}, {"/a/two", ""}, {"/three", "33"},
+                         {"/zipped.lzs", std::string("LzS\1\0\0\0\0\5\0\0\0\4\0\0\0\3ab\xEE\xF0", 21)}};
         std::string all;
         for (const auto& [path, data] : builder.files) {
             all += path + '\0' + data;
@@ -67,12 +68,14 @@ static void Copies() {
     int calls = 0;
     // A separator at the end changes nothing.
     CHECK(Assets::Extract(game.image, game.version, game.Output() / "", [&](int done, int count) {
-        CHECK(done == ++calls && count == 3);
+        CHECK(done == ++calls && count == 4);
     }) == "");
-    CHECK(calls == 3 && game.IsClean());
+    CHECK(calls == 4 && game.IsClean());
     CHECK(Read(game.Output() / "romfs/a/deep/one") == std::string(3000, '1'));
     CHECK(Read(game.Output() / "romfs/a/two") == "" && Read(game.Output() / "romfs/three") == "33");
-    CHECK(Read(game.Output() / "manifest.txt") == "imamura-game 1\ntest-1.0\n3000 /a/deep/one\n0 /a/two\n2 /three\n");
+    CHECK(Read(game.Output() / "manifest.txt") == "imamura-game 2\ntest-1.0\n3000 /a/deep/one\n0 /a/two\n2 /three\n"
+                                                 "5 /zipped.lzs\n");
+    CHECK(Read(game.Output() / "romfs/zipped.lzs") == "ababa");
     CHECK(std::distance(fs::directory_iterator(game.Output()), {}) == 2);
     CHECK(Assets::CheckFolder(game.Output(), game.version) == "");
 }
@@ -145,7 +148,7 @@ static void Check() {
     CHECK(fails("/three is missing"));
     game.version.id = "test-1.1";
     CHECK(fails("does not hold Made-up Game"));
-    Write(game.Output() / "manifest.txt", "imamura-game 0\ntest-1.1\n");
+    Write(game.Output() / "manifest.txt", "imamura-game 1\ntest-1.1\n");
     CHECK(fails("another version of the program"));
 }
 

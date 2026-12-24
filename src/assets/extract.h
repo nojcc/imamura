@@ -1,4 +1,4 @@
-// Copies the game's files from an image to a folder.
+// Copies the game's files from an image to a folder and unpacks the compressed ones, which keep their names.
 #pragma once
 
 #include <filesystem>

@@ -4,6 +4,8 @@
 #include <fstream>
 #include <vector>
 
+#include "assets/compression.h"
+
 namespace fs = std::filesystem;
 
 namespace Assets {
@@ -11,7 +13,7 @@ namespace {
 
 // The first line of manifest.txt. The number goes up when what Extract writes changes.
 constexpr const char* kManifestStart = "imamura-game ";
-constexpr int kFormat = 1;
+constexpr int kFormat = 2;
 constexpr const char* kManifest = "manifest.txt";
 constexpr const char* kFiles = "romfs";
 // In a folder that is still being written, so that a later run knows it may clear it.
@@ -68,7 +70,7 @@ std::string Fill(Imamura::Image* image, const GameVersion& version, const fs::pa
     const int count = Imamura::GetImageFileCount(image);
     std::string manifest = kManifestStart + std::to_string(kFormat) + "\n" + version.id + "\n";
     Imamura::Sha256 hash;
-    std::string contents;
+    std::string contents, unpacked;
     for (int i = 0; i < count; i++) {
         const std::string name = Imamura::GetImageFilePath(image, i);
         contents.resize(Imamura::GetImageFileSize(image, i));
@@ -77,6 +79,12 @@ std::string Fill(Imamura::Image* image, const GameVersion& version, const fs::pa
         }
         hash.Add(name.c_str(), name.size() + 1);
         hash.Add(contents.data(), contents.size());
+        if (IsPacked(contents)) {
+            if (const std::string error = Unpack(contents, unpacked); !error.empty()) {
+                return "the image is damaged: " + name + " cannot be unpacked, because " + error;
+            }
+            contents.swap(unpacked);
+        }
         const fs::path path = folder / ToPath(kFiles + name);
         fs::create_directories(path.parent_path());
         if (!WriteFile(path, contents)) {

@@ -19,9 +19,14 @@ game's code and from counting names, sizes and headers in a copy of the game. No
 
 - `tools/check_game_files.py`, the check that keeps the game's files out of the repository. CI runs it on every commit.
 - The image reader in `libimamura/`, and `imamura_extract --list IMAGE`, which recognises the game and lists its files.
-- `imamura_extract IMAGE`, which copies the files to the folder below as they are, compressed ones included.
+- `imamura_extract IMAGE`, which copies the files to the folder below and unpacks the compressed ones.
+- Reading and writing `GAR\2` archives, in `src/assets/`. Nothing changes an archive yet; converting the `ZSI` files in
+  them will need it.
 
-The rest of this page is design.
+The `ZSI` conversion and the port's side do not exist. The conversion depends on which fields of the scene commands
+become pointers in mm3d-decomp.
+
+The rest of this page describes the whole design.
 
 ## The formats
 

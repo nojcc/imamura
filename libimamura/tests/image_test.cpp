@@ -118,7 +118,8 @@ static void UnsafeNames() {
     CHECK(FailsWith(builder.Build(), "damaged"));
 }
 
-// Whatever is wrong with an image, opening it and reading what it lists gives an error or some bytes, and nothing worse.
+// Whatever is wrong with an image, opening it and reading what it lists gives an error or some bytes, and
+// nothing worse.
 static void Damaged() {
     const std::string data = Example().Build();
     const auto readAll = [](const std::string& changed) {

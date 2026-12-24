@@ -31,7 +31,8 @@ std::string CheckVersion(const Imamura::Image* image, const GameVersion& version
         return std::string("it is title ") + title + " (" + info.productCode + "), not " + version.name;
     }
     if (FormatHash(info.codeHash) != version.codeHash) {
-        return std::string("it is another version of the game, or a changed one; only ") + version.name + " can be used";
+        return std::string("it is another version of the game, or a changed one; only ") + version.name +
+               " can be used";
     }
     return "";
 }

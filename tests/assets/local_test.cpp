@@ -6,6 +6,8 @@
 #include <string>
 #include <string_view>
 
+#include "assets/archive.h"
+#include "assets/compression.h"
 #include "assets/extract.h"
 #include "test.h"
 
@@ -54,6 +56,36 @@ static void Formats() {
     CHECK(counts[0] == 515 && counts[1] == 400 && counts[2] == 242);
 }
 
+// Every packed file unpacks to the size it gives, and every archive is written back with the bytes it was read from, so
+// nothing in it is left unexplained.
+static void Archives() {
+    int packed = 0, archives = 0, files = 0;
+    unsigned long long total = 0;
+    Image* image = Open();
+    std::string data, unpacked;
+    for (int i = 0; i < GetImageFileCount(image); i++) {
+        data.resize(GetImageFileSize(image, i));
+        CHECK(ReadImageFile(image, i, 0, data.data(), data.size()));
+        if (Assets::IsPacked(data)) {
+            CHECK(Assets::Unpack(data, unpacked) == "");
+            data.swap(unpacked);
+            packed++;
+            total += data.size();
+            CHECK(!Assets::IsPacked(data));
+        }
+        if (Assets::IsArchive(data)) {
+            Assets::Archive archive;
+            CHECK(Assets::ReadArchive(data, archive) == "" && Assets::WriteArchive(archive) == data);
+            archives++;
+            files += static_cast<int>(archive.files.size());
+        }
+    }
+    CloseImage(image);
+    std::printf("%d packed files, %llu bytes unpacked; %d archives, %d files in them\n", packed, total,
+                archives, files);
+    CHECK(packed == 400 && total == 137121800 && archives == 623);
+}
+
 // Extracts the game, checks the folder and removes it again.
 static void Extract() {
     const std::filesystem::path folder = std::filesystem::current_path() / "local_test_game";
@@ -71,6 +103,6 @@ int main(int argc, char** argv) {
         std::printf("IMAMURA_IMAGE is not set\n");
         return 77;
     }
-    const TestCase cases[] = {{"formats", Formats}, {"extract", Extract}};
+    const TestCase cases[] = {{"formats", Formats}, {"archives", Archives}, {"extract", Extract}};
     return RunCase(cases, argc, argv);
 }

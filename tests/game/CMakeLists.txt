@@ -56,3 +56,14 @@ set_source_files_properties(static_constructor_test.cpp PROPERTIES
 target_link_libraries(static_constructor_test PRIVATE bindings SDL3::SDL3-static)
 add_test(NAME static_constructor COMMAND static_constructor_test)
 set_tests_properties(static_constructor PROPERTIES TIMEOUT 60)
+
+# The game's functions that find a file in an archive, on one src/assets wrote.
+add_game_code(game_archive "${CMAKE_SOURCE_DIR}/mm3d-decomp/src/game/z_zar.cpp")
+add_executable(archive_test archive_test.cpp archive_host.cpp host.cpp $<TARGET_OBJECTS:game_archive>)
+set_source_files_properties(archive_test.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/mm3d-decomp/include")
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set_source_files_properties(archive_test.cpp PROPERTIES COMPILE_OPTIONS -Wno-return-type-c-linkage)
+endif()
+target_link_libraries(archive_test PRIVATE assets SDL3::SDL3-static)
+add_test(NAME game_code.archive COMMAND archive_test)
+set_tests_properties(game_code.archive PROPERTIES TIMEOUT 60)
