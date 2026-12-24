@@ -44,6 +44,9 @@ game calls, the part of the library it belongs to, the library function that pro
 it does. A function that nothing provides yet gets a stand-in, which records the call. The build fails when a function is
 missing from the table.
 
+The game's code reaches the library through `src/bindings/game_calls.cpp`, which has a function for each 3DS function that
+is provided, under its address. The build takes the names from mm3d-decomp, so they follow it when it renames one.
+
 ```bash
 python3 tools/bindings.py
 ```

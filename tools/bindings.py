@@ -3,6 +3,9 @@
 
 docs/3ds_functions.csv lists the functions. src/bindings/functions.csv says which piece of libimamura each belongs to and
 which library function provides it; one without a provider gets a stand-in that records the call.
+
+src/bindings/game_calls.cpp has the functions the game's code is linked with, each under its address. The names come from
+mm3d-decomp when the program is built, so they follow it when it renames a function.
 """
 
 import argparse
@@ -16,7 +19,10 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FUNCTIONS = ROOT / "docs/3ds_functions.csv"
 BINDINGS = ROOT / "src/bindings/functions.csv"
+GAME_CALLS = ROOT / "src/bindings/game_calls.cpp"
 DECOMP = ROOT / "mm3d-decomp/config/us/functions.csv"
+MATCHED = ROOT / "mm3d-decomp/config/us/matched.csv"
+SYMBOLS = ROOT / "mm3d-decomp/symbols/functions.csv"
 PIECES = {"os", "time", "video", "input", "audio", "system", "file", "graphics", "movie", "unassigned"}
 
 
@@ -38,6 +44,31 @@ def is_inside(address, functions):
     """Whether one of the decompilation's functions covers the address. A few SDK functions start inside one."""
     index = bisect.bisect_right(functions, (address, float("inf"))) - 1
     return index >= 0 and address < functions[index][0] + functions[index][1]
+
+
+def find_game_calls(source):
+    """The addresses game_calls.cpp defines a function for."""
+    return [int(a, 16) for a in re.findall(r"^GAME_FUNCTION\((0x[0-9A-F]{8}),", source, re.MULTILINE)]
+
+
+def link_name(address, symbols):
+    """The name mm3d-decomp's code is linked with."""
+    symbol = symbols.get(address, {"name": "", "mangled": ""})
+    return symbol["mangled"] or symbol["name"] or f"FUN_{address:08x}"
+
+
+def check_game_calls(bindings, game_calls, matched):
+    """Returns the provided functions that game_calls.cpp should define and does not, and the other way round."""
+    problems = [f"0x{a:06X} is defined twice" for a, n in collections.Counter(game_calls).items() if n > 1]
+    provided = {int(b["address"], 16): b for b in bindings if b["provider"]}
+    problems += [f"0x{a:06X} is defined but has no provider" for a in game_calls if a not in provided]
+    for address, binding in provided.items():
+        if address in game_calls:
+            if binding["unbound"]:
+                problems.append(f"0x{address:06X} is defined, so its unbound column must be empty")
+        elif address not in matched and not binding["unbound"]:
+            problems.append(f"0x{address:06X} is not defined; define it or say why not in the unbound column")
+    return [f"{p} ({GAME_CALLS.name})" for p in problems]
 
 
 def check(called, bindings, functions):
@@ -81,7 +112,23 @@ def generate(called, bindings):
     return "\n".join(lines) + "\n"
 
 
-def summarise(called, bindings):
+def generate_names(game_calls, symbols):
+    """The names of the functions game_calls.cpp defines, as macros it looks up by address."""
+    lines = ["// Written by tools/bindings.py."]
+    lines += [f"#define GAME_NAME_0x{a:08X} {link_name(a, symbols)}" for a in sorted(game_calls)]
+    return "\n".join(lines) + "\n"
+
+
+def generate_stand_ins(bindings, game_calls, matched, symbols):
+    """The functions that only have a stand-in. One mm3d-decomp has matched code for is left to that code."""
+    lines = ["// Written by tools/bindings.py."]
+    for address in (int(b["address"], 16) for b in bindings):
+        if address not in game_calls and address not in matched:
+            lines.append(f"STAND_IN(0x{address:08X}, {link_name(address, symbols)})")
+    return "\n".join(lines) + "\n"
+
+
+def summarise(called, bindings, game_calls, matched):
     total = collections.Counter()
     provided = collections.Counter()
     calls = collections.Counter()
@@ -98,25 +145,36 @@ def summarise(called, bindings):
         print(f"{piece:<12}{provided[piece]:>9}{total[piece] - provided[piece]:>9}{total[piece]:>7}")
     print(f"{'All':<12}{provided.total():>9}{total.total() - provided.total():>9}{total.total():>7}")
     print(f"The functions provided are called from {calls['provided']} of {calls['all']} places in the game.")
+    others = [int(b["address"], 16) for b in bindings if b["provider"] and int(b["address"], 16) not in game_calls]
+    own = sum(address in matched for address in others)
+    print(f"Game code can call {len(game_calls)} of them and has its own code for {own}; {len(others) - own} are not bound yet.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--output", type=pathlib.Path, help="write the C++ table here")
+    parser.add_argument("--output", type=pathlib.Path, help="write the C++ files to this directory")
     arguments = parser.parse_args()
 
     called = {int(f["address"], 16): f for f in read(FUNCTIONS) if int(f["calls_from_game"])}
     bindings = read(BINDINGS)
     functions = sorted((int(f["address"], 16), int(f["size"])) for f in read(DECOMP) if f["kind"] == "func")
-    problems = check(called, bindings, functions)
+    matched = {int(f["address"], 16) for f in read(MATCHED)}
+    symbols = {int(s["vaddr"], 16): s for s in read(SYMBOLS)}
+    game_calls = find_game_calls(GAME_CALLS.read_text(encoding="utf-8"))
+    problems = check(called, bindings, functions) + check_game_calls(bindings, game_calls, matched)
     if problems:
         print("\n".join(problems), file=sys.stderr)
         return 1
     if arguments.output:
-        arguments.output.parent.mkdir(parents=True, exist_ok=True)
-        arguments.output.write_text(generate(called, bindings), encoding="utf-8")
+        arguments.output.mkdir(parents=True, exist_ok=True)
+        for name, text in {
+            "function_table.inc": generate(called, bindings),
+            "game_names.inc": generate_names(game_calls, symbols),
+            "stand_ins.inc": generate_stand_ins(bindings, game_calls, matched, symbols),
+        }.items():
+            (arguments.output / name).write_text(text, encoding="utf-8")
     else:
-        summarise(called, bindings)
+        summarise(called, bindings, game_calls, matched)
     return 0
 
 

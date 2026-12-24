@@ -42,15 +42,18 @@ target_link_libraries(compat PUBLIC libimamura)
 # The table of the 3DS functions the game calls. The build fails when one of them has no binding.
 set(IMAMURA_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
 add_custom_command(
-    OUTPUT "${IMAMURA_GENERATED_DIR}/function_table.inc"
+    OUTPUT "${IMAMURA_GENERATED_DIR}/function_table.inc" "${IMAMURA_GENERATED_DIR}/game_names.inc"
+           "${IMAMURA_GENERATED_DIR}/stand_ins.inc"
     COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/tools/bindings.py"
-            --output "${IMAMURA_GENERATED_DIR}/function_table.inc"
-    DEPENDS tools/bindings.py src/bindings/functions.csv docs/3ds_functions.csv
-            mm3d-decomp/config/us/functions.csv
+            --output "${IMAMURA_GENERATED_DIR}"
+    DEPENDS tools/bindings.py src/bindings/functions.csv src/bindings/game_calls.cpp docs/3ds_functions.csv
+            mm3d-decomp/config/us/functions.csv mm3d-decomp/config/us/matched.csv mm3d-decomp/symbols/functions.csv
     VERBATIM)
-add_library(bindings STATIC src/bindings/bindings.cpp "${IMAMURA_GENERATED_DIR}/function_table.inc")
+add_library(bindings STATIC src/bindings/bindings.cpp src/bindings/game_calls.cpp src/bindings/stand_ins.cpp
+    "${IMAMURA_GENERATED_DIR}/function_table.inc" "${IMAMURA_GENERATED_DIR}/game_names.inc"
+    "${IMAMURA_GENERATED_DIR}/stand_ins.inc")
 target_include_directories(bindings PUBLIC src PRIVATE "${IMAMURA_GENERATED_DIR}")
-target_link_libraries(bindings PUBLIC libimamura)
+target_link_libraries(bindings PUBLIC libimamura compat)
 
 add_test(NAME version COMMAND imamura --version)
 set_tests_properties(version PROPERTIES PASS_REGULAR_EXPRESSION "Imamura ${PROJECT_VERSION}")

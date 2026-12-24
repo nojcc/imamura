@@ -9,6 +9,9 @@ const int kTimedOut = 0x09401BFE;
 // The handle does not exist, or is not of the kind the call needs.
 const int kInvalidHandle = static_cast<int>(0xD8E007F7);
 
+// A value is outside the range the call knows.
+const int kInvalidEnumValue = static_cast<int>(0xD8E007ED);
+
 } // namespace SystemCalls
 
 extern "C" {

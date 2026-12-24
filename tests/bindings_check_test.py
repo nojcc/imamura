@@ -10,7 +10,7 @@ import bindings
 
 
 def binding(address, **values):
-    row = {"address": f"{address:08x}", "piece": "os", "provider": "", "source": "", "unlisted": ""}
+    row = {"address": f"{address:08x}", "piece": "os", "provider": "", "source": "", "unlisted": "", "unbound": ""}
     return {**row, **values}
 
 
@@ -43,6 +43,33 @@ class Check(unittest.TestCase):
                 problems = self.problems(*rows)
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn(expected, problems[0])
+
+    def test_game_calls(self):
+        provided = binding(0x100, provider="Sleep", source="3dbrew")
+        unbound = {**provided, "unbound": "a reason"}
+        source = "GAME_FUNCTION(0x00000100, void, ()) {\n}\n// GAME_FUNCTION(0x00000200, void, ())\n"
+        self.assertEqual(bindings.find_game_calls(source), [0x100])
+        for expected, arguments in {
+            None: ([provided, binding(0x200)], [0x100], set()),
+            "": ([provided], [], {0x100}),
+            " ": ([unbound], [], set()),
+            "defined twice": ([provided], [0x100, 0x100], set()),
+            "has no provider": ([binding(0x100)], [0x100], set()),
+            "must be empty": ([unbound], [0x100], set()),
+            "say why not": ([provided], [], set()),
+        }.items():
+            with self.subTest(expected):
+                problems = bindings.check_game_calls(*arguments)
+                self.assertEqual(len(problems), 1 if expected and expected.strip() else 0, problems)
+                self.assertIn(expected or "", "".join(problems) + " ")
+
+    def test_names(self):
+        symbols = {0x100: {"name": "Sleep", "mangled": ""}, 0x200: {"name": "Get", "mangled": "_ZN1A3GetEv"}}
+        rows = [binding(a) for a in (0x100, 0x200, 0x300, 0x400)]
+        self.assertIn("#define GAME_NAME_0x00000100 Sleep\n", bindings.generate_names([0x100], symbols))
+        stand_ins = bindings.generate_stand_ins(rows, [0x100], {0x300}, symbols)
+        self.assertEqual(stand_ins.splitlines()[1:], [
+            "STAND_IN(0x00000200, _ZN1A3GetEv)", "STAND_IN(0x00000400, FUN_00000400)"])
 
 
 if __name__ == "__main__":
