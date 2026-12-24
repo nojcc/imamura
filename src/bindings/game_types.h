@@ -1,0 +1,29 @@
+// The game's structures that its calls to libimamura pass, for game_calls.cpp. layouts.cpp checks them against
+// mm3d-decomp's own.
+#pragma once
+
+#include "imamura/os.h"
+
+// The game's locks and light events are the same bytes as the library's.
+using Imamura::LightEvent;
+using Imamura::Lock;
+
+struct GameThread {
+    unsigned int handle;
+    bool hasEnded;
+    bool unknown;
+};
+
+struct GameTouch {
+    unsigned short x;
+    unsigned short y;
+    bool isTouched;
+    char unknown[3];
+};
+
+// What the motion reader gives, which mm3d-decomp does not declare.
+struct GameMotion {
+    float speed[3];
+    float angle[3];
+    float direction[9];
+};

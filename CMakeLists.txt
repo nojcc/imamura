@@ -60,6 +60,24 @@ add_library(bindings STATIC src/bindings/bindings.cpp src/bindings/game_calls.cp
 target_include_directories(bindings PUBLIC src PRIVATE "${IMAMURA_GENERATED_DIR}")
 target_link_libraries(bindings PUBLIC libimamura compat)
 
+# Checks the layout of the game's structures while compiling. Nothing links it.
+set(IMAMURA_LAYOUT_OPTIONS -include "${CMAKE_SOURCE_DIR}/src/compat/armcc.h" -fsigned-char -fno-rtti -fno-exceptions
+    -Wno-invalid-offsetof)
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    list(APPEND IMAMURA_LAYOUT_OPTIONS -Wno-return-type-c-linkage -Wno-deprecated-volatile)
+endif()
+add_library(layouts OBJECT src/bindings/layouts.cpp)
+target_include_directories(layouts PRIVATE src mm3d-decomp/include)
+target_link_libraries(layouts PRIVATE libimamura)
+target_compile_options(layouts PRIVATE ${IMAMURA_LAYOUT_OPTIONS})
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # The same checks with the 3DS's 4-byte pointers
+    add_test(NAME layouts_3ds
+        COMMAND "${CMAKE_CXX_COMPILER}" --target=armv6k-none-eabi -std=c++20 -fsyntax-only ${IMAMURA_LAYOUT_OPTIONS}
+                -I "${CMAKE_SOURCE_DIR}/src" -I "${CMAKE_SOURCE_DIR}/libimamura/include"
+                -I "${CMAKE_SOURCE_DIR}/mm3d-decomp/include" "${CMAKE_SOURCE_DIR}/src/bindings/layouts.cpp")
+endif()
+
 add_executable(compat_test tests/compat_test.cpp $<TARGET_OBJECTS:compat>)
 target_link_libraries(compat_test PRIVATE compat)
 add_test(NAME compat COMMAND compat_test)
