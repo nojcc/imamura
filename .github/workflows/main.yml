@@ -40,8 +40,11 @@ jobs:
       - name: Build
         run: cmake --build build --parallel
 
+      # This machine has a graphics card, so the tests that draw have to run and not be skipped.
       - name: Test
         run: ctest --test-dir build --output-on-failure
+        env:
+          IMAMURA_TEST_NEEDS_GRAPHICS: 1
 
       - name: Show how many 3DS functions are provided
         run: |
