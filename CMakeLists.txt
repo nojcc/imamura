@@ -59,6 +59,7 @@ add_executable(imamura_extract src/extract/main.cpp)
 target_link_libraries(imamura_extract PRIVATE assets)
 add_library(drawing STATIC src/drawing/canvas.cpp)
 target_include_directories(drawing PUBLIC src)
+target_link_libraries(drawing PRIVATE libimamura) # for the options of LIBIMAMURA_SANITIZER
 add_library(viewer STATIC src/viewer/collection.cpp src/viewer/viewer.cpp)
 target_link_libraries(viewer PUBLIC assets drawing)
 add_executable(imamura_textures src/viewer/main.cpp)

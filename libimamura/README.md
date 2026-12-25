@@ -32,7 +32,8 @@ cmake --build build
 ctest --test-dir build
 ```
 
-Set `LIBIMAMURA_SANITIZER` to `thread` or `address` to build the library and its tests with that sanitizer.
+Set `LIBIMAMURA_SANITIZER` to `thread` or `address` to build the library and its tests with that sanitizer. This also
+turns on the standard library's own checks, which stop the program at an index outside a string, view, span or vector.
 
 ## The sample program
 

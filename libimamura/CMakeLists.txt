@@ -57,6 +57,10 @@ endif()
 if(LIBIMAMURA_SANITIZER)
     target_compile_options(libimamura PUBLIC -fsanitize=${LIBIMAMURA_SANITIZER} -g)
     target_link_options(libimamura PUBLIC -fsanitize=${LIBIMAMURA_SANITIZER})
+    # The sanitizers miss an index just past the end of a string or vector that has reserved more memory than it uses.
+    # The standard library's own checks do not: the first setting is for Clang's library, the second for GCC's.
+    target_compile_definitions(libimamura PUBLIC
+        _LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE _GLIBCXX_ASSERTIONS)
 endif()
 
 if(LIBIMAMURA_TESTS)

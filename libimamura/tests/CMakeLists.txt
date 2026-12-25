@@ -48,3 +48,6 @@ set_tests_properties(record_test.summary PROPERTIES
 set_tests_properties(record_test.strict PROPERTIES
     PASS_REGULAR_EXPRESSION "1  0x000200  video     Second \\(0x7\\)"
     FAIL_REGULAR_EXPRESSION "failed:")
+if(LIBIMAMURA_SANITIZER)
+    add_cases(bounds_test string view span vector)
+endif()
