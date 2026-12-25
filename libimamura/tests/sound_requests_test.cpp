@@ -374,6 +374,66 @@ static void Effects() {
     CHECK(driver->Hear(9) == -2000 && driver->Hear(9, 1) == 0);
 }
 
+static void ReverbOfChip() {
+    const auto driver = StartByHand();
+    std::fill_n(Fill(kPlace, 1000, 0) + 10, 1, static_cast<short>(16000));
+    VoiceRecord& record = driver->StartVoice(0, kPlace, 1000, 1);
+    record.volumes[0][0] = 0;
+    record.volumes[1][0] = 1;
+    record.changes |= VoiceRecord::kVolumes << 1;
+    MixerRecord& mixer = driver->Get().mixer;
+    mixer.returnVolumes[0] = 0.5f;
+    mixer.changes = MixerRecord::kReverb | MixerRecord::kReturnVolume;
+    // Every number has another effect. The second loop is too long to be heard.
+    mixer.reverbs[0] = {ReverbRecord::kOn | ReverbRecord::kSettings, 1, 0, 2, {}, 1, 2, {1, 50}, 1, 64, 32, 64, {64, 0},
+                        96, 32};
+    driver->Finish();
+    driver->Make();
+    CHECK(driver->regions[1]->mixer.reverbs[0].changes == 0);
+    driver->Get().mixer.reverbs[1].isOn = 1; // not named
+    std::vector<int> heard;
+    for (int i = 0; i < 7; i++) {
+        driver->Finish();
+        driver->Make();
+        heard.insert(heard.end(), driver->samples, driver->samples + 320);
+    }
+    const auto hear = [&](int block, int sample) {
+        return heard[static_cast<std::size_t>(block * 320 + sample * 2)];
+    };
+    // 16000 is heard at a quarter. The early one is half of it. The rest comes after 2 + 1 blocks: a quarter of it,
+    // times 3/4 for the low-pass, and -1/2 for the delay that spreads it. A quarter follows in the next sample. In the
+    // next block there is 3/4 of it, and half of the first again.
+    CHECK(hear(0, 12) == 0 && hear(1, 12) == 2000 && hear(2, 12) == 0);
+    CHECK(std::abs(hear(3, 12) + 375) <= 1 && std::abs(hear(3, 13) + 94) <= 1);
+    CHECK(std::abs(hear(4, 12) - 375) <= 1);
+
+    // Only what is named changes: first the settings, so that it stays on, then only whether it is on.
+    std::fill_n(static_cast<short*>(GetGraphicsMemory(kPlace, 2000)), 1000, static_cast<short>(8000));
+    VoiceRecord& steady = driver->StartVoice(0, kPlace, 1000, 2);
+    steady.bufferFlags = 2;
+    steady.volumes[0][0] = 0;
+    ReverbRecord& other = driver->Get().mixer.reverbs[0];
+    other = {ReverbRecord::kSettings, 0, 0, 1, {}, 1, 1, {1, 1}, 1, 128, 0, 0, {0, 0}, 0, 0};
+    driver->Get().mixer.reverbs[1].changes = ReverbRecord::kOn; // but not named by the mixer
+    driver->Get().mixer.reverbs[1].isOn = 1;
+    driver->Get().mixer.changes = MixerRecord::kReverb;
+    driver->Play();
+    CHECK(driver->Get().mixer.reverbs[1].changes == ReverbRecord::kOn);
+    driver->Play();
+    CHECK(driver->Hear(100) == 2000);
+    ReverbRecord& off = driver->Get().mixer.reverbs[0];
+    off = {ReverbRecord::kOn, 1, 0, 1, {}, 1, 1, {1, 1}, 1, 0, 0, 0, {0, 0}, 0, 0}; // these would be silent
+    driver->Get().mixer.changes = MixerRecord::kReverb;
+    driver->Play();
+    driver->Play();
+    CHECK(driver->Hear(100) == 2000);
+    driver->Get().mixer.reverbs[0].isOn = 0;
+    driver->Get().mixer.reverbs[0].changes = ReverbRecord::kOn;
+    driver->Get().mixer.changes = MixerRecord::kReverb;
+    driver->Play();
+    CHECK(driver->Hear(100) == 0); // the bus is off as well
+}
+
 // The chip does not wait for a program that is late, and leaves the shared memory alone.
 static void Late() {
     const auto driver = StartByHand();
@@ -650,6 +710,7 @@ static void Device() {
 int main(int argc, char** argv) {
     const TestCase cases[] = {
         {"start", Start},     {"records", Records}, {"volumes", Volumes}, {"buffers", Buffers}, {"effects", Effects},
+        {"reverb", ReverbOfChip},
         {"late", Late},       {"stop", Stop},       {"sleep", Sleep},     {"curves", Curves},   {"handles", Handles},
         {"wrap", Wrap},       {"thread", Thread},   {"device", Device},
     };

@@ -27,6 +27,7 @@ add_library(libimamura STATIC
     src/audio/mixer.cpp
     src/audio/requests.cpp
     src/audio/resampler.cpp
+    src/audio/reverb.cpp
     src/audio/samples.cpp
     src/audio/voice.cpp
     src/file/file.cpp

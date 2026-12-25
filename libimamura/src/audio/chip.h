@@ -57,6 +57,7 @@ class Chip {
     void Play(Region* read, Region* write, short* samples);
     void Apply(int number, VoiceRecord& record, const short* coefficients);
     void Apply(MixerRecord& record);
+    static void Apply(ReverbRecord& record, Reverb& reverb);
 
     struct Memory {
         unsigned char unused[0x10000];

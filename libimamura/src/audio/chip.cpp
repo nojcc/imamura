@@ -193,6 +193,26 @@ void Chip::Apply(int number, VoiceRecord& record, const short* coefficients) {
     record.changes = 0;
 }
 
+void Chip::Apply(ReverbRecord& record, Reverb& reverb) {
+    if (record.changes & ReverbRecord::kOn) {
+        reverb.Turn(record.isOn);
+    }
+    if (record.changes & ReverbRecord::kSettings) {
+        reverb.Set({record.channels,
+                    record.earlyLength,
+                    record.lateLength,
+                    {record.loopLengths[0], record.loopLengths[1]},
+                    record.spreadLength,
+                    record.earlyVolume,
+                    record.lateVolume,
+                    record.spread,
+                    {record.loopVolumes[0], record.loopVolumes[1]},
+                    record.lowPassInput,
+                    record.lowPassLast});
+    }
+    record.changes = 0;
+}
+
 void Chip::Apply(MixerRecord& record) {
     using Record = MixerRecord;
     const unsigned changes = record.changes;
@@ -203,7 +223,7 @@ void Chip::Apply(MixerRecord& record) {
         mixer.SetMono(record.output == 0);
     }
     if (changes & Record::kClipping) {
-        mixer.SetSoftClipping(record.clipping == 1);
+        mixer.SetSoftClipping(record.clipping != 0);
     }
     if (changes & Record::kRearVolume) {
         mixer.SetRearVolume(record.rearVolume);
@@ -215,15 +235,16 @@ void Chip::Apply(MixerRecord& record) {
         if (changes & Record::kBus << bus) {
             mixer.TurnBus(bus, record.isBusOn[bus]);
         }
-        const auto leaveOut = [&](unsigned change, unsigned short* effect, const char* name) {
-            if (changes & change << bus && effect[0] & 1 && effect[1]) {
-                std::fprintf(stderr, "The sound chip's %s was turned on for bus %d. It is not here and is left out.\n",
-                             name, bus);
+        unsigned short* delay = record.delays[bus];
+        if (changes & Record::kDelay << bus) {
+            if (delay[0] & 1 && delay[1]) {
+                std::fprintf(stderr, "The sound chip's delay was turned on for bus %d. It is left out.\n", bus);
             }
-            effect[0] = 0;
-        };
-        leaveOut(Record::kDelay, record.delays[bus], "delay");
-        leaveOut(Record::kReverb, record.reverbs[bus], "reverb");
+            delay[0] = 0;
+        }
+        if (changes & Record::kReverb << bus) {
+            Apply(record.reverbs[bus], mixer.GetReverb(bus));
+        }
     }
     record.changes = 0;
 }

@@ -59,8 +59,16 @@ new settings.
 ### The mixer
 
 The first mix is heard as it is. The other two are for effects: the chip leaves each in shared memory, the program puts
-the effect in its place, and the chip adds that to what is heard two blocks later. The chip can also make an effect itself,
-which is not here yet.
+the effect in its place, and the chip adds that to what is heard two blocks later.
+
+The chip can also make an effect itself:
+
+- **Reverb.** The game turns it on for the first of the two mixes when it starts its sound (`0x13B7E4`). In its music, 20
+  of 32 sequences send something there. The sound comes back once early, and then from two loops of different lengths, one
+  of them the other way round. A delay spreads these echoes, and a filter takes away high or low tones. The delays are in
+  libimamura's own memory and not in the memory the game gives the chip for them, and none is longer than 10 seconds.
+- **Delay.** Nothing in the game turns it on: the command for it is never sent, and the only call that remains turns it
+  off. It is not here. If a program turns it on, the error output says that it is left out.
 
 What is played is plain stereo. The game asks for surround sound (mode 2), and gets the rear channels added to the left and
 right ones instead, as the chip does in its stereo mode. The chip's own setting says how much of them. Soft clipping, which
@@ -105,6 +113,7 @@ saved. The 3DS forgets some settings, which a program then sends again.
 
 - **The requests:** a small driver starts the chip in the game's order, uses each setting, and stops it. Most of it runs
   block by block. Two tests run the thread, with the clock and with SDL's device that plays nothing.
+- **The reverb:** a single sample, whose echoes were worked out by hand for each part.
 - **Voices and the mixer:** looping, the queue, every setting at the moment it counts, the exact samples at the borders
   between buffers, both filters, loud sounds, and buffers that are not in memory.
 - **Samples** of each kind that were worked out by hand, with the largest and smallest numbers, and rates from 0 to not a
@@ -213,8 +222,8 @@ None of these needs a file of the game, and each works in a folder inside the bu
 | commits, flags and names of the requests | libctru |
 | the kinds of samples, and how they are decoded and played at another speed | libctru and the behaviour of Azahar |
 | the requests, the shared memory and the commands | the game's code, libctru and the behaviour of Azahar |
-| voices, volumes, filters and the mixer | libctru and the behaviour of Azahar |
-| which filters the game uses | the game's code and its sequences |
+| voices, volumes, filters, the mixer and the reverb | libctru and the behaviour of Azahar |
+| which filters and effects the game uses | the game's code and its sequences |
 | the files that hold them | the game's files |
 | the numbers of the results | the game's code and the behaviour of Azahar |
 

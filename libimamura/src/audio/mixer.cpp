@@ -40,7 +40,7 @@ void Mixer::SetRearVolume(unsigned short newVolume) {
     rearVolume = newVolume == 0x8000 ? 0x8000 : static_cast<short>(newVolume);
 }
 
-void Mixer::Play(const Mix* mixes, Mix* shared, short* samples) const {
+void Mixer::Play(const Mix* mixes, Mix* shared, short* samples) {
     long long sums[2][kSoundBlockLength] = {};
     const auto add = [&](const Mix& mix, int mixVolume) {
         for (int channel = 0; channel < kChannelCount; channel++) {
@@ -53,10 +53,21 @@ void Mixer::Play(const Mix* mixes, Mix* shared, short* samples) const {
     };
     add(mixes[0], 1 << 15);
     for (int bus = 0; bus < kBusCount; bus++) {
-        if (isBusOn[bus]) {
-            add(shared[bus], returnVolumes[bus]);
+        if (!isBusOn[bus] && !reverbs[bus].IsOn()) {
+            shared[bus] = mixes[1 + bus];
+            continue;
         }
-        shared[bus] = mixes[1 + bus];
+        Mix heard = isBusOn[bus] ? shared[bus] : mixes[1 + bus];
+        reverbs[bus].Apply(heard);
+        add(heard, returnVolumes[bus]);
+        shared[bus] = isBusOn[bus] ? mixes[1 + bus] : heard;
+        if (!isBusOn[bus] && returnVolumes[bus]) { // the chip leaves the volume out when it is 0
+            for (auto& channel : shared[bus].channels) {
+                for (int& sample : channel) {
+                    sample = static_cast<int>(Scale(sample, returnVolumes[bus]));
+                }
+            }
+        }
     }
     for (int i = 0; i < kSoundBlockLength; i++) {
         if (isMono) {

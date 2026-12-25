@@ -94,6 +94,26 @@ struct StatusRecord {
 };
 static_assert(sizeof(StatusRecord) == 12);
 
+struct ReverbRecord {
+    enum Change : unsigned short { kOn = 1 << 0, kSettings = 1 << 2 };
+    unsigned short changes;
+    unsigned short isOn;
+    unsigned short unused;
+    unsigned short channels;
+    SwappedInt addresses[5]; // memory for the delays, which the library does not need
+    unsigned short earlyLength;
+    unsigned short lateLength;
+    unsigned short loopLengths[2];
+    unsigned short spreadLength;
+    short earlyVolume;
+    short lateVolume;
+    short spread;
+    short loopVolumes[2];
+    short lowPassInput;
+    short lowPassLast;
+};
+static_assert(sizeof(ReverbRecord) == 52 && offsetof(ReverbRecord, earlyLength) == 28);
+
 // What the program sets for the mixer.
 struct MixerRecord {
     enum Change : unsigned {
@@ -111,13 +131,13 @@ struct MixerRecord {
     float returnVolumes[kBusCount];
     unsigned short unused[3];
     unsigned short output; // 0 for mono, 1 for stereo, 2 for surround
-    unsigned short clipping; // 1 for soft
+    unsigned short clipping; // 0 for none that is soft
     unsigned short unused2[4];
     unsigned short rearVolume;
     unsigned short frontBypass[kBusCount]; // only counts with surround
     unsigned short isBusOn[kBusCount];
     unsigned short delays[kBusCount][10]; // what changed, then whether it is on
-    unsigned short reverbs[kBusCount][26]; // the same
+    ReverbRecord reverbs[kBusCount];
     unsigned short unused3[4];
 };
 static_assert(sizeof(MixerRecord) == 196 && offsetof(MixerRecord, reverbs) == 84);
