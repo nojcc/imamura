@@ -211,7 +211,7 @@ keep the address of the depth that was used last, and every test that needs it i
 | Later: more resolution | yes | yes | yes |
 | Later: wide screen, more frames a second | needs help from the game's code | easier | easier |
 
-**The recommendation is to translate the lists.** Replacing the library's 78 functions alone would not do: the models
+**The port translates the lists.** Replacing the library's 78 functions alone would not do: the models
 don't use them to draw. Replacing the model code means writing 51 KB of code again before the first model is right.
 
 New code at a higher level stays possible later, one thing at a time, for what a list can't express, such as a wider
@@ -381,8 +381,8 @@ matched.
 - `Graph_DrawFrame` reaches 539 functions by direct calls, 76,102 bytes, and 12.5% of those bytes are matched. Most of
   the model classes are not among them, because they are called through pointers.
 - **The graphics library needs no matching.** It is 165 functions and 86,968 bytes, and libimamura takes its place.
-- `Play_Draw`, `Player_Draw` (`0x1F8E28`), the effects and the vertex blend at `0x1971E0` decide what is drawn. They
-  matter next, for what each scene shows.
+- `Play_Draw`, `Player_Draw` (`0x1F8E28`), the effects and the vertex blend at `0x1971E0` decide what is drawn
+  in each scene.
 
 ## 64-bit
 
@@ -413,5 +413,4 @@ These are on top of the cases in [64bit_layouts.md](64bit_layouts.md):
 Azahar is under the GPL, nihstro under the BSD licence, and this project is under CC0. They are sources for facts alone:
 no code comes from them.
 
-Drawing on Linux and Windows needs a second language and a source for it. None has been chosen, and nothing is built for
-it.
+Drawing on Linux and Windows needs a second language, which the library does not have.

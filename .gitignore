@@ -61,19 +61,8 @@ __pycache__/
 *.tbd
 *.vwx
 
-# Local settings and notes
+# Local settings
 .env
-.claude/
-.cursor/
-.cursorrules
-.cursorignore
-.aider*
-.codex/
-.gemini/
-.windsurf/
-.windsurfrules
-.continue/
-.github/copilot-instructions.md
 .vscode/
 .idea/
 *.swp
