@@ -1,0 +1,189 @@
+# Rooms and scenes
+
+What the game needs to draw a room and a scene of several rooms, and a design for showing them from the player's copy.
+**None of the design is built.** The counts are of the USA 1.1 version. The addresses are of the game's own functions.
+
+## In short
+
+- **A room is one model.** 311 of the 313 rooms have exactly one, and the other two have none.
+- 157 of the 311 can be drawn completely today. The rest need settings the drawing library already has, but the
+  command list the port writes leaves out. With five of them added, **310 of 311 rooms and 109 of the 110 scenes with
+  models are complete.**
+- Light, fog and how far one can see come from the scene's file. How they are chosen, blended and given to the models
+  was read from the game's code.
+- The files can be read as they are. Nothing has to be converted to look at a scene, because nothing writes addresses
+  into them. The game's own code still needs converted files ([asset_tools.md](asset_tools.md)).
+
+## What the files hold
+
+`/scenes/` has 111 scenes (`<name>_info.zsi`) and 313 rooms (`<name>_<number>_info.zsi`).
+
+| Rooms in a scene | 1 | 2 | 3 | 4 | 5 | 6 | 8 to 16 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Scenes | 70 | 14 | 3 | 4 | 5 | 3 | 12 |
+
+- The largest are `z2_sea`, with 16 rooms and 429 draws, and `z2_pirate`, with 7.6 MB of models.
+- `spot00` is the one scene without any model.
+- **The model** is named by command `0x0A`, which `0x50C968` runs. Its list can hold several models with a position
+  each. In these files it holds one or none, and all but three are at 0, 0, 0: rooms are already where they belong in
+  the scene.
+- **Other headers.** Command `0x18` names further lists of commands, in 54 rooms and 32 scenes. `z2_02keikoku` and its
+  room have their real commands only there.
+- **Where one starts:** command `0x06` pairs a place from command `0x00` with a room. The places have a position and
+  a direction. All scenes but `z2_02keikoku` have both in their first header.
+
+## Light, fog and distance
+
+Command `0x0F` lists the light settings, 32 bytes each. The files have 1,617, from 4 to 32 for a scene.
+
+| Offset | What |
+|---:|---|
+| `00` | the even light for actors |
+| `03` | the even light for rooms. It differs from the first in 1,608 settings |
+| `06`, `09` | the first light: direction (three signed bytes) and colour |
+| `0C`, `0F` | the second light |
+| `12` | the colour of the fog |
+| `16` | the low 10 bits: where the fog starts. The rest: how fast one setting becomes the next |
+| `18` | where the fog is thickest, a float |
+| `1C` | how far one can see, a float |
+
+**Choosing a setting** (`0x189698`, once a tick):
+
+- 54 scenes use one setting until something in the game asks for another. The change is then blended.
+- 56 scenes go by the time of day. The table at `0x6886D0` has eight groups of nine spans of the day. Each span names
+  two settings, and the time blends them. Colours, fog and distance are all blended.
+- In those scenes the directions in the file are not used. With *t* the time of day less half a day, the first light
+  comes from (−120 sin *t*, 120 cos *t*, 20 cos *t*), and the second from the opposite side.
+
+**From there to the models:**
+
+| Function | What it does |
+|---|---|
+| `Play_Draw` (`0x15E9EC`) | sets the fog and the distance, then the lights, then draws both loaded rooms |
+| `0x1EFC7C` | starts a list of lights with an even light. Rooms ask for the second one, actors for the first |
+| `0x1E7244` | adds the scene's two lights, and those that actors put near |
+| `0x1EEAA8` | gives a model the even light and up to four lights. A light's colour is used for its highlights too, and its direction is turned around and divided by 127 |
+| `0x1792F4` | makes the fog's table from where it starts and where it is thickest |
+
+**The order of drawing.** A room's model joins a list (`0x20A8B8`), the room the player is in before the one just left.
+The game goes through the list twice, and never sorts the rooms in it:
+
+1. `0x11EF14`, from the last model to the first: the solid shapes. A model's list of shapes starts with them and says
+   how many there are.
+2. `0x11EF60`, from the first model to the last: the other shapes. All 828 of them in the rooms blend. So do 28 of the
+   solid ones, in the order the file has them.
+
+A second list, sorted by the distance to the camera (`0x11125C`), is for models that ask for it. Rooms do not.
+
+## What the models still need
+
+| Missing | Rooms | Complete with it: rooms | scenes | What it takes |
+|---|---:|---:|---:|---|
+| *today* | | 157 | 31 | |
+| Bones that are turned | 41 | 177 | 38 | `0x21AA24`: around X first, then Y, then Z, then moved. `0x5EB818` joins them to their parents |
+| An offset to the depth | 126 | 278 | 95 | `0x1565E4`: the number in the file is in units of 1/2²⁴ of the depth |
+| Stages that keep a colour | 19 | 296 | 102 | one more register. The pixel program can do it already |
+| Coordinates from the position | 10 | 306 | 107 | constants for the vertex program: the way back from the camera to the scene, and the matrix described below |
+| Lighting at the vertices | 4 | 310 | 109 | constants for the vertex program, from the same lights |
+| Several bones for a shape | 1 | 311 | 110 | not part of this design. The room is in `z2_labo` |
+
+The columns add up from top to bottom, and the scenes are the 110 that have models. The same settings also complete
+other models: the offset, the turned bones and the kept colour are not special to rooms.
+
+**Coordinates from the position** put a texture on a room the way a projector would. The vertex program takes a
+vertex's place in the scene through the matrix of that texture, and moves the coordinates off the texture where the
+surface faces away.
+
+- The matrix is the material's own (`0x610078`), unless something gives the model another one (`0x5E7D24`). Only actors
+  do: one that shines light (`0x59C1E0`) and two that follow a place on the ground (`0x2C0F84`, `0x508688`). They also
+  set how strong the texture is.
+- In eight of the ten rooms it has no strength until an actor gives it one, so a room without actors looks the same
+  with any matrix. The other two are `z2_hakugin_bs` and `z2_sea_bs`, where the file has it at full strength. Without
+  the actor all but a spot one unit wide gets the colour at the texture's edge.
+
+**A bone's size** reaches the bones that hang from it, with their distances. A bone with the flag `0x1000` takes the
+distance alone. Six bones hang from a bone with a size that way, none of them in a room.
+
+## The design
+
+| Part | Where | What |
+|---|---|---|
+| Reader | `src/assets/scene.h` | reads a scene or room: its headers, rooms, light settings, starting places and where the model is. It reads the file as it is, changes nothing, and refuses offsets outside it. A later converter can use the same reader |
+| Model settings | `src/models/commands.cpp` | the first five rows of the table above, for every model |
+| Surroundings | `src/scenes/light.h` | chooses and blends a light setting for a time of day, without drawing, so that numbers can test it |
+| `imamura_scenes` | `src/scenes/` | shows a scene |
+
+`imamura_models` keeps its own light and stays as it is. What both programs need to draw a model moves to a shared
+place.
+
+### The program
+
+```bash
+./build/imamura_scenes z2_clocktower
+```
+
+It shows all rooms of a scene, or one of them, from a camera that flies freely. It starts at the scene's first entrance,
+facing the way the player would. The lower screen names the scene, room and light setting, and what a model needs that
+is missing.
+
+| Key | Button | Does |
+|---|---|---|
+| W, A, S, D | Circle Pad | flies forward, back and to the sides |
+| Arrows | D-pad | looks around |
+| Q, E | L, R | down, up |
+| I | X | the next room alone, and after the last one all of them |
+| J | B | the next light setting, or two hours later in a scene that goes by the time |
+| K | A | fog on or off |
+| Return | Start | back to the entrance, at noon |
+
+| From the game | Made by the port's code |
+|---|---|
+| Models, textures, light settings, starting places, the vertex program | the command list, the pixel program and the camera |
+| How settings are chosen, blended and given to the models, as read from its code | which one a scene begins with: noon, in the first of the eight groups, or the first setting |
+
+- **Rooms are drawn in the game's order**: the solid shapes of all rooms from the last to the first, then the others
+  from the first to the last. The rooms are in the order the scene lists them.
+- A scene's first list of commands is used, and the first further one where that has no model.
+- The game only ever has two rooms loaded. Showing all of them is for looking at a scene, and says nothing about
+  what the game would draw at once.
+
+### What is left out
+
+- **What moves in the materials**, such as flowing water: 282 animations in the archives of 70 scenes. They stand
+  still. The game's `AnimPlayer` moves them.
+- The sky, the sun, actors, lights that actors make, rain, collision and sound. That includes the textures that only an
+  actor gives a place: the program names the ten rooms that have them.
+- The two scenes that the game turns upside down (`Environment_IsSceneUpsideDown`, `0x18DA5C`) are shown as they are in
+  the file.
+
+## Testing without the game's files
+
+| Where | What |
+|---|---|
+| Everywhere | Scenes and rooms the tests build: every command that is read, further headers, no model, no light. Damaged ones: offsets outside the file, lists without an end, counts that are too large |
+| the same | Light: the spans of the day, their ends, blending, midnight, the sun's direction, fixed settings |
+| the same | The registers and constants for each new model setting |
+| macOS, with a graphics card | Known pixels: a bone turned around all three axes, two surfaces at the same depth with an offset, a kept colour, coordinates from the position, a light at the vertices, two rooms with one blending in front of the other |
+| the same | The program with simulated keys: rooms, light settings, fog and the camera |
+| Local only | All 424 files are read, and all rooms drawn, without comparing the pictures. Prints counts only |
+
+On Linux the drawing tests are reported as skipped.
+
+## What depends on the decomp
+
+- **Nothing here waits for it.** The port writes the command lists, so no unmatched code has to run.
+- Of the functions named here only `0x18DA5C` is matched. The others were read from their instructions, so matching
+  them could still show mistakes made here.
+- The files converted for the game's own code do wait: several scene commands still keep addresses in 32-bit fields.
+
+## Sources
+
+The game's code and files, mm3d-decomp and zeldaret's Majora's Mask decomp, which has the same light settings and
+commands. No other source is needed.
+
+## Not certain
+
+- What number the game orders lights by when there are more than four. With the scene's two it makes no difference.
+- With more rooms than the game has loaded at once, their see-through shapes can cover each other in an order that the
+  game never shows.
+- Everything was read from code and files. No picture has been compared with the running game.
