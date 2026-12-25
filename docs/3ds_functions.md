@@ -13,8 +13,8 @@ Addresses are for the USA 1.1 version, as in [mm3d-decomp](https://github.com/no
 | **SDK functions called from game code** | **269** | **880** |
 | named | 51 | 76 |
 | named as candidates, marked `?` | 30 | 285 |
-| not named, purpose known | 89 | 319 |
-| not identified | 99 | 200 |
+| not named, purpose known | 98 | 338 |
+| not identified | 90 | 181 |
 | System calls made directly by game code | 6 | 119 |
 | Calls inside the SDK | 507 | 1379 |
 
@@ -237,20 +237,20 @@ callers show it, and otherwise lists the service commands and system calls below
 
 | Address | Function | Places | Name from | SDK | What it does or reaches |
 |---|---|---:|---|---|---|
-| `0x0013c20c` | not identified | 6 |  | inferred |  |
-| `0x0013c120` | not identified | 3 |  | inferred | fs:USER ControlArchive |
-| `0x00129fd4` | not identified | 2 |  | inferred |  |
-| `0x0012d1f0` | not identified | 2 |  | inferred | fs:USER OpenArchive, fs:USER CloseArchive |
-| `0x001514d0` | not identified | 2 |  | inferred | fs:USER FormatSaveData |
-| `0x00112ff0` | not identified | 1 |  | inferred | svcCloseHandle, fs:USER OpenFileDirectly |
+| `0x0013c20c` | unnamed | 6 |  | inferred | Takes back an archive's name and closes the archive |
+| `0x0013c120` | unnamed | 3 |  | inferred | Makes the changes to the save data last |
+| `0x00129fd4` | unnamed | 2 |  | inferred | Finds the archive whose name a path starts with |
+| `0x0012d1f0` | unnamed | 2 |  | inferred | Makes the archive of the save data and gives it a name |
+| `0x001514d0` | unnamed | 2 |  | inferred | Formats the save data |
+| `0x00112ff0` | unnamed | 1 |  | inferred | Returns how much memory the archive of the game's own files needs for so many open files and folders |
 | `0x00113174` | `FSUSER_InitializeWithSdkVersion_WithSession` | 1 | libctru | confirmed | fs:USER InitializeWithSdkVersion |
 | `0x001131a0` | `FSUSER_SetPriority` | 1 | libctru | confirmed | fs:USER SetPriority |
-| `0x00120e74` | not identified | 1 |  | inferred |  |
-| `0x00120fd0` | not identified | 1 |  | inferred | fs:USER OpenFileDirectly, fs:USER GetPriority |
+| `0x00120e74` | unnamed | 1 |  | inferred | Gives an archive the name its files are found by, such as rom: |
+| `0x00120fd0` | unnamed | 1 |  | inferred | Makes the archive of the game's own files |
 | `0x0012d908` | `FSUSER_CloseArchive` | 1 | libctru | confirmed | fs:USER CloseArchive |
 | `0x005c6c08` | `FSUSER_DeleteFile` | 1 | libctru | confirmed | fs:USER DeleteFile |
 | `0x005c6db8` | `FSFILE_Write` | 1 | libctru | confirmed | fs file Write |
-| `0x0060af8c` | not identified | 1 |  | confirmed |  |
+| `0x0060af8c` | unnamed | 1 |  | confirmed | Returns a file's handle, and stops the game when it has none |
 
 ### System services
 

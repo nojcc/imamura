@@ -4,7 +4,7 @@ These changes to mm3d-decomp's source remove the cases in [64bit_layouts.md](64b
 None of them is made here: `mm3d-decomp/` is a submodule and is never changed in this repository.
 
 **Every change marked "same bytes" was compiled with the compilers of the original,** armcc 5.04 build 82, or 4.1 build
-1049 for `src/sdk/`, with mm3d-decomp's own options. The 91 files the changes touch or could affect, and a sample of 30
+1049 for `src/sdk/`, with mm3d-decomp's own options. The 94 files the changes touch or could affect, and a sample of 30
 others, gave the same code, data and relocations before and after. One name changes: see case 5. The figures are for
 mm3d-decomp `dc994ff`; file names are in its `src/game/unsorted/` unless a folder is given.
 
@@ -100,6 +100,7 @@ that works on the game's structure.
 |---|---|---|---|
 | `include/grezzo/class_0063b28c.h` and `.cpp` | the ends of the range are `u32` | `u8*`, rounded up through `uintptr_t` | same bytes |
 | `include/grezzo/class_0063b314.h`, `free_flagged_object_4.cpp` | an address with a flag in its lowest bit, in a `u32` | `uintptr_t` | same bytes |
+| `include/grezzo/class_0063acdc.h` | `Unk13C184File`, an open file, has the address of the object that reads it in a `u32`, with a flag in its lowest bit | `uintptr_t` | same bytes |
 | `byte_reader.cpp` | casts the cursor to `u32` to align it | `uintptr_t` | same bytes |
 | `flags_80_400_800.cpp` | keeps its `void*` argument in an `s32` | a `void*` field | same bytes |
 | `include/functions.h` and the 8 files that pass tables to it | `FUN_00222064` takes the joint and morph tables as `s32` | `void*`, and no cast in the callers | same bytes |

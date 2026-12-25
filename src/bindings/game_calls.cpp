@@ -5,6 +5,7 @@
 // the same functions and must not be linked with them.
 #include <cstdio>
 
+#include "bindings/files.h"
 #include "bindings/game_types.h"
 #include "compat/system_calls.h"
 #include "imamura/input.h"
@@ -156,4 +157,43 @@ GAME_FUNCTION(0x00108500, void, (void*)) {
 
 GAME_FUNCTION(0x0010850C, void, (void*)) {
     Imamura::SetMotionZeroDrift(true);
+}
+
+// Files. The program gives libimamura the folder of the game's own files, "rom", before the game starts. So there is no
+// service to talk to and nothing to load first, and the archive has its name before the game gives it that.
+
+GAME_FUNCTION(0x00113174, int, (unsigned int)) {
+    return kSuccess;
+}
+
+GAME_FUNCTION(0x001131A0, int, (const unsigned int*, int)) {
+    return kSuccess;
+}
+
+// The memory for the archive, which the game takes from its heap and passes on. It is what the 3DS needs for each file
+// and folder that can be open, without the names of the files.
+GAME_FUNCTION(0x00112FF0, int, (int files, int folders, bool, const void*)) {
+    return files * 32 + folders * 24;
+}
+
+GAME_FUNCTION(0x00120FD0, int, (Bindings::GameArchive** archive, int, int, void*, unsigned int, bool, const void*)) {
+    *archive = Bindings::GetArchive("rom");
+    return *archive ? kSuccess : Bindings::kNoSuchPlace;
+}
+
+GAME_FUNCTION(0x00120E74, int, (const char* name, const Bindings::GameArchive* archive, bool, bool)) {
+    return archive && archive == Bindings::GetArchive(Bindings::GetPlace(name)) ? kSuccess : Bindings::kNoSuchPlace;
+}
+
+GAME_FUNCTION(0x00129FD4, Bindings::GameArchive*, (const char16_t* path)) {
+    return Bindings::GetArchive(Bindings::GetPlace(path));
+}
+
+GAME_FUNCTION(0x0013C20C, int, (const char* name)) {
+    const std::string place = Bindings::GetPlace(name);
+    if (!Imamura::IsMounted(place.c_str())) {
+        return Bindings::kNoSuchPlace;
+    }
+    Imamura::UnmountFolder(place.c_str());
+    return kSuccess;
 }

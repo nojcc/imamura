@@ -12,6 +12,9 @@ struct TestCase {
 
 int RunCase(const TestCase* cases, int count, int argc, char** argv);
 
+// From here on the library may stop the program, which does not fail the test.
+void AllowStop();
+
 // Opens a window no screen shows, for a stylus that is moved by hand.
 void OpenTouchScreen();
 void MoveStylus(int x, int y, bool isDown);

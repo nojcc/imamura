@@ -108,17 +108,18 @@ CI runs it on every pull request and shows the result in the run's summary.
 
 [libimamura](libimamura/README.md) stands in for the 3DS. `src/bindings/functions.csv` gives, for every 3DS function the
 game calls, the part of the library it belongs to, the library function that provides it, and the source that shows what
-it does. A function that nothing provides yet gets a stand-in, which records the call. The build fails when a function is
-missing from the table.
+it does. A function that has nothing to do on a computer has an answer there instead, which it always gives. One that
+nothing provides yet gets a stand-in, which records the call. The build fails when a function is missing from the table.
 
-The game's code reaches the library through `src/bindings/game_calls.cpp`, which has a function for each 3DS function that
-is provided, under its address. The build takes the names from mm3d-decomp, so they follow it when it renames one.
+The game's code reaches the library through `src/bindings/game_calls.cpp`, which has a function for each 3DS function
+that is provided or answered, under its address. The build takes the names from mm3d-decomp, so they follow it when it
+renames one.
 
 ```bash
 python3 tools/bindings.py
 ```
 
-prints how many functions are provided.
+prints how many functions are provided, answered or only recorded.
 
 ## Layout
 

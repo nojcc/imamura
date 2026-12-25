@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Checks that every 3DS function the game calls has a binding, and writes the table the program is built with.
 
-docs/3ds_functions.csv lists the functions. src/bindings/functions.csv says which piece of libimamura each belongs to and
-which library function provides it; one without a provider gets a stand-in that records the call.
+docs/3ds_functions.csv lists the functions. src/bindings/functions.csv says which piece of libimamura each belongs to
+and which library function provides it. One that has nothing to do on this system has an answer there instead, which it
+always gives. Any other gets a stand-in that records the call.
 
-src/bindings/game_calls.cpp has the functions the game's code is linked with, each under its address. The names come from
-mm3d-decomp when the program is built, so they follow it when it renames a function.
+src/bindings/game_calls.cpp has the functions the game's code is linked with, each under its address. The names come
+from mm3d-decomp when the program is built, so they follow it when it renames a function.
 """
 
 import argparse
@@ -58,10 +59,11 @@ def link_name(address, symbols):
 
 
 def check_game_calls(bindings, game_calls, matched):
-    """Returns the provided functions that game_calls.cpp should define and does not, and the other way round."""
+    """Returns the functions with a provider or an answer that game_calls.cpp should define and does not, and the other
+    way round."""
     problems = [f"0x{a:06X} is defined twice" for a, n in collections.Counter(game_calls).items() if n > 1]
-    provided = {int(b["address"], 16): b for b in bindings if b["provider"]}
-    problems += [f"0x{a:06X} is defined but has no provider" for a in game_calls if a not in provided]
+    provided = {int(b["address"], 16): b for b in bindings if b["provider"] or b["answer"]}
+    problems += [f"0x{a:06X} is defined but has no provider or answer" for a in game_calls if a not in provided]
     for address, binding in provided.items():
         if address in game_calls:
             if binding["unbound"]:
@@ -90,8 +92,10 @@ def check(called, bindings, functions):
             problems.append(f"{name} has an unknown piece: {binding['piece']}")
         if binding["provider"] and not re.fullmatch(r"\w+", binding["provider"]):
             problems.append(f"{name} has a malformed provider: {binding['provider']}")
-        if bool(binding["provider"]) != bool(binding["source"]):
-            problems.append(f"{name} needs both a provider and the source of its behaviour, or neither")
+        if binding["provider"] and binding["answer"]:
+            problems.append(f"{name} has both a provider and an answer")
+        if bool(binding["provider"] or binding["answer"]) != bool(binding["source"]):
+            problems.append(f"{name} needs both a provider or answer and the source of its behaviour, or neither")
     if [int(b["address"], 16) for b in bindings] != sorted(int(b["address"], 16) for b in bindings):
         problems.append(f"{BINDINGS.name} is not sorted by address")
     return problems
@@ -129,25 +133,24 @@ def generate_stand_ins(bindings, game_calls, matched, symbols):
 
 
 def summarise(called, bindings, game_calls, matched):
-    total = collections.Counter()
-    provided = collections.Counter()
+    kinds = ("Provided", "Answered", "Stand-in", "Total")
+    counts = collections.defaultdict(collections.Counter)
     calls = collections.Counter()
     for binding in bindings:
         function = called.get(int(binding["address"], 16))
-        places = int(function["calls_from_game"]) if function else 0
-        total[binding["piece"]] += 1
-        calls["all"] += places
-        if binding["provider"]:
-            provided[binding["piece"]] += 1
-            calls["provided"] += places
-    print(f"{'Piece':<12}{'Provided':>9}{'Stand-in':>9}{'Total':>7}")
-    for piece in sorted(total):
-        print(f"{piece:<12}{provided[piece]:>9}{total[piece] - provided[piece]:>9}{total[piece]:>7}")
-    print(f"{'All':<12}{provided.total():>9}{total.total() - provided.total():>9}{total.total():>7}")
-    print(f"The functions provided are called from {calls['provided']} of {calls['all']} places in the game.")
+        kind = "Provided" if binding["provider"] else "Answered" if binding["answer"] else "Stand-in"
+        calls[kind] += int(function["calls_from_game"]) if function else 0
+        for piece in (binding["piece"], "All"):
+            counts[piece].update((kind, "Total"))
+    print(f"{'Piece':<12}" + "".join(f"{k:>9}" for k in kinds))
+    for piece in sorted(counts, key=lambda p: (p == "All", p)):
+        print(f"{piece:<12}" + "".join(f"{counts[piece][k]:>9}" for k in kinds))
+    known = calls["Provided"] + calls["Answered"]
+    print(f"Those provided or answered are called from {known} of {calls.total()} places in the game.")
     others = [int(b["address"], 16) for b in bindings if b["provider"] and int(b["address"], 16) not in game_calls]
     own = sum(address in matched for address in others)
-    print(f"Game code can call {len(game_calls)} of them and has its own code for {own}; {len(others) - own} are not bound yet.")
+    print(f"Game code can call {len(game_calls)} of them and has its own code for {own}; "
+          f"{len(others) - own} are not bound yet.")
 
 
 def main():

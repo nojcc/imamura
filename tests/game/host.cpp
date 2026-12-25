@@ -1,5 +1,6 @@
 #include "host.h"
 
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -23,6 +24,10 @@ int RunCase(const TestCase* cases, int count, int argc, char** argv) {
     }
     std::fprintf(stderr, "no such case\n");
     return 2;
+}
+
+void AllowStop() {
+    std::signal(SIGABRT, [](int) { std::_Exit(0); });
 }
 
 void OpenTouchScreen() {

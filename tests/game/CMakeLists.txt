@@ -67,3 +67,19 @@ endif()
 target_link_libraries(archive_test PRIVATE assets SDL3::SDL3-static)
 add_test(NAME game_code.archive COMMAND archive_test)
 set_tests_properties(game_code.archive PROPERTIES TIMEOUT 60)
+
+# The game's code that sets up its files when it starts, on a folder the test makes.
+add_game_code(game_files "${CMAKE_SOURCE_DIR}/mm3d-decomp/src/game/unsorted/name_data_call.cpp"
+    "${CMAKE_SOURCE_DIR}/mm3d-decomp/src/game/unsorted/name_rom_call.cpp"
+    "${CMAKE_SOURCE_DIR}/mm3d-decomp/src/game/unsorted/zeroed_block_to_112ff0.cpp")
+add_executable(files_test files_test.cpp files_host.cpp host.cpp $<TARGET_OBJECTS:game_files> $<TARGET_OBJECTS:compat>)
+set_source_files_properties(files_test.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/mm3d-decomp/include")
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set_source_files_properties(files_test.cpp PROPERTIES COMPILE_OPTIONS -Wno-return-type-c-linkage)
+endif()
+target_link_libraries(files_test PRIVATE bindings SDL3::SDL3-static)
+foreach(case reads refusals lost)
+    add_test(NAME game_files.${case} COMMAND files_test ${case})
+    set_tests_properties(game_files.${case} PROPERTIES TIMEOUT 60)
+endforeach()
+set_tests_properties(game_files.lost PROPERTIES PASS_REGULAR_EXPRESSION "The file rom:/long.bin can no longer be read")

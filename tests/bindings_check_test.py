@@ -10,8 +10,8 @@ import bindings
 
 
 def binding(address, **values):
-    row = {"address": f"{address:08x}", "piece": "os", "provider": "", "source": "", "unlisted": "", "unbound": ""}
-    return {**row, **values}
+    row = dict.fromkeys(("provider", "answer", "source", "unlisted", "unbound"), "")
+    return {"address": f"{address:08x}", "piece": "os", **row, **values}
 
 
 class Check(unittest.TestCase):
@@ -25,6 +25,7 @@ class Check(unittest.TestCase):
         self.assertEqual(self.problems(binding(0x100), binding(0x200)), [])
         self.assertEqual(self.problems(binding(0x100), binding(0x200), binding(0x300, unlisted="does something")), [])
         self.assertEqual(self.problems(binding(0x100, provider="Sleep", source="3dbrew"), binding(0x200)), [])
+        self.assertEqual(self.problems(binding(0x100, answer="0", source="3dbrew"), binding(0x200)), [])
 
     def test_mistakes(self):
         first, second = binding(0x100), binding(0x200)
@@ -37,6 +38,8 @@ class Check(unittest.TestCase):
             "unknown piece": [first, binding(0x200, piece="sound")],
             "malformed provider": [first, binding(0x200, provider="a b", source="3dbrew")],
             "needs both": [first, binding(0x200, provider="Sleep")],
+            "answer and the source": [first, binding(0x200, answer="0")],
+            "has both": [first, binding(0x200, provider="Sleep", answer="0", source="3dbrew")],
             "not sorted": [second, first],
         }.items():
             with self.subTest(expected):
@@ -55,6 +58,7 @@ class Check(unittest.TestCase):
             " ": ([unbound], [], set()),
             "defined twice": ([provided], [0x100, 0x100], set()),
             "has no provider": ([binding(0x100)], [0x100], set()),
+            "not defined": ([binding(0x100, answer="0", source="3dbrew")], [], set()),
             "must be empty": ([unbound], [0x100], set()),
             "say why not": ([provided], [], set()),
         }.items():

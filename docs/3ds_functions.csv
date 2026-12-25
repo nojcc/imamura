@@ -46,7 +46,7 @@ address,name,name_source,purpose,purpose_source,area,membership,calls_from_game,
 0010fde0,svcGetThreadId,libctru,,,"Threads, memory and synchronisation",confirmed,1,0,svcGetThreadId
 0010fdf8,svcQueryMemory,libctru,,,"Threads, memory and synchronisation",confirmed,1,0,svcQueryMemory; svcSleepThread
 0010fe28,svcSleepThread,libctru,,,"Threads, memory and synchronisation",confirmed,0,1,svcSleepThread
-00112ff0,,,,,Files,inferred,1,0,svcCloseHandle; fs:USER OpenFileDirectly
+00112ff0,,,returns how much memory the archive of the game's own files needs for so many open files and folders,this list,Files,inferred,1,0,svcCloseHandle; fs:USER OpenFileDirectly
 00113174,FSUSER_InitializeWithSdkVersion_WithSession,libctru,,,Files,confirmed,1,0,fs:USER InitializeWithSdkVersion
 001131a0,FSUSER_SetPriority,libctru,,,Files,confirmed,1,0,fs:USER SetPriority
 001142cc,,,,,"Threads, memory and synchronisation",inferred,0,0,
@@ -102,8 +102,8 @@ address,name,name_source,purpose,purpose_source,area,membership,calls_from_game,
 0011d868,svcConnectToPort,libctru,,,"Threads, memory and synchronisation",confirmed,0,2,svcConnectToPort
 0011d880,svcCreateThread,libctru,,,"Threads, memory and synchronisation",confirmed,0,1,svcCreateThread
 0011d8a4,svcDuplicateHandle,libctru,,,"Threads, memory and synchronisation",confirmed,2,0,svcDuplicateHandle
-00120e74,,,,,Files,inferred,1,1,
-00120fd0,,,,,Files,inferred,1,0,fs:USER OpenFileDirectly; fs:USER GetPriority
+00120e74,,,"gives an archive the name its files are found by, such as rom:",this list,Files,inferred,1,1,
+00120fd0,,,makes the archive of the game's own files,this list,Files,inferred,1,0,fs:USER OpenFileDirectly; fs:USER GetPriority
 00121130,,,,,Files,inferred,0,1,fs:USER OpenArchive; fs:USER CloseArchive
 001211f0,FSUSER_FormatSaveData,libctru,,,Files,confirmed,0,1,fs:USER FormatSaveData
 00121248,FSUSER_InitializeWithSdkVersion,libctru,,,Files,confirmed,0,1,fs:USER InitializeWithSdkVersion
@@ -182,13 +182,13 @@ address,name,name_source,purpose,purpose_source,area,membership,calls_from_game,
 00129f3c,,,,,Graphics,inferred,0,0,
 00129f80,,,,,Graphics,inferred,0,0,
 00129fc8,,,,,Graphics,inferred,0,0,gsp::Gpu TriggerCmdReqQueue
-00129fd4,,,,,Files,inferred,2,0,
+00129fd4,,,finds the archive whose name a path starts with,this list,Files,inferred,2,0,
 0012a0f4,,,,,"Threads, memory and synchronisation",inferred,0,1,
 0012a11c,svcArbitrateAddressNoTimeout,libctru,,,"Threads, memory and synchronisation",confirmed,0,8,svcArbitrateAddress
 0012a134,,,,,"Threads, memory and synchronisation",inferred,0,0,svcExitThread
 0012a17c,svcGetProcessId,libctru,,,"Threads, memory and synchronisation",confirmed,0,1,svcGetProcessId
 0012a194,svcGetSystemTick,libctru,,,"Threads, memory and synchronisation",confirmed,0,4,svcGetSystemTick
-0012d1f0,,,,,Files,inferred,2,0,fs:USER OpenArchive; fs:USER CloseArchive
+0012d1f0,,,makes the archive of the save data and gives it a name,this list,Files,inferred,2,0,fs:USER OpenArchive; fs:USER CloseArchive
 0012d26c,,,,,Files,inferred,0,1,fs:USER GetPriority
 0012d64c,,,,,"Threads, memory and synchronisation",inferred,2,0,svcGetSystemTick
 0012d6dc,,,,,"Threads, memory and synchronisation",inferred,0,1,
@@ -296,8 +296,8 @@ address,name,name_source,purpose,purpose_source,area,membership,calls_from_game,
 001379b4,,,,,Graphics,inferred,0,1,gsp::Gpu FlushDataCache
 00137a0c,,,,,Graphics,inferred,0,4,
 0013c100,FSUSER_GetPriority_WithSession,libctru,,,Files,confirmed,0,1,fs:USER GetPriority
-0013c120,,,,,Files,inferred,3,0,fs:USER ControlArchive
-0013c20c,,,,,Files,inferred,6,0,
+0013c120,,,makes the changes to the save data last,this list,Files,inferred,3,0,fs:USER ControlArchive
+0013c20c,,,takes back an archive's name and closes the archive,this list,Files,inferred,6,0,
 0013c47c,IRUSER_ClearSendBuffer_CheckResult?,Azahar,,,Input,confirmed,1,0,ir:USER ClearSendBuffer
 0013c4bc,,,,,Input,inferred,1,0,ir:USER ClearReceiveBuffer
 0013c524,LightLock_Unlock?,libctru,,,"Threads, memory and synchronisation",confirmed,0,3,svcArbitrateAddress
@@ -397,7 +397,7 @@ address,name,name_source,purpose,purpose_source,area,membership,calls_from_game,
 00149458,,,,,Graphics,inferred,0,3,
 0014c104,,,,,"Threads, memory and synchronisation",confirmed,0,0,svcBreak
 0014c210,svcBreak,libctru,,,"Threads, memory and synchronisation",confirmed,1,0,svcBreak
-001514d0,,,,,Files,inferred,2,0,fs:USER FormatSaveData
+001514d0,,,formats the save data,this list,Files,inferred,2,0,fs:USER FormatSaveData
 001515f4,FSUSER_GetPriority,libctru,,,Files,confirmed,0,1,fs:USER GetPriority
 0015162c,FSUSER_ControlArchive,libctru,,,Files,confirmed,0,1,fs:USER ControlArchive
 00151700,IRUSER_Disconnect,Azahar,,,Input,confirmed,0,1,ir:USER Disconnect
@@ -750,7 +750,7 @@ address,name,name_source,purpose,purpose_source,area,membership,calls_from_game,
 005d0c60,APT_PreloadLibraryApplet,Azahar,,,System services,confirmed,0,1,APT:U PreloadLibraryApplet
 005d0c98,APT_PrepareToStartLibraryApplet,libctru,,,System services,confirmed,0,1,APT:U PrepareToStartLibraryApplet
 0060af6c,,,,,Files,confirmed,0,0,fs file GetSize
-0060af8c,,,,,Files,confirmed,1,6,
+0060af8c,,,"returns a file's handle, and stops the game when it has none",mm3d-decomp,Files,confirmed,1,6,
 0061b8c0,,,,,Unknown,inferred,0,1,
 0061b930,,,,,Unknown,inferred,0,1,
 0061bb88,,,deletes frame buffers,this list,Graphics,inferred,1,0,

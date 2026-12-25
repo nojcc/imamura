@@ -8,7 +8,7 @@ struct Function {
     unsigned int address; // in the console's executable
     const char* name;     // or what is known about it
     const char* piece;    // the part of the library it belongs to
-    const char* provider; // the library function that does its work, or null when it only has a stand-in
+    const char* provider; // the library function that does its work, or null when there is none
 };
 
 const int kMaxRecordedArguments = 8;

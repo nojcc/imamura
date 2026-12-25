@@ -83,7 +83,8 @@ add_custom_command(
     DEPENDS tools/bindings.py src/bindings/functions.csv src/bindings/game_calls.cpp docs/3ds_functions.csv
             mm3d-decomp/config/us/functions.csv mm3d-decomp/config/us/matched.csv mm3d-decomp/symbols/functions.csv
     VERBATIM)
-add_library(bindings STATIC src/bindings/bindings.cpp src/bindings/game_calls.cpp src/bindings/stand_ins.cpp
+add_library(bindings STATIC src/bindings/bindings.cpp src/bindings/files.cpp src/bindings/game_calls.cpp
+    src/bindings/stand_ins.cpp
     "${IMAMURA_GENERATED_DIR}/function_table.inc" "${IMAMURA_GENERATED_DIR}/game_names.inc"
     "${IMAMURA_GENERATED_DIR}/stand_ins.inc")
 target_include_directories(bindings PUBLIC src PRIVATE "${IMAMURA_GENERATED_DIR}")

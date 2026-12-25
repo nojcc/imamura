@@ -71,6 +71,8 @@ at `0x15CC28` is matched code, which works for whole numbers.
 - `src/game/grezzo/class_0063b28c.cpp` hands out memory from a range it keeps as two `u32` addresses.
 - `src/game/grezzo/class_0063b314.cpp` and `free_flagged_object_4.cpp` keep an object's address in a `u32`, with a flag
   in the lowest bit, and free it from there.
+- `include/grezzo/class_0063acdc.h` declares an open file, `Unk13C184File`, with the address of the object that reads
+  it in a `u32`, again with a flag in the lowest bit. The functions that open and read a file with it are not matched.
 - The code that casts a pointer to a 32-bit integer does not compile: 42 files, in compile_report.md.
 
 **What breaks:** the upper half of the address is lost, and using the rest crashes.
