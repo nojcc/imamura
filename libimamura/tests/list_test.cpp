@@ -121,6 +121,50 @@ static void Numbers() {
     CHECK((state.fixedAttributes[3] == Vector{8, 7, 6, 5}));
 }
 
+// The tables of the lighting and the fog, and the numbers of 16 and 20 bits that the lights have
+static void Tables() {
+    for (float value : {0.0f, 1.0f, -1.0f, 0.5f, 400.0f, -0.0078125f, 1.0f / 8192}) {
+        CHECK(ReadFloat16(GetFloat16(value)) == value && ReadFloat20(GetFloat20(value)) == value);
+    }
+    CHECK(GetFloat16(1) == 0x3C00 && GetFloat16(-2) == 0xC000 && GetFloat20(1) == 0x3F000 && GetFloat20(-2) == 0xC0000);
+    CHECK(std::isinf(ReadFloat16(GetFloat16(70000))) && ReadFloat16(GetFloat16(1e-6f)) == 0);
+    CHECK(ReadFloat20(GetFloat20(70000)) == 70000);
+
+    State state;
+    CommandWriter list(kList, kRoom);
+    float light[kLightTableSize + 1] = {0.5f, 0.25f, 1, 1};
+    light[kLightTableSize] = 0.125f;
+    list.WriteLightTable(23, light);
+    float fog[kFogTableSize + 1] = {0.5f, 0.25f, 1, 1};
+    fog[kFogTableSize] = 0.125f;
+    list.WriteFogTable(fog);
+    Run(&state, list.Finish());
+    const LightTable& table = state.lightTables[23];
+    CHECK(table[0] == (0x800 | 512 << 12 | 1 << 23) && table[1] == (0x400 | 1536 << 12));
+    CHECK(table[2] == 0xFFF && table[3] == (0xFFF | 0x7FF << 12 | 1 << 23) && table[4] == 0);
+    CHECK(table[255] == 256 << 12);
+    CHECK(state.fogTable[0] == (1024 << 13 | 0x1E00) && state.fogTable[1] == (512 << 13 | 1536));
+    CHECK(state.fogTable[2] == 0x7FF << 13 && state.fogTable[3] == (0x7FF << 13 | 0x1800));
+    CHECK(state.fogTable[127] == 256);
+
+    // The chip goes on at the start of the same table. All eight registers for the data do the same.
+    CommandWriter next(kList, kRoom);
+    next.Write(kLightTableIndex, 2 << 8 | 255);
+    const unsigned values[] = {1, 2, 3};
+    next.WriteFollowing(kLightTable + 5, values, 3);
+    next.Write(kFogTableIndex, 127);
+    next.WriteFollowing(kFogTable + 5, values, 3);
+    Run(&state, next.Finish());
+    CHECK(state.lightTables[2][255] == 1 && state.lightTables[2][0] == 2 && state.lightTables[2][1] == 3);
+    CHECK(state.lightTables[3][0] == 0);
+    CHECK(state.fogTable[127] == 1 && state.fogTable[0] == 2 && state.fogTable[1] == 3);
+
+    CommandWriter wrong(kList, kRoom);
+    wrong.Write(kLightTableIndex, 24 << 8);
+    wrong.Write(kLightTable, 1);
+    Refuse(wrong.Finish(), "no light table 24");
+}
+
 static void Jumps() {
     // The first list runs the second one, which jumps back to the rest of the first. The game uses lists this way.
     const unsigned second = kVideoMemory + 0x100;
@@ -267,7 +311,7 @@ static void ShaderFiles() {
 
 int main(int argc, char** argv) {
     const TestCase cases[] = {{"memory", Memory}, {"registers", Registers}, {"long_commands", LongCommands},
-                              {"numbers", Numbers}, {"jumps", Jumps}, {"damaged", Damaged},
+                              {"numbers", Numbers}, {"tables", Tables}, {"jumps", Jumps}, {"damaged", Damaged},
                               {"shader_files", ShaderFiles}};
     return RunCase(cases, argc, argv);
 }

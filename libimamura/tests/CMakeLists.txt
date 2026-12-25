@@ -20,14 +20,17 @@ add_cases(input_test keys taps circle_pad mouse focus map map_mistakes controlle
 add_cases(motion_test turns level drift zero_play steep mouse pause)
 add_cases(audio_test blocks silence tone limit replace rate missing)
 add_cases(device_test clear triangle)
-add_cases(list_test memory registers long_commands numbers jumps damaged shader_files)
-add_cases(draw_state_test pictures textures tests missing vertex_kinds indices vertices_outside)
+add_cases(list_test memory registers long_commands numbers tables jumps damaged shader_files)
+add_cases(draw_state_test pictures textures lighting fog tests missing vertex_kinds indices separate_vertices
+    vertices_outside)
 add_cases(program_test instructions registers flow jumps refused metal)
 add_cases(draw_test instructions multiply_add infinity addresses conditions calls loops jumps outputs
     stage_operations stage_operands stage_sources buffer blending alpha_test depth_test stencil_test culling
     areas clipping coordinates filters levels transfer memory indices missing refused)
+add_cases(light_test diffuse rotations highlights table_sides second_highlight alphas narrowing places spots
+    bumps tables_of_draws fog)
 add_cases(image_test hash files refused unsafe_names damaged)
-foreach(program device_test list_test draw_state_test program_test draw_test image_test video_test input_test motion_test audio_test)
+foreach(program device_test list_test draw_state_test program_test draw_test light_test image_test video_test input_test motion_test audio_test)
     target_include_directories(${program} PRIVATE ../src)
     target_link_libraries(${program} PRIVATE SDL3::SDL3-static)
 endforeach()

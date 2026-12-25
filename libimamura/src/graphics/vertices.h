@@ -19,4 +19,7 @@ struct Vertices {
 // reason, when a part is not in the graphics memory.
 bool ReadVertices(const State& state, bool isIndexed, Vertices* vertices, std::string* error);
 
+// Gives each triangle three vertices of its own, one after the other.
+void SeparateVertices(Vertices* vertices);
+
 } // namespace Imamura::Graphics

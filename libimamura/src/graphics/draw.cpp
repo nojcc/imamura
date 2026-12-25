@@ -162,7 +162,7 @@ SDL_GPUTexture* CreateTexture(SDL_GPUTextureFormat format, SDL_GPUTextureUsageFl
     return SDL_CreateGPUTexture(GetDevice(), &description);
 }
 
-SDL_GPUShader* CreateShader(const char* text, const char* function, SDL_GPUShaderStage stage) {
+SDL_GPUShader* CreateShader(const char* text, const char* function, SDL_GPUShaderStage stage, Uint32 bufferCount) {
     SDL_GPUShaderCreateInfo description{};
     description.code = reinterpret_cast<const Uint8*>(text);
     description.code_size = std::strlen(text);
@@ -170,6 +170,7 @@ SDL_GPUShader* CreateShader(const char* text, const char* function, SDL_GPUShade
     description.format = SDL_GPU_SHADERFORMAT_MSL;
     description.stage = stage;
     description.num_uniform_buffers = 1;
+    description.num_storage_buffers = bufferCount;
     description.num_samplers = stage == SDL_GPU_SHADERSTAGE_FRAGMENT ? kTextureCount : 0;
     return SDL_CreateGPUShader(GetDevice(), &description);
 }
@@ -262,12 +263,18 @@ public:
             !FindPicture(settings.depthAddress, settings, true) || !FindTextures(settings, &draw)) {
             return false;
         }
-        const VertexShader* shader = FindVertexShader(vertices.inputs);
+        const bool isLit = settings.lighting.lightCount > 0;
+        if (isLit) {
+            SeparateVertices(&vertices);
+        }
+        const VertexShader* shader = FindVertexShader(vertices.inputs, isLit);
         draw.pipeline = shader ? FindPipeline(settings, *shader) : nullptr;
         if (!draw.pipeline) {
             return false;
         }
         SetNumbers(settings, &draw);
+        SetTables(settings, &draw.pixelData);
+        draw.vertexData.firstVertex = static_cast<unsigned>(m_vertices.size());
         draw.firstVertex = static_cast<unsigned>(m_vertices.size());
         draw.firstIndex = static_cast<unsigned>(m_indices.size());
         draw.indexCount = static_cast<unsigned>(vertices.indices.size());
@@ -281,19 +288,23 @@ public:
     bool Finish(std::string* error) {
         if (!m_draws.empty()) {
             SDL_GPUBuffer* vertices =
-                CreateBuffer(m_vertices.data(), m_vertices.size() * sizeof(Vector), SDL_GPU_BUFFERUSAGE_VERTEX);
+                CreateBuffer(m_vertices.data(), m_vertices.size() * sizeof(Vector),
+                             SDL_GPU_BUFFERUSAGE_VERTEX | SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
             SDL_GPUBuffer* indices =
                 CreateBuffer(m_indices.data(), m_indices.size() * sizeof(unsigned), SDL_GPU_BUFFERUSAGE_INDEX);
+            SDL_GPUBuffer* tables = CreateBuffer(m_tables.data(), m_tables.size() * sizeof(unsigned),
+                                                 SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
             SDL_GPUCommandBuffer* commands =
-                vertices && indices ? SDL_AcquireGPUCommandBuffer(GetDevice()) : nullptr;
+                vertices && indices && tables ? SDL_AcquireGPUCommandBuffer(GetDevice()) : nullptr;
             if (commands) {
-                RunDraws(commands, vertices, indices);
+                RunDraws(commands, vertices, indices, tables);
             }
             if (!commands || !SDL_SubmitGPUCommandBuffer(commands)) {
                 Fail("the graphics card refused the draws");
             }
             SDL_ReleaseGPUBuffer(GetDevice(), vertices);
             SDL_ReleaseGPUBuffer(GetDevice(), indices);
+            SDL_ReleaseGPUBuffer(GetDevice(), tables);
         }
         *error = m_error;
         return m_error.empty();
@@ -441,9 +452,10 @@ private:
         return sampler;
     }
 
-    const VertexShader* FindVertexShader(unsigned inputs) {
+    const VertexShader* FindVertexShader(unsigned inputs, bool isLit) {
         const auto& registers = state.registers;
-        std::vector<unsigned> key = {inputs, registers[kProgramStart] & 0xFFFF, registers[kOutputMask] & 0xFFFF};
+        std::vector<unsigned> key = {inputs | (isLit ? 1u << kProgramInputs : 0), registers[kProgramStart] & 0xFFFF,
+                                     registers[kOutputMask] & 0xFFFF};
         const unsigned outputCount = std::min(registers[kOutputCount] & 7, 7u);
         const std::vector<unsigned> outputs(&registers[kOutputCount + 1], &registers[kOutputCount + 1] + outputCount);
         key.insert(key.end(), outputs.begin(), outputs.end());
@@ -457,8 +469,9 @@ private:
         if (!DecodeProgram(state, key[1], &program, &m_error)) {
             return nullptr;
         }
-        const std::string text = WriteMetalVertexProgram(program, key[2], outputs, inputs);
-        SDL_GPUShader* shader = CreateShader(text.c_str(), kMetalVertexFunction, SDL_GPU_SHADERSTAGE_VERTEX);
+        const std::string text = WriteMetalVertexProgram(program, key[2], outputs, inputs, isLit);
+        SDL_GPUShader* shader =
+            CreateShader(text.c_str(), kMetalVertexFunction, SDL_GPU_SHADERSTAGE_VERTEX, isLit ? 1 : 0);
         if (!shader) {
             Fail("a vertex program could not be translated");
             return nullptr;
@@ -469,7 +482,7 @@ private:
     SDL_GPUGraphicsPipeline* FindPipeline(const Settings& settings, const VertexShader& shader) {
         if (!drawings.pixelShader) {
             drawings.pixelShader =
-                CreateShader(GetMetalPixelProgram(), kMetalPixelFunction, SDL_GPU_SHADERSTAGE_FRAGMENT);
+                CreateShader(GetMetalPixelProgram(), kMetalPixelFunction, SDL_GPU_SHADERSTAGE_FRAGMENT, 1);
         }
         const auto number = [](auto value) { return static_cast<unsigned>(value); };
         const std::uintptr_t shaderNumber = reinterpret_cast<std::uintptr_t>(shader.shader);
@@ -590,6 +603,41 @@ private:
         }
         pixel.alphaCompare = static_cast<unsigned>(settings.alphaCompare);
         pixel.alphaReference = static_cast<unsigned>(settings.alphaReference);
+        pixel.lighting = settings.lighting;
+        pixel.fog = settings.fog;
+    }
+
+    // Finds the tables that a draw uses.
+    void SetTables(const Settings& settings, PixelData* data) {
+        const LightingSettings& lighting = settings.lighting;
+        const auto add = [&](int table) { data->lightTables[table] = FindTable(table, state.lightTables[table]); };
+        for (int use : {kHighlight0, kHighlight1, kFresnel, kReflectBlue, kReflectGreen, kReflectRed}) {
+            if (lighting.lightCount > 0 && lighting.tables[use].isOn) {
+                add(use); // these have the same number as their tables
+            }
+        }
+        for (unsigned i = 0; i < lighting.lightCount; i++) {
+            const int number = static_cast<int>(lighting.lights[i].number);
+            if (lighting.lights[i].hasSpot) {
+                add(kSpotTable0 + number);
+            }
+            if (lighting.lights[i].hasDistance) {
+                add(kDistanceTable0 + number);
+            }
+        }
+        if (settings.fog.isOn) {
+            data->fogTable = FindTable(kLightTableCount, state.fogTable);
+        }
+    }
+
+    // Returns where a table starts in the ones of all draws. One that is as it was at the last draw is there already.
+    template <std::size_t N> unsigned FindTable(int number, const std::array<unsigned, N>& table) {
+        unsigned& start = m_tableStarts[static_cast<std::size_t>(number)];
+        if (start == 0 || !std::equal(table.begin(), table.end(), &m_tables[start])) {
+            start = static_cast<unsigned>(m_tables.size());
+            m_tables.insert(m_tables.end(), table.begin(), table.end());
+        }
+        return start;
     }
 
     // Starts drawing to a pair of pictures, with the values their memory was filled with if that is new.
@@ -619,7 +667,8 @@ private:
         return SDL_BeginGPURenderPass(commands, &colorTarget, 1, &depthTarget);
     }
 
-    void RunDraws(SDL_GPUCommandBuffer* commands, SDL_GPUBuffer* vertices, SDL_GPUBuffer* indices) {
+    void RunDraws(SDL_GPUCommandBuffer* commands, SDL_GPUBuffer* vertices, SDL_GPUBuffer* indices,
+                  SDL_GPUBuffer* tables) {
         SDL_GPURenderPass* pass = nullptr;
         const Draw* last = nullptr;
         for (const Draw& draw : m_draws) {
@@ -635,6 +684,8 @@ private:
             const SDL_GPUBufferBinding binding{vertices, draw.firstVertex * static_cast<Uint32>(sizeof(Vector))};
             SDL_BindGPUGraphicsPipeline(pass, draw.pipeline);
             SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
+            SDL_BindGPUVertexStorageBuffers(pass, 0, &vertices, 1);
+            SDL_BindGPUFragmentStorageBuffers(pass, 0, &tables, 1);
             SDL_BindGPUFragmentSamplers(pass, 0, draw.textures, kTextureCount);
             SDL_SetGPUViewport(pass, &draw.viewport);
             SDL_SetGPUScissor(pass, &draw.scissor);
@@ -650,6 +701,8 @@ private:
     std::vector<Draw> m_draws;
     std::vector<Vector> m_vertices;
     std::vector<unsigned> m_indices;
+    std::vector<unsigned> m_tables{0}; // starts with a gap, so that none is at 0
+    std::array<unsigned, kLightTableCount + 1> m_tableStarts{}; // that of the fog is the last one
     std::string m_error;
 };
 

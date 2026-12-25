@@ -4,6 +4,7 @@
 #include <bit>
 #include <cstdint>
 #include <cstring>
+#include <utility>
 
 #include "imamura/commands.h"
 
@@ -189,6 +190,19 @@ bool ReadVertices(const State& state, bool isIndexed, Vertices* vertices, std::s
     }
     vertices->indices = SeparateTriangles(order, registers[kTriangles] >> 8 & 3);
     return true;
+}
+
+void SeparateVertices(Vertices* vertices) {
+    const auto size = static_cast<std::size_t>(std::popcount(vertices->inputs));
+    std::vector<Vector> values;
+    values.reserve(vertices->indices.size() * size);
+    for (unsigned& index : vertices->indices) {
+        const auto first = vertices->values.begin() + static_cast<std::ptrdiff_t>(index * size);
+        values.insert(values.end(), first, first + static_cast<std::ptrdiff_t>(size));
+        index = static_cast<unsigned>(&index - vertices->indices.data());
+    }
+    vertices->values = std::move(values);
+    vertices->count = static_cast<int>(vertices->indices.size());
 }
 
 } // namespace Imamura::Graphics

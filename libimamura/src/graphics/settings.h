@@ -76,6 +76,55 @@ struct StageSettings {
     unsigned scales;
 };
 
+// What the lighting looks up in a table, in the order the registers have them
+enum LightTableUse { kHighlight0, kHighlight1, kSpot, kFresnel, kReflectBlue, kReflectGreen, kReflectRed };
+
+constexpr int kLightCountMaximum = 8;
+constexpr int kLightTableUseCount = 7;
+constexpr int kSpotTable0 = 8; // each light has one for its cone, and one for how far it reaches
+constexpr int kDistanceTable0 = 16;
+
+struct LightTableSettings {
+    unsigned isOn;
+    unsigned isOneSided; // from 0 to 1 over the whole table, instead of from -1 to 1
+    unsigned input;      // which angle, as the registers have it
+    float scale;
+};
+
+struct LightSettings {
+    float highlights[2][3];
+    float diffuse[3];
+    float ambient[3];
+    float place[3]; // as the camera sees it, or the direction to a light that has none
+    float spotDirection[3];
+    unsigned number; // of the chip's eight
+    unsigned isDirectional;
+    unsigned isTwoSided;
+    unsigned narrowsHighlights[2];
+    unsigned hasSpot;
+    unsigned hasDistance;
+    float distanceBias;
+    float distanceScale;
+};
+
+struct LightingSettings {
+    unsigned lightCount; // 0 when no stage uses the lighting
+    LightSettings lights[kLightCountMaximum];
+    LightTableSettings tables[kLightTableUseCount];
+    float ambient[3];
+    unsigned hasBumpMap;
+    unsigned bumpTexture;
+    unsigned readsBumpDepth; // and does not work it out from the other two parts
+    unsigned hidesHighlights; // on the side that faces away from the light
+    unsigned setsAlphas[2]; // that of the diffuse light and that of the highlights
+};
+
+struct FogSettings {
+    unsigned isOn;
+    unsigned isTurned; // the table starts with the farthest depth
+    float color[3];
+};
+
 struct Settings {
     // The pictures drawn to. The first row in memory is the one at the top.
     unsigned colorAddress;
@@ -104,6 +153,8 @@ struct Settings {
     std::array<StageSettings, kStageCount> stages;
     unsigned bufferUpdates; // bits 0 to 3 for the colour after the first four stages, 4 to 7 for the alpha
     unsigned bufferColor;
+    LightingSettings lighting;
+    FogSettings fog;
 
     Compare alphaCompare; // kAlways without an alpha test
     int alphaReference;

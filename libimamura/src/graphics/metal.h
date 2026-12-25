@@ -21,6 +21,8 @@ struct VertexData {
     float depthOffset;
     unsigned hasClippingPlane;
     Vector clippingPlane;
+    unsigned firstVertex; // in the vertices of all draws, in numbers of four floats
+    unsigned padding[3];
 };
 
 // The data the pixel program gets
@@ -33,14 +35,19 @@ struct PixelData {
     float levelBiases[kTextureCount];
     unsigned alphaCompare;
     unsigned alphaReference;
+    LightingSettings lighting;
+    FogSettings fog;
+    unsigned lightTables[kLightTableCount]; // where each one starts in the tables of all draws
+    unsigned fogTable;
 };
 
 // Writes a vertex program. The outputs have a value for each output of the program that is on, in the form of the
 // registers after kOutputCount, and the mask says which are on. Of the inputs, only the ones with a bit get a value.
+// A program for lit triangles needs separate vertices, and the vertices of all draws in its second buffer.
 std::string WriteMetalVertexProgram(const Program& program, unsigned outputMask, const std::vector<unsigned>& outputs,
-                                    unsigned inputs);
+                                    unsigned inputs, bool isLit);
 
-// The one program that colours the pixels of every draw
+// The one program that colours the pixels of every draw. It has the tables of all draws in its second buffer.
 const char* GetMetalPixelProgram();
 
 } // namespace Imamura::Graphics

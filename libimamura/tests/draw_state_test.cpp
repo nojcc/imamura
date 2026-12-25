@@ -2,7 +2,9 @@
 #include "graphics/settings.h"
 #include "graphics/vertices.h"
 
+#include <algorithm>
 #include <cstdint>
+#include <iterator>
 
 #include "imamura/commands.h"
 #include "test.h"
@@ -95,6 +97,83 @@ static void Textures() {
     CHECK(settings.textures[0].isOn && !settings.textures[2].isOn);
 }
 
+static bool IsColor(const float (&color)[3], int red, int green, int blue) {
+    return color[0] == static_cast<float>(red) / 255 && color[1] == static_cast<float>(green) / 255 &&
+           color[2] == static_cast<float>(blue) / 255;
+}
+
+static void Lighting() {
+    State state = MakeState();
+    auto& registers = state.registers;
+    registers[kStage0] = 0x000F0001;
+    registers[kPixelLighting] = 1;
+    registers[kAmbientLight] = 1 << 20 | 2 << 10 | 3;
+    registers[kLightCount] = 1;
+    registers[kLightOrder] = 0x57;
+    registers[kLighting] = 0b01 << 2 | 4 << 4 | 1 << 22 | 1 << 27 | 1 << 28 | 1 << 30;
+    registers[kLightingOff] = 1 << 13 | 1 << 17 | 1 << 21 | 1u << 31;
+    registers[kLightTableSigns] = 1 << 1 | 1 << 25;
+    registers[kLightTableInputs] = 2 | 4 << 8 | 3 << 24;
+    registers[kLightTableScales] = 7 | 3 << 24;
+    const unsigned light[] = {10 << 20 | 20 << 10 | 30, 40 << 20, 255 << 10, 7,
+                              GetFloat16(1.5f) | GetFloat16(-2) << 16, GetFloat16(0.25f), 0x1801 | 2047 << 16, 0x1FFF, 0,
+                              0b0110, GetFloat20(-0.5f), GetFloat20(3)};
+    std::copy(std::begin(light), std::end(light), &registers[kLight0 + 0x50]);
+    registers[kLight0 + 0x79] = 0b1001;
+
+    Settings settings;
+    CHECK(ReadSettings(state, &settings).empty());
+    const LightingSettings& lighting = settings.lighting;
+    CHECK(lighting.lightCount == 2 && IsColor(lighting.ambient, 1, 2, 3));
+    CHECK(lighting.hasBumpMap && lighting.bumpTexture == 1 && lighting.readsBumpDepth && lighting.hidesHighlights);
+    CHECK(lighting.setsAlphas[0] && !lighting.setsAlphas[1]);
+    const LightTableSettings& first = lighting.tables[kHighlight0];
+    CHECK(first.isOn && !first.isOneSided && first.input == 2 && first.scale == 0.5f);
+    CHECK(!lighting.tables[kHighlight1].isOn);
+    CHECK(lighting.tables[kSpot].isOn && lighting.tables[kSpot].isOneSided && lighting.tables[kSpot].input == 4);
+    CHECK(!lighting.tables[kFresnel].isOn); // this kind of lighting does not have it
+    CHECK(lighting.tables[kReflectBlue].isOn && !lighting.tables[kReflectGreen].isOn);
+    const LightTableSettings& red = lighting.tables[kReflectRed];
+    CHECK(red.isOn && !red.isOneSided && red.input == 3 && red.scale == 8);
+
+    const LightSettings& seventh = lighting.lights[0];
+    CHECK(seventh.number == 7 && seventh.isDirectional && !seventh.isTwoSided && seventh.hasSpot);
+    CHECK(!seventh.hasDistance && !seventh.narrowsHighlights[0] && seventh.narrowsHighlights[1]);
+    const LightSettings& fifth = lighting.lights[1];
+    CHECK(fifth.number == 5 && !fifth.isDirectional && fifth.isTwoSided && !fifth.hasSpot && fifth.hasDistance);
+    CHECK(fifth.narrowsHighlights[0] && !fifth.narrowsHighlights[1]);
+    CHECK(IsColor(fifth.highlights[0], 10, 20, 30) && IsColor(fifth.highlights[1], 40, 0, 0));
+    CHECK(IsColor(fifth.diffuse, 0, 255, 0) && IsColor(fifth.ambient, 0, 0, 7));
+    CHECK(fifth.place[0] == 1.5f && fifth.place[1] == -2 && fifth.place[2] == 0.25f);
+    CHECK(fifth.spotDirection[0] == -1 && fifth.spotDirection[1] == 1 && fifth.spotDirection[2] == -1.f / 2047);
+    CHECK(fifth.distanceBias == -0.5f && fifth.distanceScale == 3);
+
+    // A texture that only the lighting uses is on.
+    registers[kTexturesOn] = 0b011;
+    CHECK(ReadSettings(state, &settings).empty());
+    CHECK(!settings.textures[0].isOn && settings.textures[1].isOn);
+
+    // Either register turns the lighting off, and so does a draw that does not use it.
+    registers[kPixelLightingOff] = 1;
+    CHECK(ReadSettings(state, &settings).empty() && settings.lighting.lightCount == 0);
+    CHECK(!settings.textures[1].isOn);
+    registers[kPixelLightingOff] = 0;
+    registers[kStage0] = 0x000F000F;
+    CHECK(ReadSettings(state, &settings).empty() && settings.lighting.lightCount == 0);
+}
+
+static void Fog() {
+    State state = MakeState();
+    state.registers[kFogColor] = 1 | 2 << 8 | 3 << 16;
+    Settings settings;
+    CHECK(ReadSettings(state, &settings).empty() && !settings.fog.isOn);
+    state.registers[kStageBuffer] = 5;
+    CHECK(ReadSettings(state, &settings).empty() && settings.fog.isOn && !settings.fog.isTurned);
+    CHECK(settings.fog.color[0] == 1 && settings.fog.color[1] == 2 && settings.fog.color[2] == 3);
+    state.registers[kStageBuffer] = 5 | 1 << 16;
+    CHECK(ReadSettings(state, &settings).empty() && settings.fog.isOn && settings.fog.isTurned);
+}
+
 static void Tests() {
     State state = MakeState();
     auto& registers = state.registers;
@@ -134,13 +213,15 @@ static void Tests() {
 }
 
 static void Missing() {
-    const State plain = MakeState();
+    State plain = MakeState();
+    plain.registers[kPixelLighting] = 1;
+    plain.registers[kLighting] = 1; // with shadows, which are missing
     const auto with = [&](unsigned id, unsigned value) {
         State state = plain;
         state.registers[id] = value;
         return state;
     };
-    CHECK(IsMissing(with(kStageBuffer, 5), "fog"));
+    CHECK(IsMissing(with(kStageBuffer, 7), "gas"));
     CHECK(IsMissing(with(kDepthKind, 0), "depth times w"));
     CHECK(IsMissing(with(kGeometryStage, 2), "geometry"));
     CHECK(IsMissing(with(kColorOperation, 3), "shadow"));
@@ -160,6 +241,15 @@ static void Missing() {
     CHECK(ReadSettings(state, &settings).empty());
     state.registers[kStage3 + 2] = 4;
     CHECK(IsMissing(state, "lighting"));
+
+    state = with(kStage0, 0x000F0001);
+    state.registers[kLighting] = 2 << 28;
+    CHECK(IsMissing(state, "tangents"));
+    state.registers[kLighting] = 8 << 4;
+    state.registers[kLightTableInputs] = 5;
+    CHECK(IsMissing(state, "tangents"));
+    state.registers[kLightingOff] = 1 << 16; // and the table is off
+    CHECK(ReadSettings(state, &settings).empty());
 
     state = with(kStage0, 0x000F0003);
     state.registers[kTexturesOn] = 1;
@@ -256,6 +346,17 @@ static void Indices() {
     }
 }
 
+static void Separate() {
+    Vertices vertices;
+    vertices.inputs = 0b101;
+    vertices.count = 4;
+    vertices.values = {{0}, {1}, {10}, {11}, {20}, {21}, {30}, {31}};
+    vertices.indices = {3, 0, 1, 1, 0, 2};
+    SeparateVertices(&vertices);
+    CHECK(vertices.count == 6 && (vertices.indices == std::vector<unsigned>{0, 1, 2, 3, 4, 5}));
+    CHECK((vertices.values == std::vector<Vector>{{30}, {31}, {0}, {1}, {10}, {11}, {10}, {11}, {0}, {1}, {20}, {21}}));
+}
+
 static void VerticesOutside() {
     const State state = MakeVertices();
     const auto refuses = [&](unsigned id, unsigned value, bool isIndexed, const char* reason) {
@@ -275,8 +376,9 @@ static void VerticesOutside() {
 }
 
 int main(int argc, char** argv) {
-    const TestCase cases[] = {{"pictures", Pictures}, {"textures", Textures}, {"tests", Tests}, {"missing", Missing},
-                              {"vertex_kinds", VertexKinds}, {"indices", Indices},
+    const TestCase cases[] = {{"pictures", Pictures}, {"textures", Textures}, {"lighting", Lighting},
+                              {"fog", Fog}, {"tests", Tests}, {"missing", Missing}, {"vertex_kinds", VertexKinds},
+                              {"indices", Indices}, {"separate_vertices", Separate},
                               {"vertices_outside", VerticesOutside}};
     return RunCase(cases, argc, argv);
 }

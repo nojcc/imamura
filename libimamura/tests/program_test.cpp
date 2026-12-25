@@ -243,7 +243,8 @@ static void Metal() {
     builder.AddFlow(kEnd);
     const Program program = Decode(builder);
     // The second output that is on is number 2. Its parts are for the position's x and w and the colour's red.
-    std::string text = Graphics::WriteMetalVertexProgram(program, 0b101, {0x1F1F1F1F, 0x1F080300}, 1u << 6 | 1u << 7);
+    std::string text = Graphics::WriteMetalVertexProgram(program, 0b101, {0x1F1F1F1F, 0x1F080300}, 1u << 6 | 1u << 7,
+                                                         false);
     CHECK(Has(text, "s.r[3].xw = (Multiply((-data.constants[4].yzwx), s.v[6])).xw;"));
     CHECK(Has(text, "s.o[2] = s.r[3];") && Has(text, "return true;"));
     CHECK(Has(text, "float4 v6 [[attribute(6)]]") && !Has(text, "attribute(7)")); // the program does not read it
@@ -253,7 +254,7 @@ static void Metal() {
     CHECK(Has(Graphics::GetMetalPixelProgram(), "fragment float4 ColorPixel("));
 
     // An input that the vertices do not have is 0.
-    text = Graphics::WriteMetalVertexProgram(program, 0, {}, 0);
+    text = Graphics::WriteMetalVertexProgram(program, 0, {}, 0, false);
     CHECK(!Has(text, "stage_in"));
 }
 

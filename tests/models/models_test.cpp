@@ -453,9 +453,9 @@ static void Refused() {
     other.materials[0].hasFog = true;
     CHECK(viewer.Load(MakeFolder("refused", other) / "romfs") ==
           "the model needs fog, which this program does not have");
-    // Lighting that no stage uses does not matter. A stage that does is left to the library to name.
+    // What the library does not have is left to it to name.
     other = builder;
-    other.materials[0].stages[0].sources[0] = 0x6210;
+    other.materials[0].stages[0].sources[0] = 0x84C3; // a procedural texture
     CHECK(viewer.Load(MakeFolder("refused", other) / "romfs") == "the model can't be drawn");
 }
 

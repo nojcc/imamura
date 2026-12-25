@@ -13,6 +13,18 @@ namespace {
 constexpr unsigned kMaximumWords = 0x1000000;
 constexpr unsigned kIsFloat32 = 0x80000000;
 
+float UnpackFloat(unsigned bits, int exponentBits, int fractionBits) {
+    const unsigned highest = (1u << exponentBits) - 1;
+    const unsigned sign = bits >> (exponentBits + fractionBits) & 1;
+    const unsigned exponent = bits >> fractionBits & highest;
+    const unsigned fraction = bits & ((1u << fractionBits) - 1);
+    if (exponent == 0 && fraction == 0) {
+        return sign ? -0.0f : 0.0f;
+    }
+    const unsigned exponent32 = exponent == highest ? 0xFF : exponent + 127 - highest / 2;
+    return std::bit_cast<float>(sign << 31 | exponent32 << 23 | fraction << (23 - fractionBits));
+}
+
 class ListRunner {
 public:
     ListRunner(State* state, const DrawFunction& draw, std::string* error)
@@ -115,6 +127,13 @@ private:
         if (id >= kDescriptors && id < kDescriptors + 8) {
             return AddProgramWord(m_state.descriptors, m_registers[kDescriptorIndex], value, "operand descriptors");
         }
+        if (id >= kLightTable && id < kLightTable + 8) {
+            return AddLightTableEntry(value);
+        }
+        if (id >= kFogTable && id < kFogTable + 8) {
+            unsigned& index = m_registers[kFogTableIndex];
+            m_state.fogTable[index++ % kFogTableSize] = value;
+        }
         return true;
     }
 
@@ -163,6 +182,18 @@ private:
         return true;
     }
 
+    // After the last entry of a table comes its first one again.
+    bool AddLightTableEntry(unsigned value) {
+        unsigned& index = m_registers[kLightTableIndex];
+        const unsigned table = index >> 8 & 0x1F;
+        if (table >= kLightTableCount) {
+            return Fail("there is no light table %u", table);
+        }
+        m_state.lightTables[table][index & 0xFF] = value;
+        index = (index & ~0xFFu) | ((index + 1) & 0xFF);
+        return true;
+    }
+
     template <std::size_t N>
     bool AddProgramWord(std::array<unsigned, N>& words, unsigned& index, unsigned value, const char* what) {
         if (index >= N) {
@@ -190,15 +221,16 @@ private:
 
 } // namespace
 
+float ReadFloat16(unsigned bits) {
+    return UnpackFloat(bits, 5, 10);
+}
+
+float ReadFloat20(unsigned bits) {
+    return UnpackFloat(bits, 7, 12);
+}
+
 float ReadFloat24(unsigned bits) {
-    const unsigned sign = bits >> 23 & 1;
-    const unsigned exponent = bits >> 16 & 0x7F;
-    const unsigned fraction = bits & 0xFFFF;
-    if (exponent == 0 && fraction == 0) {
-        return sign ? -0.0f : 0.0f;
-    }
-    const unsigned exponent32 = exponent == 0x7F ? 0xFF : exponent - 63 + 127;
-    return std::bit_cast<float>(sign << 31 | exponent32 << 23 | fraction << 7);
+    return UnpackFloat(bits, 7, 16);
 }
 
 bool RunList(State* state, unsigned address, unsigned size, const DrawFunction& draw, std::string* error) {

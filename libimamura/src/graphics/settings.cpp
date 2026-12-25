@@ -101,6 +101,79 @@ void ReadStages(const State& state, Settings* settings) {
     settings->bufferColor = registers[kStageBufferColor];
 }
 
+void ReadColor(unsigned value, float (&color)[3]) {
+    for (int i = 0; i < 3; i++) {
+        color[i] = static_cast<float>(GetBits(value, 20 - 10 * i, 10)) / 255;
+    }
+}
+
+// Whether a kind of lighting has a table for a use at all
+bool HasTable(unsigned lighting, int use) {
+    constexpr unsigned kWithout[kLightTableUseCount] = {1 << 1, 1 << 0 | 1 << 1 | 1 << 5, 1 << 2 | 1 << 3,
+                                                        1 << 0 | 1 << 2 | 1 << 4, 0, 0, 1 << 3};
+    if (use == kReflectBlue || use == kReflectGreen) {
+        return lighting == 4 || lighting == 5 || lighting == 8;
+    }
+    return !(kWithout[use] >> lighting & 1);
+}
+
+void ReadLighting(const State& state, LightingSettings* lighting) {
+    const auto& registers = state.registers;
+    const unsigned kinds = registers[kLighting];
+    const unsigned off = registers[kLightingOff];
+    const unsigned kind = GetBits(kinds, 4, 4);
+    lighting->lightCount = GetBits(registers[kLightCount], 0, 3) + 1;
+    lighting->hasBumpMap = GetBits(kinds, 28, 2) == 1;
+    lighting->bumpTexture = std::min(GetBits(kinds, 22, 2), kTextureCount - 1u);
+    lighting->readsBumpDepth = GetBits(kinds, 30, 1);
+    lighting->hidesHighlights = GetBits(kinds, 27, 1);
+    lighting->setsAlphas[0] = GetBits(kinds, 2, 1);
+    lighting->setsAlphas[1] = GetBits(kinds, 3, 1);
+    ReadColor(registers[kAmbientLight], lighting->ambient);
+
+    for (int i = 0; i < kLightTableUseCount; i++) {
+        constexpr int kOffBits[kLightTableUseCount] = {16, 17, -1, 19, 22, 21, 20}; // the lights have their own for spots
+        constexpr float kScales[8] = {1, 2, 4, 8, 0, 0, 0.25f, 0.5f};
+        lighting->tables[i] = {HasTable(kind, i) && (kOffBits[i] < 0 || !GetBits(off, kOffBits[i], 1)),
+                               !GetBits(registers[kLightTableSigns], 4 * i + 1, 1),
+                               GetBits(registers[kLightTableInputs], 4 * i, 3),
+                               kScales[GetBits(registers[kLightTableScales], 4 * i, 3)]};
+    }
+    for (unsigned i = 0; i < lighting->lightCount; i++) {
+        const unsigned number = GetBits(registers[kLightOrder], static_cast<int>(4 * i), 3);
+        const unsigned* values = &registers[kLight0 + 0x10 * number];
+        LightSettings& light = lighting->lights[i];
+        light.number = number;
+        ReadColor(values[0], light.highlights[0]);
+        ReadColor(values[1], light.highlights[1]);
+        ReadColor(values[2], light.diffuse);
+        ReadColor(values[3], light.ambient);
+        light.place[0] = ReadFloat16(GetBits(values[4], 0, 16));
+        light.place[1] = ReadFloat16(GetBits(values[4], 16, 16));
+        light.place[2] = ReadFloat16(GetBits(values[5], 0, 16));
+        light.spotDirection[0] = static_cast<float>(GetSignedBits(values[6], 0, 13)) / 2047;
+        light.spotDirection[1] = static_cast<float>(GetSignedBits(values[6], 16, 13)) / 2047;
+        light.spotDirection[2] = static_cast<float>(GetSignedBits(values[7], 0, 13)) / 2047;
+        light.isDirectional = GetBits(values[9], 0, 1);
+        light.isTwoSided = GetBits(values[9], 1, 1);
+        light.narrowsHighlights[0] = GetBits(values[9], 2, 1);
+        light.narrowsHighlights[1] = GetBits(values[9], 3, 1);
+        light.hasSpot = lighting->tables[kSpot].isOn && !GetBits(off, static_cast<int>(8 + number), 1);
+        light.hasDistance = !GetBits(off, static_cast<int>(24 + number), 1);
+        light.distanceBias = ReadFloat20(GetBits(values[10], 0, 20));
+        light.distanceScale = ReadFloat20(GetBits(values[11], 0, 20));
+    }
+}
+
+void ReadFog(const State& state, FogSettings* fog) {
+    const auto& registers = state.registers;
+    fog->isOn = GetBits(registers[kStageBuffer], 0, 3) == 5;
+    fog->isTurned = GetBits(registers[kStageBuffer], 16, 1);
+    for (int i = 0; i < 3; i++) {
+        fog->color[i] = static_cast<float>(GetBits(registers[kFogColor], 8 * i, 8));
+    }
+}
+
 void ReadTests(const State& state, Settings* settings) {
     const auto& registers = state.registers;
     const unsigned alpha = registers[kAlphaTest];
@@ -157,17 +230,29 @@ std::vector<const char*> ReadSettings(const State& state, Settings* settings) {
     ReadTextures(state, settings);
     ReadStages(state, settings);
     ReadTests(state, settings);
+    ReadFog(state, &settings->fog);
 
     const auto& registers = state.registers;
-    const unsigned sources = FindSources(*settings);
+    unsigned sources = FindSources(*settings);
     std::vector<const char*> missing;
     const auto needs = [&](bool isNeeded, const char* feature) {
         if (isNeeded) {
             missing.push_back(feature);
         }
     };
-    needs(GetBits(registers[kStageBuffer], 0, 3) != 0, "fog");
-    needs(sources & 0b110, "the lighting of each pixel");
+    if (sources & 0b110 && registers[kPixelLighting] & 1 && !(registers[kPixelLightingOff] & 1)) {
+        LightingSettings& lighting = settings->lighting;
+        ReadLighting(state, &lighting);
+        sources |= lighting.hasBumpMap ? 1u << (3 + lighting.bumpTexture) : 0;
+        needs(registers[kLighting] & 1, "shadows in the lighting");
+        needs(GetBits(registers[kLighting], 28, 2) > 1, "bump maps of tangents");
+        for (int i = 0; i < kLightTableUseCount; i++) {
+            const bool isUsed = i != kSpot || std::any_of(lighting.lights, lighting.lights + lighting.lightCount,
+                                                          [](const LightSettings& light) { return light.hasSpot; });
+            needs(isUsed && lighting.tables[i].isOn && lighting.tables[i].input > 4, "highlights along tangents");
+        }
+    }
+    needs(GetBits(registers[kStageBuffer], 0, 3) == 7, "gas");
     needs(sources & 1 << 6, "procedural textures");
     needs(GetBits(registers[kGeometryStage], 0, 2) != 0, "geometry programs");
     needs(GetBits(registers[kDepthKind], 0, 1) == 0, "depth times w");
