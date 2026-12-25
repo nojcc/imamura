@@ -12,6 +12,7 @@
 #include "assets/compression.h"
 #include "assets/extract.h"
 #include "assets/model.h"
+#include "assets/scene.h"
 #include "assets/textures.h"
 #include "test.h"
 
@@ -229,6 +230,58 @@ static void Models() {
     CHECK(lit == 7895 && inFog == 6528 && curves == 753);
 }
 
+// Every scene and room is read, and the scenes name the rooms there are. The counts are those of docs/scenes.md.
+static void Scenes() {
+    int scenes = 0, rooms = 0, headers = 0, lights = 0, byTime = 0, fixed = 0, named = 0, models = 0;
+    std::set<std::string> paths, roomNames;
+    Image* image = Open();
+    std::string data, unpacked;
+    for (int i = 0; i < GetImageFileCount(image); i++) {
+        const std::string path = GetImageFilePath(image, i);
+        paths.insert(path.substr(path.find_first_not_of('/')));
+        if (!path.ends_with(".zsi")) {
+            continue;
+        }
+        data.resize(GetImageFileSize(image, i));
+        CHECK(ReadImageFile(image, i, 0, data.data(), data.size()));
+        if (Assets::IsPacked(data)) {
+            CHECK(Assets::Unpack(data, unpacked) == "");
+            data.swap(unpacked);
+        }
+        Assets::Scene scene;
+        const std::string error = Assets::ReadScene(data, scene);
+        if (!error.empty()) {
+            std::fprintf(stderr, "file %d: %s\n", i, error.c_str());
+        }
+        CHECK(error.empty());
+        headers += static_cast<int>(scene.headers.size());
+        const auto& first = *std::ranges::find_if(scene.headers, [&](const Assets::Scene::Header& header) {
+            return !header.lights.empty() || !header.models.empty() || &header == &scene.headers.back();
+        });
+        lights += static_cast<int>(first.lights.size());
+        if (!first.lights.empty()) {
+            scenes++;
+            (first.goesByTime ? byTime : fixed)++;
+            CHECK(!first.places.empty() && !first.entrances.empty() && !first.rooms.empty());
+        } else {
+            rooms++;
+            models += static_cast<int>(first.models.size());
+        }
+        named += static_cast<int>(first.rooms.size());
+        roomNames.insert(first.rooms.begin(), first.rooms.end());
+    }
+    CloseImage(image);
+    std::printf("%d scenes, %d rooms, %d lists of commands\n", scenes, rooms, headers);
+    std::printf("%d light settings, %d scenes by the time of day, %d with a fixed one\n", lights, byTime, fixed);
+    std::printf("%d rooms named, %d models\n", named, models);
+    std::fflush(stdout);
+    CHECK(scenes == 111 && rooms == 313 && headers == 636);
+    CHECK(lights == 1621 && byTime == 56 && fixed == 55 && named == 313 && models == 311);
+    for (const std::string& room : roomNames) {
+        CHECK(paths.contains(room));
+    }
+}
+
 // Extracts the game, checks the folder and removes it again.
 static void Extract() {
     const std::filesystem::path folder = std::filesystem::current_path() / "local_test_game";
@@ -251,6 +304,7 @@ int main(int argc, char** argv) {
         {"archives", Archives},
         {"textures", Textures},
         {"models", Models},
+        {"scenes", Scenes},
         {"extract", Extract},
     };
     return RunCase(cases, argc, argv);

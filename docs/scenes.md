@@ -26,20 +26,22 @@ What the game needs to draw a room and a scene of several rooms, and a design fo
 - `spot00` is the one scene without any model.
 - **The model** is named by command `0x0A`, which `0x50C968` runs. Its list can hold several models with a position
   each. In these files it holds one or none, and all but three are at 0, 0, 0: rooms are already where they belong in
-  the scene.
+  the scene. The game knows a second kind of list, without positions, which no file has.
 - **Other headers.** Command `0x18` names further lists of commands, in 54 rooms and 32 scenes. `z2_02keikoku` and its
-  room have their real commands only there.
+  room have their real commands only there. The 424 files have 636 lists.
+- **Rooms:** command `0x04` names the files of a scene's rooms.
 - **Where one starts:** command `0x06` pairs a place from command `0x00` with a room. The places have a position and
-  a direction. All scenes but `z2_02keikoku` have both in their first header.
+  a direction. Two entrances, the last ones of `kakusiana` and `z2_last_zora`, have a place that is not in the list.
 
 ## Light, fog and distance
 
-Command `0x0F` lists the light settings, 32 bytes each. The files have 1,617, from 4 to 32 for a scene.
+Command `0x0F` lists the light settings, 32 bytes each. The scenes' first lists have 1,621, from 4 to 32 for a scene.
+Nine more, in a further list of `z2_11goronnosato2`, are empty, with a distance of 0.
 
 | Offset | What |
 |---:|---|
 | `00` | the even light for actors |
-| `03` | the even light for rooms. It differs from the first in 1,608 settings |
+| `03` | the even light for rooms. It differs from the first in nearly all settings |
 | `06`, `09` | the first light: direction (three signed bytes) and colour |
 | `0C`, `0F` | the second light |
 | `12` | the colour of the fog |
@@ -49,9 +51,15 @@ Command `0x0F` lists the light settings, 32 bytes each. The files have 1,617, fr
 
 **Choosing a setting** (`0x189698`, once a tick):
 
-- 54 scenes use one setting until something in the game asks for another. The change is then blended.
+- 55 scenes use one setting until something in the game asks for another. The change is then blended. The floor under
+  the player asks (`0x21C2C0`): its type has the number of a setting (`0x220B3C`).
 - 56 scenes go by the time of day. The table at `0x6886D0` has eight groups of nine spans of the day. Each span names
   two settings, and the time blends them. Colours, fog and distance are all blended.
+- The day says which group: the first on the first day, the fourth on the second day and the fifth on the third
+  (`Environment_NewDay`). They use the settings 0 to 3, 12 to 15 and 16 to 19. The game
+  picks other groups at some places and events.
+- To the settings 4 to 7, those of the second group, `0x1ADA64` adds a correction of the colours, the fog and the
+  distance on the second and third day.
 - In those scenes the directions in the file are not used. With *t* the time of day less half a day, the first light
   comes from (−120 sin *t*, 120 cos *t*, 20 cos *t*), and the second from the opposite side.
 
@@ -108,7 +116,7 @@ distance alone. Six bones hang from a bone with a size that way, none of them in
 
 | Part | Where | What |
 |---|---|---|
-| Reader | `src/assets/scene.h` | reads a scene or room: its headers, rooms, light settings, starting places and where the model is. It reads the file as it is, changes nothing, and refuses offsets outside it. A later converter can use the same reader |
+| Reader | `src/assets/scene.h` | reads a scene or room: its headers, rooms, light settings, starting places and where the model is. It reads the file as it is, changes nothing, and refuses offsets outside it. The textures of rooms are found with it too. A later converter can use the same reader |
 | Model settings | `src/models/commands.cpp` | the first five rows of the table above, for every model |
 | Surroundings | `src/scenes/light.h` | chooses and blends a light setting for a time of day, without drawing, so that numbers can test it |
 | `imamura_scenes` | `src/scenes/` | shows a scene |

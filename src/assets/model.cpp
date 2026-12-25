@@ -1,7 +1,6 @@
 #include "assets/model.h"
 
 #include <algorithm>
-#include <bit>
 #include <iterator>
 #include <utility>
 
@@ -53,16 +52,9 @@ constexpr Number kLightInputs[] = {{0x62A0, 0}, {0x62A1, 1}, {0x62A2, 2}, {0x62A
 constexpr Number kTypes[] = {{0x1400, 0}, {0x1401, 1}, {0x1402, 2}, {0x1406, 3}};
 constexpr unsigned kTypeSizes[] = {1, 1, 2, 4};
 
-// The functions throw why they fail.
-void Require(bool condition, const char* error) {
-    if (!condition) {
-        throw error;
-    }
-}
-
-class Reader {
+class Reader : CheckedBytes {
   public:
-    Reader(std::string_view data, Model& model) : data(data), model(model) {}
+    Reader(std::string_view data, Model& model) : CheckedBytes(data), model(model) {}
 
     void Read() {
         Require(data.starts_with("cmb "sv), "it is not a model");
@@ -83,16 +75,6 @@ class Reader {
     }
 
   private:
-    std::string_view Get(std::size_t offset, std::size_t size) const {
-        Require(Contains(data, offset, size), "an offset is outside it");
-        return data.substr(offset, size);
-    }
-    unsigned Get8(std::size_t offset) const { return static_cast<unsigned char>(Get(offset, 1)[0]); }
-    std::uint32_t Get16(std::size_t offset) const { return Read16(Get(offset, 2), 0); }
-    std::uint32_t Get32(std::size_t offset) const { return Read32(Get(offset, 4), 0); }
-    int GetSigned16(std::size_t offset) const { return static_cast<std::int16_t>(Get16(offset)); }
-    float GetFloat(std::size_t offset) const { return std::bit_cast<float>(Get32(offset)); }
-
     template <int N> void GetFloats(std::size_t offset, float (&values)[N]) const {
         for (int i = 0; i < N; i++) {
             values[i] = GetFloat(offset + 4 * i);
@@ -275,7 +257,7 @@ class Reader {
             lighting.signs |= Get8(use) == 0 ? 2u << kShifts[i] : 0;
             lighting.inputs |= GetNumber16(kLightInputs, use + 2) << kShifts[i];
             lighting.scales |= GetLightScale(GetFloat(use + 4)) << kShifts[i];
-            lighting.curves[i] = static_cast<std::int8_t>(Get8(use + 1));
+            lighting.curves[i] = GetSigned8(use + 1);
             Require(lighting.curves[i] >= -1 && lighting.curves[i] < static_cast<int>(model.curves.size()),
                     "a curve of its lighting is not there");
         }
@@ -398,7 +380,6 @@ class Reader {
         }
     }
 
-    std::string_view data;
     Model& model;
     std::size_t indices = 0;
 };

@@ -6,6 +6,7 @@
 
 #include "assets/archive.h"
 #include "assets/bytes.h"
+#include "assets/scene.h"
 
 namespace Assets {
 namespace {
@@ -40,9 +41,9 @@ constexpr PixelFormat kPixelFormats[] = {
 };
 
 // Goes through one file. The offsets it is given count from the start of the file; the functions throw why they fail.
-class Reader {
+class Reader : CheckedBytes {
   public:
-    Reader(std::string_view data, std::vector<Texture>& textures) : data(data), textures(textures) {}
+    Reader(std::string_view data, std::vector<Texture>& textures) : CheckedBytes(data), textures(textures) {}
 
     // A file, or one in an archive, which takes size bytes.
     void ReadFile(std::size_t start, std::size_t size, const std::string& name) {
@@ -51,8 +52,6 @@ class Reader {
             ReadBlock(start, 0x30, 0x44, name);
         } else if (magic == kTexture) {
             ReadBlock(start, 0x10, 0x14, name);
-        } else if (magic == kScene) {
-            ReadScene(start, name);
         } else if (magic == kSlide) {
             Require(Get32(start + 0x14) == Read32(kTexture, 0), "the texture of a slide is not one");
             ReadBlock(start + 0x14, 0x10, 0x14, name);
@@ -63,23 +62,20 @@ class Reader {
         }
     }
 
-  private:
-    std::uint32_t Get32(std::size_t offset) const {
-        Require(Contains(data, offset, 4), "an offset is outside it");
-        return Read32(data, offset);
-    }
-
-    std::uint32_t Get16(std::size_t offset) const {
-        Require(Contains(data, offset, 2), "an offset is outside it");
-        return Read16(data, offset);
-    }
-
-    static void Require(bool condition, const char* error) {
-        if (!condition) {
-            throw error;
+    // A scene has no models. Those of a room can be in any of its lists of commands.
+    void ReadModels(const Scene& scene) {
+        std::set<std::size_t> models;
+        for (const Scene::Header& header : scene.headers) {
+            for (const Scene::RoomModel& model : header.models) {
+                models.insert(model.offset);
+            }
+        }
+        for (const std::size_t model : models) {
+            ReadBlock(model, 0x30, 0x44, "");
         }
     }
 
+  private:
     void Add(Texture texture, std::size_t offset, std::size_t size) {
         std::size_t needed = 0;
         for (int level = 0; level < texture.levels; level++) {
@@ -126,51 +122,6 @@ class Reader {
         }
     }
 
-    // The models of a room are in the entries of its mesh header, which command 0A names. Command 18 lists other
-    // headers for the same room, which can have the only mesh. A scene has no mesh.
-    void ReadScene(std::size_t start, const std::string& name) {
-        const std::size_t base = start + 0x10;
-        std::vector<std::size_t> headers = {base};
-        std::set<std::size_t> models;
-        for (std::size_t i = 0; i < headers.size(); i++) {
-            for (std::size_t command = headers[i];; command += 8) {
-                Require(Contains(data, command, 8), "its commands do not end");
-                const unsigned number = static_cast<unsigned char>(data[command]);
-                const unsigned count = static_cast<unsigned char>(data[command + 1]);
-                const std::size_t target = base + Read32(data, command + 4);
-                if (number == 0x14) {
-                    break;
-                }
-                if (number == 0x18) {
-                    for (std::size_t field = target; field < target + count * 4; field += 4) {
-                        const std::size_t header = base + Get32(field);
-                        if (header != base && std::ranges::find(headers, header) == headers.end()) {
-                            headers.push_back(header);
-                        }
-                    }
-                } else if (number == 0x0A) {
-                    ReadMesh(base, target, models);
-                }
-            }
-        }
-        for (const std::size_t model : models) {
-            Require(Get32(model) == Read32(kModel, 0), "a model of a room is not one");
-            ReadBlock(model, 0x30, 0x44, name);
-        }
-    }
-
-    void ReadMesh(std::size_t base, std::size_t mesh, std::set<std::size_t>& models) const {
-        const std::size_t entries = base + Get32(mesh + 4);
-        const unsigned count = static_cast<unsigned char>(data[mesh + 1]);
-        for (std::size_t entry = entries; entry < entries + count * 16; entry += 16) {
-            for (const std::uint32_t model : {Get32(entry + 8), Get32(entry + 12)}) {
-                if (model != 0) {
-                    models.insert(base + model);
-                }
-            }
-        }
-    }
-
     void ReadEffects(std::size_t start, const std::string& name) {
         const std::uint32_t count = Get32(start + 4);
         Require(Contains(data, start + 0x10, std::uint64_t{count} * 4), "its list of parts is damaged");
@@ -201,7 +152,6 @@ class Reader {
         }
     }
 
-    std::string_view data;
     std::vector<Texture>& textures;
 };
 
@@ -231,6 +181,12 @@ std::string ListTextures(std::string_view data, std::vector<Texture>& textures) 
                 name = file.path;
                 reader.ReadFile(file.offset, file.data.size(), name);
             }
+        } else if (data.starts_with(kScene)) {
+            Scene scene;
+            if (const std::string error = ReadScene(data, scene); !error.empty()) {
+                return error;
+            }
+            reader.ReadModels(scene);
         } else {
             reader.ReadFile(0, data.size(), "");
         }

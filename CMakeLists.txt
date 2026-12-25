@@ -41,7 +41,7 @@ endif()
 
 # What reads the game's own formats, and the programs that read the player's copy and show its textures and its logo.
 add_library(assets STATIC src/assets/archive.cpp src/assets/compression.cpp src/assets/extract.cpp src/assets/model.cpp
-    src/assets/textures.cpp src/assets/version.cpp)
+    src/assets/scene.cpp src/assets/textures.cpp src/assets/version.cpp)
 target_include_directories(assets PUBLIC src)
 target_link_libraries(assets PUBLIC libimamura)
 add_executable(imamura_extract src/extract/main.cpp)
