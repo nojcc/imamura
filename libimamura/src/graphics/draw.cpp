@@ -15,6 +15,7 @@
 #include "graphics/device.h"
 #include "graphics/list.h"
 #include "graphics/metal.h"
+#include "graphics/pictures.h"
 #include "graphics/program.h"
 #include "graphics/settings.h"
 #include "graphics/vertices.h"
@@ -26,26 +27,15 @@ namespace Imamura {
 namespace Graphics {
 namespace {
 
-constexpr SDL_GPUTextureFormat kColorFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 constexpr int kProgramInputs = 16;
 
 // Vertices are given up when this many command lists did not draw them. The game runs about 23 lists a frame.
 constexpr unsigned kListsToKeep = 1024;
 
-// A picture the chip draws to, by its address. It is on the graphics card alone: the memory at its address keeps what
-// it was filled with last.
-struct Picture {
-    SDL_GPUTexture* texture;
-    int width;
-    int height;
-    bool isDepth;
-    unsigned bytesPerPixel;
-    bool needsClearing;
-};
-
 struct LoadedTexture {
     SDL_GPUTexture* texture;
     unsigned size; // in the graphics memory, with all levels
+    std::map<unsigned, unsigned> pictures; // the drawn ones it has parts of, by address, with their versions
 };
 
 struct VertexShader {
@@ -82,7 +72,6 @@ struct LoadedVertices {
 
 // What is kept for the graphics card, by the numbers it was made from
 struct Drawings {
-    std::map<unsigned, Picture> pictures;
     std::map<std::vector<unsigned>, LoadedTexture> textures; // the address comes first
     std::map<std::vector<unsigned>, LoadedVertices> vertices;
     unsigned listCount = 0;
@@ -94,7 +83,6 @@ struct Drawings {
     std::map<std::vector<unsigned>, SDL_GPUGraphicsPipeline*> pipelines;
     SDL_GPUShader* pixelShader = nullptr;
     SDL_GPUTexture* emptyTexture = nullptr;
-    SDL_GPUTextureFormat depthFormat = SDL_GPU_TEXTUREFORMAT_INVALID;
 };
 
 // Never destroyed, because a program may end while other threads still run.
@@ -105,7 +93,7 @@ std::vector<const char*>& missingFeatures = *new std::vector<const char*>;
 // A draw that is ready for the graphics card
 struct Draw {
     unsigned colorAddress;
-    unsigned depthAddress;
+    unsigned depthAddress; // 0 without a depth picture
     SDL_GPUGraphicsPipeline* pipeline;
     SDL_GPUViewport viewport;
     SDL_Rect scissor;
@@ -116,22 +104,6 @@ struct Draw {
     PixelData pixelData;
     const LoadedVertices* vertices;
 };
-
-unsigned ReadFirstPixel(unsigned address, unsigned size) {
-    unsigned value = 0;
-    std::memcpy(&value, GetGraphicsMemory(address, size), size);
-    return value;
-}
-
-// What the memory of a picture was filled with, with red in the lowest byte. The memory has the alpha there.
-unsigned ReadFillColor(unsigned address) {
-    return SDL_Swap32(ReadFirstPixel(address, 4));
-}
-
-SDL_FColor UnpackColor(unsigned color) {
-    const auto part = [&](int shift) { return static_cast<float>(color >> shift & 0xFF) / 255; };
-    return {part(0), part(8), part(16), part(24)};
-}
 
 SDL_GPUCompareOp Convert(Compare compare) {
     constexpr SDL_GPUCompareOp kCompares[] = {
@@ -182,18 +154,6 @@ bool UsesFactor(const Settings& settings, BlendFactor factor, BlendFactor invers
     return settings.isBlending &&
            (settings.colorBlending.source == factor || settings.colorBlending.source == inverse ||
             settings.colorBlending.target == factor || settings.colorBlending.target == inverse);
-}
-
-SDL_GPUTexture* CreateTexture(SDL_GPUTextureFormat format, SDL_GPUTextureUsageFlags usage, int width, int height,
-                              int levels) {
-    SDL_GPUTextureCreateInfo description{};
-    description.format = format;
-    description.usage = usage;
-    description.width = static_cast<Uint32>(width);
-    description.height = static_cast<Uint32>(height);
-    description.layer_count_or_depth = 1;
-    description.num_levels = static_cast<Uint32>(levels);
-    return SDL_CreateGPUTexture(GetDevice(), &description);
 }
 
 SDL_GPUShader* CreateShader(const char* text, const char* function, SDL_GPUShaderStage stage, Uint32 bufferCount) {
@@ -270,7 +230,15 @@ public:
             return false;
         }
         Settings settings;
-        const std::vector<const char*> missing = ReadSettings(state, &settings);
+        std::vector<const char*> missing = ReadSettings(state, &settings);
+        const MemoryRange drawn{settings.colorAddress, static_cast<unsigned>(settings.width * settings.height) * 4};
+        for (const TextureSettings& texture : settings.textures) {
+            if (texture.isOn && Overlap(GetTextureMemory(texture), drawn)) {
+                missing.push_back("textures of the picture that is drawn to");
+            } else if (std::vector<PicturePart> parts; texture.isOn && !FindPictureParts(texture, &parts)) {
+                missing.push_back("drawn pictures in textures of another form");
+            }
+        }
         if (UsesFactor(settings, BlendFactor::kConstantAlpha, BlendFactor::kOneMinusConstantAlpha) &&
             UsesFactor(settings, BlendFactor::kConstantColor, BlendFactor::kOneMinusConstantColor)) {
             AddMissing("blending with both the constant colour and its alpha");
@@ -292,14 +260,11 @@ public:
             return true;
         }
         Draw draw{};
-        draw.colorAddress = settings.colorAddress;
-        draw.depthAddress = settings.depthAddress;
-        if (!FindPicture(settings.colorAddress, settings, false) ||
-            !FindPicture(settings.depthAddress, settings, true) || !FindTextures(settings, &draw)) {
+        if (!PreparePictures(settings, &draw) || !FindTextures(settings, &draw)) {
             return false;
         }
         const VertexShader* shader = FindVertexShader(vertices->inputs, isLit);
-        draw.pipeline = shader ? FindPipeline(settings, *shader) : nullptr;
+        draw.pipeline = shader ? FindPipeline(settings, *shader, draw.depthAddress != 0) : nullptr;
         if (!draw.pipeline) {
             return false;
         }
@@ -308,53 +273,69 @@ public:
         draw.vertexData.firstVertex = vertices->firstVertex;
         draw.vertices = vertices;
         m_draws.push_back(draw);
+        MarkAsDrawn(draw.colorAddress);
+        if (settings.writesDepth || settings.hasStencilTest) {
+            MarkAsDrawn(draw.depthAddress);
+        }
         return true;
     }
 
-    // Sends everything that was added to the graphics card. False, with the reason, when something went wrong.
+    // Draws what is left. False, with the reason, when something went wrong.
     bool Finish(std::string* error) {
-        const bool isLoaded = Load(m_passing.get()) && Load(m_lasting.get());
-        if (!isLoaded) {
-            Fail("the graphics card refused the vertices");
-        }
-        if (isLoaded && !m_draws.empty()) {
-            SDL_GPUBuffer* tables = CreateBuffer(m_tables.data(), m_tables.size() * sizeof(unsigned),
-                                                 SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
-            SDL_GPUCommandBuffer* commands = tables ? SDL_AcquireGPUCommandBuffer(GetDevice()) : nullptr;
-            if (commands) {
-                RunDraws(commands, tables);
-            }
-            if (!commands || !SDL_SubmitGPUCommandBuffer(commands)) {
-                Fail("the graphics card refused the draws");
-            }
-            SDL_ReleaseGPUBuffer(GetDevice(), tables);
-        }
-        ForgetVertices(isLoaded);
+        Run();
+        ForgetVertices();
         *error = m_error;
         return m_error.empty();
     }
 
 private:
-    // Copies a batch to the graphics card.
-    static bool Load(Batch* batch) {
-        if (batch->indices.empty()) {
+    // Sends everything that was added until now to the graphics card.
+    bool Run() {
+        if (!Load(&m_passing) || !Load(&m_lasting)) {
+            m_isLoaded = false;
+            m_draws.clear();
+            return Fail("the graphics card refused the vertices");
+        }
+        if (m_draws.empty()) {
             return true;
         }
-        batch->vertexBuffer = CreateBuffer(batch->vertices.data(), batch->vertices.size() * sizeof(Vector),
-                                           SDL_GPU_BUFFERUSAGE_VERTEX | SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
-        batch->indexBuffer = CreateBuffer(batch->indices.data(), batch->indices.size() * sizeof(unsigned),
-                                          SDL_GPU_BUFFERUSAGE_INDEX);
-        batch->vertices = {};
-        batch->indices = {};
-        return batch->vertexBuffer && batch->indexBuffer;
+        SDL_GPUBuffer* tables = CreateBuffer(m_tables.data(), m_tables.size() * sizeof(unsigned),
+                                             SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
+        SDL_GPUCommandBuffer* commands = tables ? SDL_AcquireGPUCommandBuffer(GetDevice()) : nullptr;
+        if (commands) {
+            RunDraws(commands, tables);
+        }
+        const bool isDone = commands && SDL_SubmitGPUCommandBuffer(commands);
+        SDL_ReleaseGPUBuffer(GetDevice(), tables);
+        m_draws.clear();
+        m_tables = {0};
+        m_tableStarts = {};
+        return isDone || Fail("the graphics card refused the draws");
+    }
+
+    // Copies a batch to the graphics card, and starts another one.
+    static bool Load(std::shared_ptr<Batch>* next) {
+        Batch& batch = **next;
+        if (batch.indices.empty()) {
+            return true;
+        }
+        batch.vertexBuffer = CreateBuffer(batch.vertices.data(), batch.vertices.size() * sizeof(Vector),
+                                          SDL_GPU_BUFFERUSAGE_VERTEX | SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
+        batch.indexBuffer = CreateBuffer(batch.indices.data(), batch.indices.size() * sizeof(unsigned),
+                                         SDL_GPU_BUFFERUSAGE_INDEX);
+        batch.vertices = {};
+        batch.indices = {};
+        const bool isLoaded = batch.vertexBuffer && batch.indexBuffer;
+        *next = std::make_shared<Batch>();
+        return isLoaded;
     }
 
     // Gives up the vertices that only this list had, and those that no list had for a while.
-    void ForgetVertices(bool isLoaded) {
+    void ForgetVertices() {
         for (LoadedVertices* vertices : m_newVertices) {
             vertices->batch = nullptr;
         }
-        if (!isLoaded) {
+        if (!m_isLoaded) {
             drawings.vertices.clear();
         }
         if (++drawings.listCount % kListsToKeep == 0) {
@@ -413,41 +394,34 @@ private:
         return &loaded;
     }
 
-    bool FindPicture(unsigned address, const Settings& settings, bool isDepth) {
+    // Finds the pictures a draw goes to. When it has nothing to do with the depth, there may be none for that, and the
+    // address is that of an earlier one.
+    bool PreparePictures(const Settings& settings, Draw* draw) {
+        const PictureForm color{settings.width, settings.height, settings.width, false, 4};
         const unsigned depthKind = state.registers[kDepthFormat] & 3;
-        const unsigned bytesPerPixel = !isDepth || depthKind == 3 ? 4 : depthKind == 2 ? 3 : 2;
-        const unsigned size = static_cast<unsigned>(settings.width * settings.height) * bytesPerPixel;
-        if (!GetGraphicsMemory(address, size)) {
-            m_error = "a picture to draw to is not in the graphics memory";
+        const PictureForm depth{settings.width, settings.height, settings.width, true,
+                                depthKind == 3 ? 4u : depthKind == 2 ? 3u : 2u};
+        const bool hasDepth = settings.usesDepth || IsPicture(settings.depthAddress, depth);
+        draw->colorAddress = settings.colorAddress;
+        draw->depthAddress = hasDepth ? settings.depthAddress : 0;
+        if (!PreparePicture(settings.colorAddress, color) ||
+            (hasDepth && !PreparePicture(settings.depthAddress, depth))) {
             return false;
         }
-        const auto found = drawings.pictures.find(address);
-        if (found != drawings.pictures.end()) {
-            const Picture& picture = found->second;
-            if (picture.width == settings.width && picture.height == settings.height && picture.isDepth == isDepth &&
-                picture.bytesPerPixel == bytesPerPixel) {
-                return true;
-            }
-            SDL_ReleaseGPUTexture(GetDevice(), picture.texture);
-            drawings.pictures.erase(found);
+        if (!IsPicture(settings.colorAddress, color)) { // the other one took its place
+            m_error = "the colours and the depth to draw to are in the same memory";
         }
-        if (drawings.depthFormat == SDL_GPU_TEXTUREFORMAT_INVALID) {
-            // Every card has one of the two.
-            const bool hasInteger =
-                SDL_GPUTextureSupportsFormat(GetDevice(), SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT,
-                                             SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
-            drawings.depthFormat = hasInteger ? SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT
-                                              : SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT;
-        }
-        SDL_GPUTexture* texture = CreateTexture(isDepth ? drawings.depthFormat : kColorFormat,
-                                                isDepth ? SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET
-                                                        : SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,
-                                                settings.width, settings.height, 1);
-        if (!texture) {
-            return Fail("a picture could not be made");
-        }
-        drawings.pictures[address] = {texture, settings.width, settings.height, isDepth, bytesPerPixel, true};
-        return true;
+        return m_error.empty();
+    }
+
+    static bool IsPicture(unsigned address, const PictureForm& form) {
+        const Picture* picture = FindPicture(address);
+        return picture && picture->form == form;
+    }
+
+    // A new picture takes the place of others, so the draws that were added before have to be done.
+    bool PreparePicture(unsigned address, const PictureForm& form) {
+        return IsPicture(address, form) || (Run() && MakePicture(address, form, &m_error));
     }
 
     bool FindTextures(const Settings& settings, Draw* draw) {
@@ -473,13 +447,59 @@ private:
         return drawings.emptyTexture;
     }
 
+    // A texture that is a drawn picture as a whole needs no copy.
     SDL_GPUTexture* FindTexture(const TextureSettings& settings) {
+        std::vector<PicturePart> parts;
+        FindPictureParts(settings, &parts);
+        if (parts.size() == 1 && parts[0].y == 0) {
+            const Picture& picture = *FindPicture(parts[0].address);
+            if (picture.form.width == settings.width && picture.form.height == settings.height) {
+                return picture.texture;
+            }
+        }
+        LoadedTexture* texture = LoadTexture(settings);
+        return texture && CopyParts(parts, settings, texture) ? texture->texture : nullptr;
+    }
+
+    // Copies the drawn pictures in the memory of a texture to where they belong, unless they are there.
+    bool CopyParts(const std::vector<PicturePart>& parts, const TextureSettings& settings, LoadedTexture* texture) {
+        const auto isThere = [&](const PicturePart& part) {
+            const auto found = texture->pictures.find(part.address);
+            return found != texture->pictures.end() && found->second == FindPicture(part.address)->version;
+        };
+        if (std::all_of(parts.begin(), parts.end(), isThere)) {
+            return true;
+        }
+        if (!Run()) { // the draws that were added before may go to the pictures, or need the texture as it was
+            return false;
+        }
+        SDL_GPUCommandBuffer* commands = SDL_AcquireGPUCommandBuffer(GetDevice());
+        if (!commands) {
+            return false;
+        }
+        SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(commands);
+        for (const PicturePart& part : parts) {
+            const Picture& picture = *FindPicture(part.address);
+            const int top = std::max(part.y, 0);
+            const int bottom = std::min(part.y + picture.form.height, settings.height);
+            const SDL_GPUTextureLocation from{picture.texture, 0, 0, 0, static_cast<Uint32>(top - part.y), 0};
+            const SDL_GPUTextureLocation to{texture->texture, 0, 0, static_cast<Uint32>(part.x),
+                                            static_cast<Uint32>(top), 0};
+            SDL_CopyGPUTextureToTexture(pass, &from, &to, static_cast<Uint32>(picture.form.width),
+                                        static_cast<Uint32>(bottom - top), 1, false);
+            texture->pictures[part.address] = picture.version;
+        }
+        SDL_EndGPUCopyPass(pass);
+        return SDL_SubmitGPUCommandBuffer(commands);
+    }
+
+    LoadedTexture* LoadTexture(const TextureSettings& settings) {
         const std::vector<unsigned> key = {settings.address, settings.format, static_cast<unsigned>(settings.width),
                                            static_cast<unsigned>(settings.height),
                                            static_cast<unsigned>(settings.levels)};
         const auto found = drawings.textures.find(key);
         if (found != drawings.textures.end()) {
-            return found->second.texture;
+            return &found->second;
         }
         SDL_GPUTexture* texture =
             CreateTexture(kColorFormat, SDL_GPU_TEXTUREUSAGE_SAMPLER, settings.width, settings.height, settings.levels);
@@ -501,10 +521,7 @@ private:
             }
             offset += size;
         }
-        if (texture) {
-            drawings.textures[key] = {texture, offset};
-        }
-        return texture;
+        return texture ? &(drawings.textures[key] = {texture, offset, {}}) : nullptr;
     }
 
     static SDL_GPUSampler* FindSampler(const TextureSettings& settings) {
@@ -581,7 +598,7 @@ private:
         return &(drawings.vertexShaders[key] = {shader, inputs});
     }
 
-    SDL_GPUGraphicsPipeline* FindPipeline(const Settings& settings, const VertexShader& shader) {
+    SDL_GPUGraphicsPipeline* FindPipeline(const Settings& settings, const VertexShader& shader, bool hasDepth) {
         if (!drawings.pixelShader) {
             drawings.pixelShader =
                 CreateShader(GetMetalPixelProgram(), kMetalPixelFunction, SDL_GPU_SHADERSTAGE_FRAGMENT, 1);
@@ -590,7 +607,7 @@ private:
         const std::uintptr_t shaderNumber = reinterpret_cast<std::uintptr_t>(shader.shader);
         std::vector<unsigned> key = {number(shaderNumber), number(std::uint64_t{shaderNumber} >> 32),
                                      number(settings.culling), number(settings.depthCompare), settings.writesDepth,
-                                     settings.colorWrites, settings.isBlending, settings.hasStencilTest};
+                                     settings.colorWrites, settings.isBlending, settings.hasStencilTest, hasDepth};
         if (settings.isBlending) {
             for (const BlendSettings& blending : {settings.colorBlending, settings.alphaBlending}) {
                 key.insert(key.end(), {number(blending.operation), number(blending.source), number(blending.target)});
@@ -603,7 +620,7 @@ private:
         }
         SDL_GPUGraphicsPipeline*& pipeline = drawings.pipelines[key];
         if (!pipeline && drawings.pixelShader) {
-            pipeline = CreatePipeline(settings, shader);
+            pipeline = CreatePipeline(settings, shader, hasDepth);
         }
         if (!pipeline) {
             Fail("the graphics card could not be set up for a draw");
@@ -611,7 +628,8 @@ private:
         return pipeline;
     }
 
-    static SDL_GPUGraphicsPipeline* CreatePipeline(const Settings& settings, const VertexShader& shader) {
+    static SDL_GPUGraphicsPipeline* CreatePipeline(const Settings& settings, const VertexShader& shader,
+                                                   bool hasDepth) {
         SDL_GPUGraphicsPipelineCreateInfo description{};
         description.vertex_shader = shader.shader;
         description.fragment_shader = drawings.pixelShader;
@@ -663,8 +681,8 @@ private:
         target.blend_state.color_write_mask = static_cast<SDL_GPUColorComponentFlags>(settings.colorWrites);
         description.target_info.color_target_descriptions = &target;
         description.target_info.num_color_targets = 1;
-        description.target_info.depth_stencil_format = drawings.depthFormat;
-        description.target_info.has_depth_stencil_target = true;
+        description.target_info.depth_stencil_format = hasDepth ? GetDepthFormat() : SDL_GPU_TEXTUREFORMAT_INVALID;
+        description.target_info.has_depth_stencil_target = hasDepth;
         return SDL_CreateGPUGraphicsPipeline(GetDevice(), &description);
     }
 
@@ -742,31 +760,13 @@ private:
         return start;
     }
 
-    // Starts drawing to a pair of pictures, with the values their memory was filled with if that is new.
     static SDL_GPURenderPass* BeginPass(SDL_GPUCommandBuffer* commands, const Draw& draw) {
-        Picture& color = drawings.pictures.at(draw.colorAddress);
-        Picture& depth = drawings.pictures.at(draw.depthAddress);
-        SDL_GPUColorTargetInfo colorTarget{};
-        colorTarget.texture = color.texture;
-        colorTarget.store_op = SDL_GPU_STOREOP_STORE;
-        colorTarget.load_op = SDL_GPU_LOADOP_LOAD;
-        if (color.needsClearing) {
-            colorTarget.load_op = SDL_GPU_LOADOP_CLEAR;
-            colorTarget.clear_color = UnpackColor(ReadFillColor(draw.colorAddress));
+        const SDL_GPUColorTargetInfo color = StartColor(draw.colorAddress);
+        if (draw.depthAddress == 0) {
+            return SDL_BeginGPURenderPass(commands, &color, 1, nullptr);
         }
-        SDL_GPUDepthStencilTargetInfo depthTarget{};
-        depthTarget.texture = depth.texture;
-        depthTarget.store_op = depthTarget.stencil_store_op = SDL_GPU_STOREOP_STORE;
-        depthTarget.load_op = depthTarget.stencil_load_op = SDL_GPU_LOADOP_LOAD;
-        if (depth.needsClearing) {
-            const unsigned value = ReadFirstPixel(draw.depthAddress, depth.bytesPerPixel);
-            const unsigned highest = depth.bytesPerPixel == 2 ? 0xFFFF : 0xFFFFFF;
-            depthTarget.load_op = depthTarget.stencil_load_op = SDL_GPU_LOADOP_CLEAR;
-            depthTarget.clear_depth = static_cast<float>(value & highest) / static_cast<float>(highest);
-            depthTarget.clear_stencil = static_cast<Uint8>(depth.bytesPerPixel == 4 ? value >> 24 : 0);
-        }
-        color.needsClearing = depth.needsClearing = false;
-        return SDL_BeginGPURenderPass(commands, &colorTarget, 1, &depthTarget);
+        const SDL_GPUDepthStencilTargetInfo depth = StartDepth(draw.depthAddress);
+        return SDL_BeginGPURenderPass(commands, &color, 1, &depth);
     }
 
     void RunDraws(SDL_GPUCommandBuffer* commands, SDL_GPUBuffer* tables) {
@@ -807,6 +807,7 @@ private:
     std::vector<LoadedVertices*> m_newVertices;                   // those of the first one
     std::vector<unsigned> m_tables{0}; // starts with a gap, so that none is at 0
     std::array<unsigned, kLightTableCount + 1> m_tableStarts{}; // that of the fog is the last one
+    bool m_isLoaded = true; // all the vertices until now
     std::string m_error;
 };
 
@@ -814,9 +815,7 @@ private:
 
 void ForgetDrawings() {
     SDL_GPUDevice* device = GetDevice();
-    for (const auto& [address, picture] : drawings.pictures) {
-        SDL_ReleaseGPUTexture(device, picture.texture);
-    }
+    ForgetPictures();
     for (const auto& [key, texture] : drawings.textures) {
         SDL_ReleaseGPUTexture(device, texture.texture);
     }
@@ -878,19 +877,12 @@ bool FillGraphicsMemory(unsigned address, unsigned end, unsigned value, int valu
         filled += next;
     }
     FlushGraphicsMemory(address, size);
-    for (auto& [start, picture] : drawings.pictures) {
-        const unsigned pictureSize = static_cast<unsigned>(picture.width * picture.height) * picture.bytesPerPixel;
-        if (start >= address && start + pictureSize <= end) {
-            picture.needsClearing = true;
-        }
-    }
+    ClearPictures({address, size});
     return true;
 }
 
 void FlushGraphicsMemory(unsigned address, unsigned size) {
-    const auto isChanged = [&](const MemoryRange& range) {
-        return range.address < address ? address - range.address < range.size : range.address - address < size;
-    };
+    const auto isChanged = [&](const MemoryRange& range) { return Overlap(range, {address, size}); };
     std::erase_if(drawings.textures, [&](const auto& entry) {
         if (!isChanged({entry.first[0], entry.second.size})) {
             return false;
@@ -901,40 +893,7 @@ void FlushGraphicsMemory(unsigned address, unsigned size) {
     std::erase_if(drawings.vertices, [&](const auto& entry) {
         return std::any_of(entry.second.memory.begin(), entry.second.memory.end(), isChanged);
     });
-}
-
-bool TransferPicture(unsigned address, int width, int height, bool isHalved, unsigned char* pixels) {
-    const auto found = drawings.pictures.find(address);
-    if (found == drawings.pictures.end() || found->second.isDepth || found->second.width != width ||
-        found->second.height != height) {
-        std::fprintf(stderr, "There is no drawn picture of %d by %d at 0x%08X\n", width, height, address);
-        return false;
-    }
-    std::vector<unsigned char> drawn;
-    if (found->second.needsClearing) { // nothing was drawn since it was filled
-        const unsigned color = ReadFillColor(address);
-        for (int i = 0; i < width * height * 4; i++) {
-            drawn.push_back(static_cast<unsigned char>(color >> (8 * (i % 4))));
-        }
-    } else {
-        drawn = ReadPicture(found->second.texture, width, height);
-    }
-    if (drawn.empty()) {
-        return false;
-    }
-    // The first row of the picture is the screen's left column, from the bottom up.
-    const int merged = isHalved ? 2 : 1;
-    const int rows = width / merged;
-    for (int y = 0; y < rows; y++) {
-        for (int x = 0; x < height; x++) {
-            const unsigned char* source = &drawn[(x * width + (rows - 1 - y) * merged) * 4];
-            unsigned char* target = &pixels[(y * height + x) * 4];
-            for (int i = 0; i < 4; i++) {
-                target[i] = static_cast<unsigned char>((source[i] + source[i + (merged - 1) * 4]) / 2);
-            }
-        }
-    }
-    return true;
+    ChangePictureMemory({address, size});
 }
 
 } // namespace Imamura

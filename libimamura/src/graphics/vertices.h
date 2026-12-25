@@ -5,13 +5,9 @@
 #include <vector>
 
 #include "graphics/list.h"
+#include "graphics/memory.h"
 
 namespace Imamura::Graphics {
-
-struct MemoryRange {
-    unsigned address;
-    unsigned size;
-};
 
 struct Vertices {
     unsigned inputs = 0;             // a bit for each of the vertex program's 16 inputs that gets a value

@@ -951,6 +951,396 @@ static bool RunList(const std::function<void(CommandWriter&)>& add) {
     return RunCommandList(kList, writer.Finish());
 }
 
+// Goes on drawing to a picture of 8 by 8 pixels, or the size given, that is not the one the tests look at.
+const unsigned kSmall = kVideoMemory + 0x20000;
+
+static void DrawElsewhere(CommandWriter& writer, unsigned address, int width = 8, int height = 8) {
+    SetPicture(writer, width, height);
+    writer.Write(kColorAddress, address / 8);
+    writer.Write(kTexturesOn, 0);
+    SetStage(writer, kStage0, 0);
+}
+
+// Goes on drawing to the picture that the tests look at, with a texture over all of it.
+static void DrawWith(CommandWriter& writer, unsigned address, int width = 8, int height = 8, unsigned format = kRgba8) {
+    SetPicture(writer, kSize, kSize);
+    const unsigned values[] = {0, static_cast<unsigned>(width) << 16 | static_cast<unsigned>(height), 0, 0,
+                               address / 8};
+    writer.WriteFollowing(kTexture0, values, 5);
+    writer.Write(kTexture0Format, format);
+    writer.Write(kTexturesOn, 1);
+    SetStage(writer, kStage0, 0x00030003);
+}
+
+static void SetArea(CommandWriter& writer, unsigned left, unsigned bottom, unsigned right, unsigned top) {
+    writer.Write(kScissor, 3);
+    writer.Write(kScissor + 1, left | bottom << 16);
+    writer.Write(kScissor + 2, (right - 1) | (top - 1) << 16);
+}
+
+const Pixel kRed = {255, 0, 0, 255};
+const Pixel kGreen = {0, 255, 0, 255};
+const Pixel kBlue = {0, 0, 255, 255};
+
+// A picture in red with the upper right quarter in green
+static void AddCorner(CommandWriter& writer, unsigned size = 8) {
+    AddDraw(writer, Cover(kRed), kVertices + 0x1000);
+    SetArea(writer, size / 2, size / 2, size, size);
+    AddDraw(writer, Cover(kGreen), kVertices + 0x2000);
+    writer.Write(kScissor, 0);
+}
+
+static bool HasCorner(const Picture& picture) {
+    for (int i = 0; i < kSize * kSize; i++) {
+        if (!picture.Has(i % kSize, i / kSize, i % kSize >= 8 && i / kSize < 8 ? kGreen : kRed)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void DrawnTextures() {
+    OpenDevice();
+    CHECK(FillGraphicsMemory(kSmall, kSmall + 256, 0x0000FFFF, 4));
+    // Drawn and used in the same list
+    CHECK(HasCorner(Picture([](CommandWriter& writer) {
+        DrawElsewhere(writer, kSmall);
+        AddCorner(writer);
+        DrawWith(writer, kSmall);
+        AddDraw(writer, Cover());
+    })));
+    // Used in a later one, and drawn to again between two uses
+    const auto draw = [](CommandWriter& writer) {
+        DrawWith(writer, kSmall);
+        AddDraw(writer, Cover());
+    };
+    CHECK(HasCorner(Picture(draw)));
+    const Picture parts([](CommandWriter& writer) {
+        DrawWith(writer, kSmall);
+        SetArea(writer, 0, 0, 16, 8);
+        AddDraw(writer, Cover());
+        writer.Write(kScissor, 0);
+        DrawElsewhere(writer, kSmall);
+        AddDraw(writer, Cover(kBlue), kVertices + 0x3000);
+        DrawWith(writer, kSmall);
+        SetArea(writer, 0, 8, 16, 16);
+        AddDraw(writer, Cover());
+    });
+    CHECK(parts.Has(0, 0, kBlue) && parts.Has(15, 7, kBlue) && parts.Has(0, 8, kRed) && parts.Has(15, 15, kRed));
+    // When the memory changes, that counts, until something is drawn there again.
+    StoreQuarters(kSmall, kQuarters);
+    const Picture stored(draw);
+    CHECK(stored.Has(0, 0, kQuarterColors[0]) && stored.Has(15, 0, kQuarterColors[1]));
+    CHECK(FillGraphicsMemory(kSmall, kSmall + 256, 0x010203FF, 4));
+    CHECK(Picture(draw).IsAll({1, 2, 3, 255}));
+    const auto drawAgain = [&](CommandWriter& writer) {
+        DrawElsewhere(writer, kSmall);
+        AddCorner(writer);
+        draw(writer);
+    };
+    CHECK(HasCorner(Picture(drawAgain)));
+    FlushGraphicsMemory(kSmall + 100, 4);
+    CHECK(Picture(draw).IsAll({1, 2, 3, 255}));
+    // Another one takes the place of a picture that a draw before it uses.
+    const Picture replaced([&](CommandWriter& writer) {
+        drawAgain(writer);
+        DrawElsewhere(writer, kSmall, kSize, kSize);
+        AddDraw(writer, Cover(kBlue), kVertices + 0x3000);
+    });
+    CHECK(HasCorner(replaced));
+    // Pictures are gone with the graphics card.
+    CloseGraphics();
+    OpenDevice();
+    CHECK(!CopyPicture(kSmall, kSize, kSmall + 0x10000, kSize, kSize, kSize, false));
+    CloseGraphics();
+}
+
+// Only a fill of a whole picture clears it, but it can be a part of what is filled.
+static void PartlyFilled() {
+    OpenDevice();
+    const auto drawQuarter = [] {
+        return Picture([](CommandWriter& writer) {
+            DrawElsewhere(writer, kSmall);
+            SetArea(writer, 0, 0, 4, 4);
+            AddDraw(writer, Cover(kBlue), kVertices + 0x3000);
+            writer.Write(kScissor, 0);
+            DrawWith(writer, kSmall);
+            AddDraw(writer, Cover());
+        });
+    };
+    CHECK(RunList([](CommandWriter& writer) {
+        DrawElsewhere(writer, kSmall);
+        AddCorner(writer);
+    }));
+    CHECK(FillGraphicsMemory(kSmall + 128, kSmall + 256, 0x010203FF, 4));
+    const Picture part = drawQuarter();
+    CHECK(part.Has(0, 15, kBlue) && part.Has(0, 0, kRed) && part.Has(15, 0, kGreen) && part.Has(15, 15, kRed));
+    CHECK(FillGraphicsMemory(kSmall - 256, kSmall + 512, 0x010203FF, 4));
+    const Picture whole = drawQuarter();
+    CHECK(whole.Has(0, 15, kBlue) && whole.Has(8, 15, {1, 2, 3, 255}) && whole.Has(15, 0, {1, 2, 3, 255}));
+    CloseGraphics();
+}
+
+// A texture of 16 by 16, of which pictures fill parts. Eight rows of it are 512 bytes.
+static void DrawnParts() {
+    OpenDevice();
+    const auto draw = [](CommandWriter& writer) {
+        DrawWith(writer, kSmall, kSize, kSize);
+        AddDraw(writer, Cover());
+    };
+    const auto drawPart = [](unsigned address, int height, Pixel color) {
+        return [=](CommandWriter& writer) {
+            DrawElsewhere(writer, address, kSize, height);
+            AddDraw(writer, Cover(color), kVertices + 0x1000);
+        };
+    };
+    CHECK(FillGraphicsMemory(kSmall, kSmall + 1024, 0x010203FF, 4));
+    CHECK(Picture(draw).IsAll({1, 2, 3, 255}));
+    // The first rows, then the last ones
+    const Picture first([&](CommandWriter& writer) {
+        drawPart(kSmall, 8, kRed)(writer);
+        draw(writer);
+    });
+    CHECK(first.Has(0, 0, kRed) && first.Has(15, 7, kRed) && first.Has(0, 8, {1, 2, 3, 255}));
+    const Picture both([&](CommandWriter& writer) {
+        drawPart(kSmall + 512, 8, kGreen)(writer);
+        draw(writer);
+    });
+    CHECK(both.Has(0, 0, kRed) && both.Has(15, 7, kRed) && both.Has(0, 8, kGreen) && both.Has(15, 15, kGreen));
+    // The same list uses it before and after a change.
+    const Picture changed([&](CommandWriter& writer) {
+        SetArea(writer, 0, 0, 8, 16);
+        draw(writer);
+        writer.Write(kScissor, 0);
+        drawPart(kSmall, 8, kBlue)(writer);
+        SetArea(writer, 8, 0, 16, 16);
+        draw(writer);
+    });
+    CHECK(changed.Has(0, 0, kRed) && changed.Has(8, 0, kBlue) && changed.Has(0, 15, kGreen));
+    // One that is larger than the texture and starts before it
+    const Picture inside([&](CommandWriter& writer) {
+        DrawElsewhere(writer, kSmall - 512, kSize, 32);
+        AddDraw(writer, Cover(kRed), kVertices + 0x1000);
+        SetArea(writer, 0, 16, 16, 24); // the first half of what is in the texture
+        AddDraw(writer, Cover(kGreen), kVertices + 0x2000);
+        writer.Write(kScissor, 0);
+        draw(writer);
+    });
+    CHECK(inside.Has(0, 0, kGreen) && inside.Has(15, 7, kGreen) && inside.Has(0, 8, kRed) && inside.Has(15, 15, kRed));
+    // One as large as the texture that starts eight rows before it
+    CHECK(FillGraphicsMemory(kSmall, kSmall + 1024, 0x010203FF, 4));
+    const Picture shifted([&](CommandWriter& writer) {
+        drawPart(kSmall - 512, kSize, kBlue)(writer);
+        draw(writer);
+    });
+    CHECK(shifted.Has(0, 0, kBlue) && shifted.Has(15, 7, kBlue) && shifted.Has(0, 8, {1, 2, 3, 255}));
+    // Another one takes its place outside of the texture, which still has what was copied. Then the memory changes.
+    const Picture replaced([&](CommandWriter& writer) {
+        drawPart(kSmall - 512, 8, kRed)(writer);
+        draw(writer);
+    });
+    CHECK(replaced.Has(0, 0, kBlue) && replaced.Has(0, 15, {1, 2, 3, 255}));
+    FlushGraphicsMemory(kSmall, 4);
+    CHECK(Picture(draw).IsAll({1, 2, 3, 255}));
+    CloseGraphics();
+}
+
+static void OtherForms() {
+    // The name of what is missing, for a draw after one that made everything blue and one to the small picture
+    const auto getMissing = [](const std::function<void(CommandWriter&)>& add) -> std::string {
+        OpenDevice();
+        CHECK(RunList([&](CommandWriter& writer) {
+            AddDraw(writer, Cover(kBlue), kVertices + 0x3000);
+            DrawElsewhere(writer, kSmall);
+            AddDraw(writer, Cover(kRed), kVertices + 0x1000);
+            add(writer);
+            AddDraw(writer, Cover(kRed));
+        }));
+        unsigned char pixels[kSize * kSize * 4];
+        CHECK(TransferPicture(kColor, kSize, kSize, false, pixels));
+        const char* name = GetMissingFeature(0);
+        CHECK(!GetMissingFeature(1));
+        CHECK(pixels[0] == (name ? kBlue : kRed).red && pixels[2] == (name ? kBlue : kRed).blue);
+        const std::string found = name ? name : "";
+        CloseGraphics();
+        return found;
+    };
+    const std::string otherForm = "drawn pictures in textures of another form";
+    CHECK(getMissing([](CommandWriter& writer) { DrawWith(writer, kSmall); }).empty());
+    CHECK(getMissing([](CommandWriter& writer) { DrawWith(writer, kSmall, 8, 8, kL8); }) == otherForm);
+    CHECK(getMissing([](CommandWriter& writer) { DrawWith(writer, kSmall, 16, 8); }) == otherForm);
+    CHECK(getMissing([](CommandWriter& writer) { DrawWith(writer, kSmall - 128, 8, 16); }) == otherForm); // half a tile
+    CHECK(getMissing([](CommandWriter& writer) {
+        DrawWith(writer, kSmall);
+        writer.Write(kTexture0 + 3, 1 << 16); // with a smaller level
+    }) == otherForm);
+    CHECK(getMissing([](CommandWriter& writer) { // rows that start a tile later than those of the texture
+        DrawElsewhere(writer, kSmall + 0x1000, kSize, kSize);
+        AddDraw(writer, Cover(), kVertices + 0x2000);
+        DrawWith(writer, kSmall + 0x1000 - 256, kSize, kSize);
+    }) == otherForm);
+    CHECK(getMissing([](CommandWriter& writer) { // which nothing uses
+        DrawWith(writer, kSmall, 8, 8, kL8);
+        writer.Write(kTexturesOn, 0);
+        SetStage(writer, kStage0, 0);
+    }).empty());
+    // The depth, once something wrote it and not only read it
+    CHECK(getMissing([](CommandWriter& writer) {
+        CHECK(FillGraphicsMemory(kDepth, kDepth + kSize * kSize * 4, 0xFF0000FF, 4)); // red, as a colour
+        writer.Write(kDepthTest, 1 | 4 << 4 | 0xF << 8);
+        AddDraw(writer, Cover(), kVertices + 0x2000);
+        writer.Write(kDepthTest, 0xF << 8);
+        DrawWith(writer, kDepth);
+    }).empty());
+    CHECK(getMissing([](CommandWriter& writer) {
+        writer.Write(kDepthTest, 1 | 1 << 4 | 0xF << 8 | 1 << 12);
+        AddDraw(writer, Cover(), kVertices + 0x2000);
+        DrawWith(writer, kDepth);
+    }) == otherForm);
+    // What it draws to itself
+    const std::string itself = "textures of the picture that is drawn to";
+    CHECK(getMissing([](CommandWriter& writer) { DrawWith(writer, kColor, kSize, kSize); }) == itself);
+    CHECK(getMissing([](CommandWriter& writer) { DrawWith(writer, kColor + 256); }) == itself);
+}
+
+// A picture for colours alone leaves the chip with the depth of the one before.
+static void WithoutDepth() {
+    OpenDevice();
+    const auto draw = [](unsigned smallTest) {
+        return Picture([=](CommandWriter& writer) {
+            writer.Write(kDepthTest, 1 | 4 << 4 | 0xF << 8 | 1 << 12);
+            AddDraw(writer, Cover(kRed, -0.25f));
+            DrawElsewhere(writer, kSmall);
+            writer.Write(kDepthTest, smallTest);
+            AddDraw(writer, Cover(kGreen, -0.1f), kVertices + 0x1000);
+            SetPicture(writer, kSize, kSize);
+            writer.Write(kDepthTest, 1 | 4 << 4 | 0xF << 8);
+            AddDraw(writer, Cover(kBlue, -0.5f), kVertices + 0x2000);
+        });
+    };
+    CHECK(draw(0xF << 8).IsAll(kRed));
+    CHECK(draw(1 | 1 << 4 | 0xF << 8).IsAll(kRed));
+    CloseGraphics();
+}
+
+static void Copies() {
+    OpenDevice();
+    const unsigned to = kSmall + 0x10000;
+    // Red goes by the column and blue by the row, and the upper right quarter has green.
+    const auto addSource = [](CommandWriter& writer) {
+        DrawElsewhere(writer, kSmall, kSize, kSize);
+        for (unsigned i = 0; i < kSize; i++) {
+            writer.Write(kDepthTest, 0b1001 << 8);
+            SetArea(writer, i, 0, i + 1, kSize);
+            AddDraw(writer, Cover({i % 2 ? 100 : 200, 0, 0, 255}), kVertices + 0x1000 + i * 0x200);
+            writer.Write(kDepthTest, 0b0100 << 8);
+            SetArea(writer, 0, i, kSize, i + 1);
+            AddDraw(writer, Cover({0, 0, i % 2 ? 0 : 80, 0}), kVertices + 0x1100 + i * 0x200);
+        }
+        writer.Write(kDepthTest, 0b0010 << 8);
+        AddDraw(writer, Cover(), kVertices + 0x4000);
+        SetArea(writer, 8, 8, kSize, kSize);
+        AddDraw(writer, Cover(kGreen), kVertices + 0x5000);
+        writer.Write(kDepthTest, 0xF << 8);
+        writer.Write(kScissor, 0);
+    };
+    const auto draw = [](unsigned address, int width, int height) {
+        return Picture([=](CommandWriter& writer) {
+            DrawWith(writer, address, width, height);
+            AddDraw(writer, Cover());
+        });
+    };
+    CHECK(RunList(addSource));
+    CHECK(CopyPicture(kSmall, kSize, to, kSize, kSize, kSize, false));
+    CHECK(CopyPicture(kSmall, kSize, to + 0x1000, 8, kSize, kSize, true));
+    const Picture whole = draw(to, kSize, kSize);
+    const Picture halved = draw(to + 0x1000, 8, 8);
+    for (int y = 0; y < kSize; y++) {
+        for (int x = 0; x < kSize; x++) {
+            const int green = x >= 8 && y < 8 ? 255 : 0;
+            CHECK(whole.Has(x, y, {x % 2 ? 100 : 200, green, y % 2 ? 80 : 0, 255}));
+            CHECK(halved.Has(x, y, {150, green, 40, 255}, 1));
+        }
+    }
+
+    // The upper half as a part of a texture of 32 by 16, eight pixels from the left and from the top. Each pixel stands
+    // for two of a row.
+    CHECK(RunList([](CommandWriter& writer) {
+        DrawElsewhere(writer, kSmall, kSize, kSize);
+        AddCorner(writer, kSize);
+    }));
+    CHECK(FillGraphicsMemory(to, to + 32 * 16 * 4, 0x010203FF, 4));
+    CHECK(CopyPicture(kSmall, kSize, to + 32 * 8 * 4 + 8 * 8 * 4, 32, kSize, 8, false));
+    const Picture part = draw(to, 32, 16);
+    for (int y = 0; y < kSize; y++) {
+        for (int x = 0; x < kSize; x++) {
+            const bool isInside = y >= 8 && x >= 4 && x < 12;
+            CHECK(part.Has(x, y, !isInside ? Pixel{1, 2, 3, 255} : x < 8 ? kRed : kGreen));
+        }
+    }
+
+    CHECK(!CopyPicture(to + 32 * 8 * 4 + 8 * 8 * 4, 32, kSmall + 0x20000, 32, 32, 8, false)); // it is not that wide
+    unsigned char pixels[32 * 8 * 4];
+    CHECK(!TransferPicture(to + 32 * 8 * 4 + 8 * 8 * 4, 32, 8, false, pixels));
+
+    // The left half of the texture, as high as all of it. Then the right half, with the upper eight rows before the
+    // texture, because the top row is the first one in memory.
+    CHECK(RunList([](CommandWriter& writer) {
+        DrawElsewhere(writer, kSmall, kSize, kSize);
+        AddDraw(writer, Cover(kRed), kVertices + 0x1000);
+        SetArea(writer, 0, 8, kSize, kSize);
+        AddDraw(writer, Cover(kGreen), kVertices + 0x2000);
+    }));
+    CHECK(FillGraphicsMemory(to, to + kSize * kSize * 4, 0x010203FF, 4));
+    CHECK(CopyPicture(kSmall, kSize, to, kSize, 8, kSize, false));
+    const Picture left = draw(to, kSize, kSize);
+    CHECK(left.Has(0, 0, kGreen) && left.Has(7, 15, kRed) && left.Has(8, 0, {1, 2, 3, 255}));
+    CHECK(FillGraphicsMemory(to, to + kSize * kSize * 4, 0x010203FF, 4));
+    CHECK(CopyPicture(kSmall, kSize, to + 256, kSize, 8, kSize, false));
+    const Picture right = draw(to + 512, kSize, 8);
+    CHECK(right.Has(7, 0, {1, 2, 3, 255}) && right.Has(8, 0, kRed) && right.Has(15, 15, kRed));
+
+    // A copy can be drawn to, and copying again replaces it.
+    CHECK(RunList([](CommandWriter& writer) {
+        DrawElsewhere(writer, kSmall, kSize, kSize);
+        AddCorner(writer, kSize);
+    }));
+    CHECK(CopyPicture(kSmall, kSize, to, 8, kSize, kSize, true));
+    const Picture drawnOver([&](CommandWriter& writer) {
+        DrawElsewhere(writer, to);
+        SetArea(writer, 0, 0, 8, 4);
+        AddDraw(writer, Cover(kBlue), kVertices + 0x1000);
+        writer.Write(kScissor, 0);
+        DrawWith(writer, to);
+        AddDraw(writer, Cover());
+    });
+    CHECK(drawnOver.Has(0, 7, kRed) && drawnOver.Has(15, 0, kGreen) && drawnOver.Has(0, 8, kBlue));
+    CHECK(CopyPicture(kSmall, kSize, to, 8, kSize, kSize, true));
+    CHECK(HasCorner(draw(to, 8, 8)));
+    // A picture that was only filled since it was drawn
+    CHECK(FillGraphicsMemory(kSmall, kSmall + kSize * kSize * 4, 0x040506FF, 4));
+    CHECK(CopyPicture(kSmall, kSize, to, 8, kSize, kSize, true));
+    CHECK(draw(to, 8, 8).IsAll({4, 5, 6, 255}));
+    CHECK(draw(kSmall, kSize, kSize).IsAll({4, 5, 6, 255}));
+
+    CHECK(!CopyPicture(kSmall + 256, kSize, to, kSize, kSize, 8, false)); // nothing starts there
+    CHECK(RunList([](CommandWriter& writer) {
+        writer.Write(kDepthTest, 1 | 4 << 4 | 0xF << 8);
+        AddDraw(writer, Cover());
+    }));
+    CHECK(!CopyPicture(kDepth, kSize, to, kSize, kSize, kSize, false));
+    CHECK(!CopyPicture(kSmall, 32, to, 32, kSize, kSize, false));
+    CHECK(!CopyPicture(kSmall, kSize, to, kSize, kSize, 24, false));
+    CHECK(!CopyPicture(kSmall, kSize, to, 8, kSize, kSize, false)); // the rows are too short
+    CHECK(!CopyPicture(kSmall, kSize, to, kSize, 15, kSize, true));
+    CHECK(!CopyPicture(kSmall, kSize, to, kSize, kSize, 0, false));
+    CHECK(!CopyPicture(kSmall, kSize, kSmall + 512, kSize, kSize, kSize, false)); // over itself
+    CHECK(!CopyPicture(kSmall, kSize, kVideoMemory + kVideoMemorySize - 256, kSize, kSize, kSize, false));
+    CHECK(draw(to, 8, 8).IsAll({4, 5, 6, 255}));
+    CloseGraphics();
+    CHECK(!CopyPicture(kSmall, kSize, to, kSize, kSize, kSize, false)); // not open
+}
+
 static void Missing() {
     OpenDevice();
     // A draw that needs what the library does not have is left out and the others are not. Each name comes once.
@@ -990,7 +1380,10 @@ static void Refused() {
     };
     CHECK(!isRefused([](CommandWriter& writer) { writer.Write(kDepthTest, 0); }));
     CHECK(isRefused([](CommandWriter& writer) { writer.Write(kColorAddress, 0); }));
-    CHECK(isRefused([](CommandWriter& writer) { writer.Write(kDepthAddress, (kVideoMemory + kVideoMemorySize) / 8); }));
+    CHECK(isRefused([](CommandWriter& writer) {
+        writer.Write(kDepthTest, 1 | 4 << 4 | 0xF << 8);
+        writer.Write(kDepthAddress, (kVideoMemory + kVideoMemorySize) / 8);
+    }));
     CHECK(!isRefused([](CommandWriter& writer) { writer.Write(kPictureSize, 15 << 12); })); // nothing to draw to
     CHECK(isRefused([](CommandWriter& writer) {
         SetTexture(writer, 0, 0);
@@ -1009,6 +1402,13 @@ static void Refused() {
         builder.AddFlow(kEnd);
         LoadProgram(writer, builder);
     }));
+    // Colours and depth in the same memory. The next list is fine again.
+    CHECK(!RunList([](CommandWriter& writer) {
+        writer.Write(kDepthTest, 1 | 4 << 4 | 0xF << 8);
+        writer.Write(kDepthAddress, (kColor + 256) / 8);
+        AddDraw(writer, Cover());
+    }));
+    CHECK(Picture([](CommandWriter& writer) { AddDraw(writer, Cover(kVertexColor)); }).IsAll(kVertexColor));
     CloseGraphics();
 }
 
@@ -1041,6 +1441,12 @@ int main(int argc, char** argv) {
                               {"indices", Indices},
                               {"kept_vertices", KeptVertices},
                               {"programs_of_draws", ProgramsOfDraws},
+                              {"drawn_textures", DrawnTextures},
+                              {"partly_filled", PartlyFilled},
+                              {"drawn_parts", DrawnParts},
+                              {"other_forms", OtherForms},
+                              {"without_depth", WithoutDepth},
+                              {"copies", Copies},
                               {"missing", Missing},
                               {"refused", Refused}};
     return RunCase(cases, argc, argv);

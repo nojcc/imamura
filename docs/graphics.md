@@ -21,7 +21,7 @@ USA 1.1 version. "The parts" says what of it exists.
 |---|---|
 | `Play_Draw` (`0x15E9EC`) | records what the scene draws |
 | `Graph_DrawFrame` (`0x106750`) | turns that into command lists: `Graph_DrawTopScreen` (`0x1109F8`), called from two places, one for each eye, and then the touch screen |
-| `0x125A74` | in the top screen's pass, copies the picture into a texture of 512 by 400 and draws with it again |
+| `0x125A74`, `0x1255D4` | in the top screen's pass, copy the picture into a texture and draw with it again |
 | `Graph_FrameEnd` (`0x124EC0`) | ends the frame, and calls the next one last |
 | `Graph_RunBoundCmdlist` (`0x140B10`) | runs the list that was filled and selects the other one: there are two, used in turn |
 
@@ -32,8 +32,8 @@ A list also has requests, which the chip or its driver carries out in order. `0x
 | 0 | copy memory (DMA) | 2 |
 | 1 | run a command list | 23 |
 | 2 | fill memory, which clears a buffer | 1 |
-| 3 | display transfer: a drawn picture to a screen's buffer | 2 |
-| 4 | copy a texture | 0 |
+| 3 | display transfer: a drawn picture to a screen's buffer or, halved, to a texture | 2 |
+| 4 | copy rows of memory, with gaps between them: a drawn picture to a part of a texture | 0 |
 
 The last column and the size of the lists, about 31 KB a tick, are measurements in mm3d-decomp's `docs/frame.md`.
 
@@ -177,12 +177,26 @@ of its sources: the diffuse light, or the highlights.
 
 | | Size | Format |
 |---|---|---|
-| What the top screen is drawn into | 480 by 400 | colour, and depth of 24 bits with 8 of stencil |
+| What the top screen is drawn into | 512 by 400, of which 480 by 400 are shown | colour, and depth of 24 bits with 8 of stencil |
 | Top screen, for each eye | 240 by 400 | `RGB8`, two buffers |
 | Touch screen | 240 by 320 | `RGB8`, two buffers |
 
 Both screens lie on their side, so the picture has to be turned. The top one is drawn at twice the height and halved by
 the display transfer, which smooths the edges.
+
+### Drawn pictures as textures
+
+The top screen's picture is used again in three places. The chip makes the copies, `0x136BEC` asks for the halved ones
+and `0x1368B4` for the others:
+
+| Function | What is copied | What for |
+|---|---|---|
+| `0x125A74` | the whole picture, halved to 256 by 200, into a texture of 256 by 256 | A glow. The copy goes on into pictures of 64 by 128, 32 by 64 and 16 by 32, and the last two are drawn over the screen's picture |
+| `0x1255D4` | the same, into a texture for each eye | The picture of the frame before is drawn over the new one |
+| `0x1107F8`, `0x11E50C` | the 480 by 400 that are shown, as they are, into the last 400 rows of a texture of 512 by 512 | was not followed |
+
+All of these textures are `RGBA8` with a single size. The small pictures of the glow have no depth. The registers then
+keep the address of the depth that was used last, and every test that needs it is off.
 
 ## How the port could draw
 
@@ -214,7 +228,7 @@ All of them belong in libimamura, because they are about the 3DS and not about t
 | List reader | Follows a list and its jumps, keeps the registers, and gives a description of each draw. It checks every address and number | yes |
 | Vertex programs | Reads a `DVLB` and decodes its instructions. Writing them for a graphics card is a part of its own, one for each language | yes, for Metal |
 | Pixel program | One program for all materials. It gets the stages, the lighting and the fog as data | yes, without shadows and a few settings that no model uses |
-| Drawing | Pipelines, buffers and textures of SDL's GPU API, the display transfers and the window | yes, but the window shows pictures that were read back |
+| Drawing | Pipelines, buffers and textures of SDL's GPU API, copies of pictures, the display transfers and the window | yes, but the window shows pictures that were read back |
 
 - **One pixel program, not 1,421.** Making a program while the game runs stops the picture for a moment. With one, only
   the 47 fixed settings and the programs for vertices make different pipelines. Special versions for common materials
@@ -227,11 +241,18 @@ All of them belong in libimamura, because they are about the 3DS and not about t
 - **Changed memory.** The game tells the driver which memory it changed (`0x13F2E8`), because the chip does not see what
   is still in the processor's cache. Fills and copies name theirs. Those are the moments to decode a texture and to read
   vertices again.
-- **Pictures drawn earlier** can be textures later, as in `0x125A74`. A texture whose address is that of a drawn picture
-  uses the picture. This is not built.
+- **Pictures drawn earlier** can be textures later. A texture whose memory has a drawn picture shows it: the picture
+  itself when it covers the whole texture, and otherwise a copy at its place in the texture. `CopyPicture` does what the
+  chip's copies do. No program of the port draws this way yet. The game's effects above will, once their code runs.
+- **The memory of a drawn picture stays as it was.** The pixels are on the graphics card alone, so the processor can't
+  read them there. A new picture takes the place of all others in its memory, and what those showed is lost unless a
+  texture has it.
+- **A picture without depth** is told by its draws: nothing they do needs the depth, and there is no depth of their
+  picture's size at the address in the register.
 - **The window** draws with SDL's simpler renderer now. It has to use the GPU API for both screens instead.
 - **What is missing is named.** A draw that needs something that does not exist, such as shadows, is left out, and the
-  library says what it needed. It is not drawn wrongly.
+  library says what it needed. It is not drawn wrongly. That includes textures that would show a drawn picture in
+  another format or width or with smaller sizes, or that show depth, and draws that read the picture they go to.
 - **Light and fog tables** of all draws of a list are in one buffer for the pixel program. A table that did not change
   between two draws is there once.
 - **Rotations that point opposite ways.** The lighting needs to know how each pixel is turned, which the vertex program
@@ -334,6 +355,7 @@ program lists the names it finds:
 | the same | Models built by the tests, whole and damaged, with light settings and curves, and the registers and constants that the list for one of them sets. The matrices of a shape with several bones, at rest and with a bone moved. The order of the shapes of two models |
 | the same | What the registers say about lights, tables and fog |
 | macOS, with a graphics card | The tests' own shaders, triangles and textures, drawn into a picture without a window and compared with known pixels: instructions, each kind of stage, blending, alpha and depth tests, lights, highlights, bump maps and fog |
+| the same | Drawn pictures as textures, whole or in part, their copies, halved or not, and what happens when their memory changes |
 | the same | The tests' own models in `imamura_models`: where bones put, turn and bend them, order, offsets to the depth, sides, textures, also from the position, kept colours, turning, light, also at the vertices, and fog |
 | Local only | All 1,788 models of the player's copy are read and drawn, without comparing the pictures. Prints counts only |
 

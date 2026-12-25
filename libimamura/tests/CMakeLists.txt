@@ -27,7 +27,7 @@ add_cases(program_test instructions registers flow jumps refused metal)
 add_cases(draw_test instructions multiply_add infinity addresses conditions calls loops jumps outputs
     stage_operations stage_operands stage_sources buffer blending alpha_test depth_test stencil_test culling
     areas clipping coordinates filters levels transfer memory indices kept_vertices programs_of_draws
-    missing refused)
+    drawn_textures partly_filled drawn_parts other_forms without_depth copies missing refused)
 add_cases(light_test diffuse rotations highlights table_sides second_highlight alphas narrowing places spots
     bumps tables_of_draws same_vertices fog)
 add_cases(image_test hash files refused unsafe_names damaged)

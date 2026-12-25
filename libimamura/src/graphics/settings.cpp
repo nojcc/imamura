@@ -195,6 +195,8 @@ void ReadTests(const State& state, Settings* settings) {
     settings->stencilFails = static_cast<StencilOperation>(GetBits(operations, 0, 3));
     settings->depthFails = static_cast<StencilOperation>(GetBits(operations, 4, 3));
     settings->bothPass = static_cast<StencilOperation>(GetBits(operations, 8, 3));
+    settings->usesDepth =
+        settings->depthCompare != Compare::kAlways || settings->writesDepth || settings->hasStencilTest;
 
     const unsigned blending = registers[kBlending];
     const auto readFactor = [&](int first) {

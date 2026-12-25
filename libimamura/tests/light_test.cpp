@@ -482,6 +482,11 @@ static void TablesOfDraws() {
             }
             const unsigned corners[] = {i * 4, (i * 4 + 3) | (kSize - 1) << 16};
             writer.WriteFollowing(kScissor + 1, corners, 2);
+            if (i == 2) { // also after a draw to a new picture
+                writer.Write(kColorAddress, (kVideoMemory + 0x20000) / 8);
+                AddSurface(writer);
+                writer.Write(kColorAddress, kColor / 8);
+            }
             AddSurface(writer);
         }
     });

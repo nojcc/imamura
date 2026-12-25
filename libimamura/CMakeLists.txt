@@ -23,6 +23,7 @@ add_library(libimamura STATIC
     src/graphics/list.cpp
     src/graphics/memory.cpp
     src/graphics/metal.cpp
+    src/graphics/pictures.cpp
     src/graphics/program.cpp
     src/graphics/settings.cpp
     src/graphics/shader_file.cpp

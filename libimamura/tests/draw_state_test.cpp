@@ -210,6 +210,17 @@ static void Tests() {
     CHECK(settings.colorBlending.target == BlendFactor::kOneMinusSourceAlpha);
     CHECK(settings.alphaBlending.operation == BlendOperation::kMaximum);
     CHECK(settings.alphaBlending.source == BlendFactor::kOne && settings.alphaBlending.target == BlendFactor::kZero);
+
+    // A draw needs the depth when it does one of three things with it.
+    const auto usesDepth = [&](unsigned depthTest, unsigned stencilTest) {
+        registers[kDepthTest] = depthTest;
+        registers[kStencilTest] = stencilTest;
+        return ReadSettings(state, &settings).empty() && settings.usesDepth;
+    };
+    CHECK(usesDepth(1 | 4 << 4, 0) && usesDepth(1 << 12, 0) && usesDepth(0, 1));
+    CHECK(!usesDepth(1 | 1 << 4 | 0xF << 8, 0) && !usesDepth(4 << 4, 1 << 4));
+    registers[kDepthWrite] = 0;
+    CHECK(!usesDepth(1 << 12, 0));
 }
 
 static void Missing() {

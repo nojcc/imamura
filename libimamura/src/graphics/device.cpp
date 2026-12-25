@@ -28,6 +28,23 @@ SDL_GPUDevice* GetDevice() {
     return device;
 }
 
+SDL_GPUTexture* CreateTexture(SDL_GPUTextureFormat format, SDL_GPUTextureUsageFlags usage, int width, int height,
+                              int levels) {
+    SDL_GPUTextureCreateInfo description{};
+    description.format = format;
+    description.usage = usage;
+    description.width = static_cast<Uint32>(width);
+    description.height = static_cast<Uint32>(height);
+    description.layer_count_or_depth = 1;
+    description.num_levels = static_cast<Uint32>(levels);
+    return SDL_CreateGPUTexture(device, &description);
+}
+
+SDL_FColor UnpackColor(unsigned color) {
+    const auto part = [&](int shift) { return static_cast<float>(color >> shift & 0xFF) / 255; };
+    return {part(0), part(8), part(16), part(24)};
+}
+
 std::vector<unsigned char> ReadPicture(SDL_GPUTexture* picture, int width, int height) {
     std::vector<unsigned char> pixels;
     SDL_GPUTransferBufferCreateInfo description{};

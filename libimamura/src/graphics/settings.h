@@ -160,6 +160,7 @@ struct Settings {
     int alphaReference;
     Compare depthCompare; // kAlways without a depth test
     bool writesDepth;
+    bool usesDepth; // reads or writes the depth picture, or the stencil in it
     unsigned colorWrites; // bits for red, green, blue and alpha
 
     bool hasStencilTest;

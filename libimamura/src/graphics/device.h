@@ -7,8 +7,16 @@
 
 namespace Imamura::Graphics {
 
+constexpr SDL_GPUTextureFormat kColorFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+
 // Null until OpenGraphics has succeeded.
 SDL_GPUDevice* GetDevice();
+
+SDL_GPUTexture* CreateTexture(SDL_GPUTextureFormat format, SDL_GPUTextureUsageFlags usage, int width, int height,
+                              int levels);
+
+// From a byte for each part, with red in the lowest one
+SDL_FColor UnpackColor(unsigned color);
 
 // Waits for everything sent to the graphics card, then copies a picture of 4 bytes a pixel, from the top left along the
 // rows. Empty, with the reason on the error output, when that fails.
