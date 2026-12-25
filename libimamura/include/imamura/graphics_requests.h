@@ -34,6 +34,10 @@ int GSPGPU_WriteHWRegsWithMask(unsigned int address, const unsigned int* data, u
                                const unsigned int* mask, unsigned char maskSize);
 int GSPGPU_ReadHWRegs(unsigned int address, unsigned int* data, unsigned char size);
 
+// Does the work in the shared memory, up to an item that stops it, before it returns. Each item sends its interrupt. A
+// program calls this when it has put an item into an empty queue. Drawing needs OpenGraphics.
+int GSPGPU_TriggerCmdReqQueue();
+
 // Tells the chip that the program has changed graphics memory.
 int GSPGPU_FlushDataCache(const void* address, unsigned int size);
 

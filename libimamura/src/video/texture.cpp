@@ -213,6 +213,39 @@ void Video::DecodePixel(TextureFormat format, const unsigned char* data, unsigne
     Tile(pixel, 1).Set(0, 0, ConvertPixel(format, ReadPixel(data, 0, kFormats[format].bits)));
 }
 
+void Video::EncodePixel(TextureFormat format, const unsigned char* pixel, unsigned char* data) {
+    const auto take = [&](int channel, int bits) { return static_cast<u32>(pixel[channel]) >> (8 - bits); };
+    u32 value = 0;
+    switch (format) {
+    case kRgba8:
+        value = take(0, 8) << 24 | take(1, 8) << 16 | take(2, 8) << 8 | take(3, 8);
+        break;
+    case kRgb8:
+        value = take(0, 8) << 16 | take(1, 8) << 8 | take(2, 8);
+        break;
+    case kRgba5551:
+        value = take(0, 5) << 11 | take(1, 5) << 6 | take(2, 5) << 1 | take(3, 1);
+        break;
+    case kRgb565:
+        value = take(0, 5) << 11 | take(1, 6) << 5 | take(2, 5);
+        break;
+    default: // kRgba4
+        value = take(0, 4) << 12 | take(1, 4) << 8 | take(2, 4) << 4 | take(3, 4);
+        break;
+    }
+    for (int i = 0; i < kFormats[format].bits / 8; i++) {
+        data[i] = static_cast<u8>(value >> (8 * i));
+    }
+}
+
+unsigned Video::FindTilePixel(unsigned column, unsigned row) {
+    unsigned index = 0;
+    for (int bit = 0; bit < 3; bit++) {
+        index |= (column >> bit & 1) << (2 * bit) | (row >> bit & 1) << (2 * bit + 1);
+    }
+    return index;
+}
+
 const char* GetTextureFormatName(TextureFormat format) {
     return IsFormat(format) ? kFormats[format].name : "?";
 }

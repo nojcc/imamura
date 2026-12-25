@@ -177,6 +177,12 @@ GraphicsQueues& Graphics::GetQueues() {
     return GetService().queues;
 }
 
+bool Graphics::HasRight() {
+    Service& service = GetService();
+    const std::lock_guard lock(service.mutex);
+    return service.hasRight;
+}
+
 void Graphics::SendInterrupt(GraphicsInterrupt interrupt) {
     Service& service = GetService();
     Handle event = 0;
@@ -267,6 +273,7 @@ int GSPGPU_FlushDataCache(const void* address, unsigned size) {
     if (!GetProgramMemory(programAddress, size)) {
         return Answer(kNotInMemory);
     }
+    const std::lock_guard lock(GetChipMutex());
     FlushGraphicsMemory(GetChipAddress(programAddress), size);
     return Answer(kSuccess);
 }

@@ -64,6 +64,9 @@ void ChangePictureMemory(const MemoryRange& range);
 // Says that memory was filled. The pictures in it start with that when they are drawn to again.
 void ClearPictures(const MemoryRange& range);
 
+// Writes what was drawn there to the memory, where that is not so yet. Depths are left out.
+void StorePictures(const MemoryRange& range);
+
 void ForgetPictures();
 
 } // namespace Imamura::Graphics

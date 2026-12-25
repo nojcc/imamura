@@ -32,6 +32,7 @@ add_library(libimamura STATIC
     src/audio/voice.cpp
     src/file/file.cpp
     src/graphics/commands.cpp
+    src/graphics/copies.cpp
     src/graphics/device.cpp
     src/graphics/draw.cpp
     src/graphics/list.cpp
@@ -43,6 +44,7 @@ add_library(libimamura STATIC
     src/graphics/settings.cpp
     src/graphics/shader_file.cpp
     src/graphics/vertices.cpp
+    src/graphics/work.cpp
     src/image/image.cpp
     src/image/sha256.cpp
     src/input/input.cpp

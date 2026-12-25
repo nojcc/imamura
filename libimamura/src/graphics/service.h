@@ -2,6 +2,7 @@
 #pragma once
 
 #include <atomic>
+#include <mutex>
 
 #include "imamura/graphics_queues.h"
 
@@ -18,6 +19,13 @@ inline std::atomic<unsigned>& GetHead(unsigned& head) {
 inline unsigned GetByte(unsigned head, int number) {
     return head >> (8 * number) & 0xFF;
 }
+
+// Whether the program may use the chip
+bool HasRight();
+
+// For the memory as the chip uses it and for what it has drawn. No function that takes the scheduler's lock runs under
+// it.
+std::mutex& GetChipMutex();
 
 // Tells the program, if it is registered.
 void SendInterrupt(GraphicsInterrupt interrupt);

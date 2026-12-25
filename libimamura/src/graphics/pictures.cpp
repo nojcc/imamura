@@ -10,7 +10,7 @@
 #include "graphics/device.h"
 #include "imamura/graphics.h"
 #include "imamura/memory.h"
-#include "imamura/texture.h"
+#include "video/texture.h"
 
 namespace Imamura {
 namespace Graphics {
@@ -190,6 +190,33 @@ void ClearPictures(const MemoryRange& range) {
         const MemoryRange memory = GetMemory(address, picture.form);
         if (address >= range.address && memory.size <= range.size && address - range.address <= range.size - memory.size) {
             picture.needsClearing = true;
+        }
+    }
+}
+
+void StorePictures(const MemoryRange& range) {
+    constexpr int kTileSide = 8;
+    for (const auto& [address, picture] : pictures) {
+        const PictureForm& form = picture.form;
+        const MemoryRange memory = GetMemory(address, form);
+        if (!picture.isNewer || !Overlap(range, memory)) {
+            continue;
+        }
+        const std::vector<unsigned char> pixels =
+            form.isDepth ? std::vector<unsigned char>() : ReadPicture(picture.texture, form.width, form.height);
+        if (pixels.empty()) {
+            std::fprintf(stderr, "What was drawn at 0x%08X could not be written to the memory\n", address);
+            continue;
+        }
+        auto* bytes = static_cast<unsigned char*>(GetGraphicsMemory(address, memory.size));
+        for (int y = 0; y < form.height; y++) {
+            for (int x = 0; x < form.width; x++) {
+                const int tile = y / kTileSide * kTileSide * form.rowWidth + x / kTileSide * kTileSide * kTileSide;
+                const unsigned pixel = Video::FindTilePixel(static_cast<unsigned>(x % kTileSide),
+                                                            static_cast<unsigned>(y % kTileSide));
+                Video::EncodePixel(kRgba8, &pixels[(y * form.width + x) * 4],
+                                   bytes + (static_cast<std::size_t>(tile) + pixel) * 4);
+            }
         }
     }
 }
