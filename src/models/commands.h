@@ -56,8 +56,8 @@ struct Bones {
     std::vector<Matrix> back;
 };
 
-// The bones of a model at rest
-Bones GetBones(const Assets::Model& model);
+// The bones of a model at rest, which is then moved as a whole
+Bones GetBones(const Assets::Model& model, const Matrix& place = {});
 
 // What one of the bones of a part does to the vertices that move with it
 Matrix GetMove(const Assets::Model::Part& part, const Bones& bones, std::size_t number);
@@ -67,6 +67,7 @@ struct PlacedModel {
     const Bones* bones;
     unsigned address; // of its file in the graphics memory, a multiple of 128
     float position[3];
+    const Surroundings* surroundings = nullptr; // when its light is not that of the others. The fog is the same
 };
 
 // What is behind everything, such as the sky. It is drawn first: one model after the other, each with all its shapes in

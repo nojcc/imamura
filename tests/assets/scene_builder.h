@@ -17,6 +17,13 @@ struct MadeRoomModel {
     int position[3] = {0, 0, 0};
 };
 
+struct MadeActor {
+    int number;
+    int position[3] = {0, 0, 0};
+    int angles[3] = {0, 0, 0}; // degrees
+    int parameters = 0;
+};
+
 struct MadeLight {
     int actorsLight[3] = {0, 0, 0};
     int roomsLight[3] = {0, 0, 0};
@@ -34,6 +41,7 @@ struct MadeHeader {
     std::vector<MadePlace> places;
     std::vector<std::pair<int, int>> entrances; // a place and a room
     std::vector<MadeRoomModel> models;
+    std::vector<MadeActor> actors;
     std::vector<MadeLight> lights;
     bool goesByTime = false;
     bool hasFlatModels = false; // the kind of list without positions
@@ -126,6 +134,18 @@ struct SceneBuilder {
             file.Put(command + 4, header.hidesSky, 1);
             file.Put(command + 5, header.hidesSun, 1);
             command += 8;
+        }
+        if (!header.actors.empty()) {
+            AddCommand(file, command, 0x01, header.actors.size(), file.Size());
+            for (const MadeActor& actor : header.actors) {
+                const std::size_t entry = file.Size();
+                file.Put16(entry, actor.number);
+                file.Put16(entry + 14, actor.parameters);
+                for (int i = 0; i < 3; i++) {
+                    file.Put16(entry + 2 + 2 * i, actor.position[i] & 0xFFFF);
+                    file.Put16(entry + 8 + 2 * i, (actor.angles[i] << 7 | 0x55) & 0xFFFF);
+                }
+            }
         }
         if (!header.models.empty()) {
             const std::size_t list = file.Size();

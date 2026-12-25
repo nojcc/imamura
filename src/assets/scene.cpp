@@ -13,6 +13,7 @@ using namespace std::string_view_literals;
 constexpr std::size_t kStart = 0x10; // of the first list of commands. The offsets in the file count from here
 constexpr std::size_t kCommandSize = 8;
 constexpr std::size_t kPlaceSize = 0x10;
+constexpr std::size_t kActorSize = 0x10;
 constexpr std::size_t kRoomNameSize = 0x34;
 constexpr std::size_t kLightSize = 0x20;
 constexpr std::string_view kTopFolder = "rom:/"sv;
@@ -20,6 +21,7 @@ constexpr std::size_t kMostHeaders = 256;
 
 enum Command {
     kPlaces = 0x00,
+    kActors = 0x01,
     kRooms = 0x04,
     kEntrances = 0x06,
     kModels = 0x0A,
@@ -51,6 +53,9 @@ class Reader : CheckedBytes {
             switch (Get8(command)) {
             case kPlaces:
                 ReadPlaces(list, count, header);
+                break;
+            case kActors:
+                ReadActors(list, count, header);
                 break;
             case kRooms:
                 ReadRooms(list, count, header);
@@ -106,6 +111,24 @@ class Reader : CheckedBytes {
             // The low bits of an angle say other things.
             header.places.push_back({{GetSigned16(place + 2), GetSigned16(place + 4), GetSigned16(place + 6)},
                                      static_cast<int>(Get16(place + 10) >> 7)});
+        }
+    }
+
+    // As the game's function Actor_SpawnEntry, at 0x15DA78, reads them. The low bits of the angles say on which days
+    // and nights an actor is there.
+    void ReadActors(std::size_t list, std::size_t count, Scene::Header& header) const {
+        constexpr unsigned kIsNoAngle[] = {0x4000, 0x8000, 0x2000};
+        for (std::size_t entry = list; entry < list + count * kActorSize; entry += kActorSize) {
+            const unsigned kind = Get16(entry);
+            Scene::Actor actor{static_cast<int>(kind & 0x1FFF), {}, {}, Get16(entry + 14)};
+            for (int axis = 0; axis < 3; axis++) {
+                actor.position[axis] = GetSigned16(entry + 2 + 2 * axis);
+                const int degrees = static_cast<int>(Get16(entry + 8 + 2 * axis) >> 7);
+                actor.angles[axis] = (kind & kIsNoAngle[axis]) != 0
+                                         ? degrees - (degrees > 180 ? 360 : 0)
+                                         : static_cast<std::int16_t>(static_cast<int>(degrees * (0x10000 / 360.f)));
+            }
+            header.actors.push_back(actor);
         }
     }
 

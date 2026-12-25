@@ -23,6 +23,13 @@ struct Scene {
         int position[3];
         std::size_t offset; // from the start of the file
     };
+    // Something that a room puts somewhere. What the parameters mean depends on what it is.
+    struct Actor {
+        int number;
+        int position[3];
+        int angles[3]; // around x, y and z, from -32768 for half a turn. Some mean other things
+        unsigned parameters;
+    };
 
     // The colours are bytes, and the directions go up to 127.
     struct Light {
@@ -51,6 +58,7 @@ struct Scene {
         std::vector<Place> places;      // where the player can appear
         std::vector<Entrance> entrances;
         std::vector<RoomModel> models;
+        std::vector<Actor> actors;
         std::vector<LightSetting> lights;
         bool goesByTime; // the time of day chooses the light setting
         Sky sky;

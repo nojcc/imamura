@@ -163,7 +163,7 @@ std::string Viewer::LoadRoom(const std::filesystem::path& files, const std::stri
             room.missing = missing;
         }
     }
-    return "";
+    return room.moon.Load(files, header->actors, picture);
 }
 
 // Every scene of the game has an archive, but one without it only has nothing that moves.
@@ -201,9 +201,10 @@ bool Viewer::HasTime() const {
             std::ranges::any_of(rooms, [&](const Room& room) { return HasSky(room); }));
 }
 
-// In the game the room the player is in says whether there is a sky. With all rooms it is the one the scene starts in.
-const Viewer::Room& Viewer::GetSkyRoom() const {
-    return rooms[state.room == kAllRooms ? entranceRoom : static_cast<std::size_t>(state.room)];
+// In the game the room the player is in says whether there is a sky, and where the moon is. With all rooms it is the
+// one the scene starts in.
+std::size_t Viewer::GetSkyRoom() const {
+    return state.room == kAllRooms ? entranceRoom : static_cast<std::size_t>(state.room);
 }
 
 bool Viewer::IsShown(std::size_t room) const {
@@ -232,6 +233,7 @@ LightSetting Viewer::GetSetting() const {
         // Everything is as bright as its colours, and there is no fog.
         LightSetting even{};
         std::ranges::fill(even.roomsLight, 255);
+        std::ranges::fill(even.actorsLight, 255);
         return even;
     }
     return scene.goesByTime ? GetLight(scene, state.day, GetTime(0, state.minutes), IsUpsideDown(name))
@@ -312,6 +314,12 @@ bool Viewer::DrawTop() {
                                 Models::Move(-state.position[0], -state.position[1], -state.position[2]);
     Models::Surroundings surroundings = GetSurroundings(setting, view);
     surroundings.hasFog &= state.hasFog;
+    Models::Surroundings actorSurroundings = surroundings;
+    std::ranges::copy(setting.actorsLight, actorSurroundings.ambient);
+    if (Moon& moon = rooms[GetSkyRoom()].moon; moon.IsThere()) {
+        shown.push_back(moon.Show(state.day, GetTime(0, state.minutes), state.position));
+        shown.back().surroundings = &actorSurroundings;
+    }
 
     // The game clears the picture with black. With a foggy sky it then fills it with the colour of the fog, whether the
     // room hides the sky or not.
@@ -328,7 +336,7 @@ bool Viewer::DrawTop() {
         look.view = view;
         look.colors = ChooseSky(scene.skyNumber, state.day, GetTime(0, state.minutes));
         look.sun = GetSun(GetTime(0, state.minutes), IsUpsideDown(name));
-        look.hasSun = !GetSkyRoom().hidesSun;
+        look.hasSun = !rooms[GetSkyRoom()].hidesSun;
         std::ranges::copy(setting.fogColor, look.fogColor);
         look.frame = state.frame / kScreenFrames;
         backdrop = sky.Show(look, picture);

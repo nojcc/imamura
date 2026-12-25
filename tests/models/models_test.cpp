@@ -502,6 +502,14 @@ static void Moves() {
     };
     CHECK(isAt(turned.bones[0][0], 2, 4, 2) && isAt(turned.bones[2][1], 2, 4, 2) && isAt(turned.bones[3][0], 2, 4, 2));
     CHECK(isAt(turned.bones[4][2], 6, 4, 2) && isAt(turned.bones[4][1], 6, 6, 0) && isAt(turned.bones[4][0], 6, 6, 0));
+
+    // The whole model is moved last, and the ways back stay those of the bones at rest.
+    const Models::Matrix place = Models::Move(1, 2, 3) * Models::Turn(quarter) * Models::Scale(2, 2, 2);
+    const Models::Bones rest = Models::GetBones(model);
+    const Models::Bones moved = Models::GetBones(model, place);
+    for (std::size_t i = 0; i < 3; i++) {
+        CHECK(IsNear(moved.places[i], place * rest.places[i]) && IsNear(moved.back[i], rest.back[i]));
+    }
 }
 
 // An animation changes the numbers it has curves for. The others stay, and so do materials it does not name.

@@ -390,21 +390,24 @@ std::string GetMissing(const Model& model) {
 }
 
 // As the game's function at 0x5EB818 joins them, and the one at 0x5EE0CC finds the ways back
-Bones GetBones(const Model& model) {
+Bones GetBones(const Model& model, const Matrix& place) {
     std::vector<Matrix> unscaled; // without the bones' own sizes
     Bones bones;
     for (const Model::Bone& bone : model.bones) {
         const float(&distance)[3] = bone.translation;
-        Matrix place = Move(distance[0], distance[1], distance[2]);
+        Matrix end = Move(distance[0], distance[1], distance[2]);
         if (bone.parent >= 0 && bone.keepsOwnSize) {
             const float(&size)[3] = model.bones[bone.parent].scale;
-            place = unscaled[bone.parent] * Move(distance[0] * size[0], distance[1] * size[1], distance[2] * size[2]);
+            end = unscaled[bone.parent] * Move(distance[0] * size[0], distance[1] * size[1], distance[2] * size[2]);
         } else if (bone.parent >= 0) {
-            place = bones.places[bone.parent] * place;
+            end = bones.places[bone.parent] * end;
         }
-        unscaled.push_back(place * Turn(bone.rotation));
+        unscaled.push_back(end * Turn(bone.rotation));
         bones.places.push_back(unscaled.back() * Scale(bone.scale[0], bone.scale[1], bone.scale[2]));
         bones.back.push_back(Invert(bones.places.back()));
+    }
+    for (Matrix& bone : bones.places) {
+        bone = place * bone;
     }
     return bones;
 }
@@ -434,11 +437,20 @@ bool WriteModels(CommandWriter& writer, std::span<const PlacedModel> models, std
         WriteFog(writer, camera, surroundings);
     }
     WriteVertexLights(writer, surroundings);
+    const auto write = [&](const PlacedModel& placed, std::size_t first, std::size_t end) {
+        if (!placed.surroundings) {
+            WriteMeshes(writer, placed, first, end, surroundings);
+            return;
+        }
+        WriteVertexLights(writer, *placed.surroundings);
+        WriteMeshes(writer, placed, first, end, *placed.surroundings);
+        WriteVertexLights(writer, surroundings);
+    };
     for (std::size_t i = models.size(); i-- > 0;) {
-        WriteMeshes(writer, models[i], 0, models[i].model->solidCount, surroundings);
+        write(models[i], 0, models[i].model->solidCount);
     }
     for (const PlacedModel& placed : models) {
-        WriteMeshes(writer, placed, placed.model->solidCount, placed.model->meshes.size(), surroundings);
+        write(placed, placed.model->solidCount, placed.model->meshes.size());
     }
     return true;
 }

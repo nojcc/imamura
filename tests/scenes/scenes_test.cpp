@@ -28,6 +28,7 @@
 #include "models/picture.h"
 #include "scenes/animation.h"
 #include "scenes/light.h"
+#include "scenes/moon.h"
 #include "scenes/sky.h"
 #include "scenes/viewer.h"
 
@@ -439,6 +440,7 @@ struct MadeRoom {
     bool isFurther = false; // its models are in the second list of commands
     bool hidesSky = false;
     bool hidesSun = false;
+    std::vector<MadeActor> actors;
 };
 
 struct MadeScene {
@@ -448,6 +450,8 @@ struct MadeScene {
     std::string name = "made";
     std::vector<std::pair<std::string, std::string>> animations; // their paths in the scene's archive
     std::string sky;                                             // the archive with the skies of all scenes
+    std::string moon;                                            // those with the moon near and far away
+    std::string farMoon;
 };
 
 static ModelBuilder MakeModel(const MadeMaterial& material, const MadeShape& shape, bool isSolid = true) {
@@ -495,6 +499,7 @@ static fs::path MakeFolder(const std::string& name, const MadeScene& scene) {
         MadeHeader models;
         models.hidesSky = scene.rooms[i].hidesSky;
         models.hidesSun = scene.rooms[i].hidesSun;
+        models.actors = scene.rooms[i].actors;
         for (const ModelBuilder& model : scene.rooms[i].models) {
             models.models.push_back({model.Build(), {0, 0, 0}});
         }
@@ -510,8 +515,12 @@ static fs::path MakeFolder(const std::string& name, const MadeScene& scene) {
     if (!scene.animations.empty()) {
         files.emplace_back("scenes/" + scene.name + "_info.gar", Assets::WriteArchive(MakeArchive(scene.animations)));
     }
-    if (!scene.sky.empty()) {
-        files.emplace_back("kankyo/sky.gar.lzs", scene.sky);
+    for (const auto& [path, data] : {std::pair{"kankyo/sky.gar.lzs", &scene.sky},
+                                     {"actors/zelda2_fall.gar.lzs", &scene.moon},
+                                     {"actors/zelda2_lodmoon.gar.lzs", &scene.farMoon}}) {
+        if (!data->empty()) {
+            files.emplace_back(path, *data);
+        }
     }
     std::string manifest = std::string("imamura-game 2\n") + Assets::kUsa11.id + "\n";
     for (const auto& [path, data] : files) {
@@ -1261,6 +1270,211 @@ static void UpsideDown() {
     CHECK(night.Get(-65, 80).blue > 170 && night.Get(-35, 80).blue > 170 && night.Get(65, -80).blue < 3);
 }
 
+// The moon is actor 276. Which of the moons it is comes after the lowest 7 bits of its parameters, and has 5.
+static MadeActor MakeMoon(int kind, const std::array<int, 3>& position, const std::array<int, 3>& angles = {}) {
+    MadeActor moon{276, {}, {}, 0xF000 | kind << 7 | 0x7F};
+    std::ranges::copy(position, moon.position);
+    std::ranges::copy(angles, moon.angles);
+    return moon;
+}
+
+static void MoonPlaces() {
+    const auto check = [](int kind, const std::array<int, 3>& at, int day, int time, const std::array<float, 3>& place,
+                          float size) {
+        Scene::Actor moon{276, {}, {}, static_cast<unsigned>(kind << 7)};
+        std::ranges::copy(at, moon.position);
+        const Scenes::MoonPlace found = Scenes::GetMoonPlace(moon, day, time, {100, 200, 300});
+        CHECK(IsNear(found.size, size, 1e-4f));
+        for (int i = 0; i < 3; i++) {
+            CHECK(IsNear(found.position[i], place[i], 0.01f));
+        }
+    };
+    // It grows, and comes down on the last day.
+    check(0, {-402, 11700, -401}, 1, GetTime(6), {-402, 11700, -401}, 0.384f);
+    check(0, {-402, 11700, -401}, 1, GetTime(5, 59), {-402, 11700, -401}, 0.384f);
+    check(0, {-402, 11700, -401}, 2, GetTime(5, 59), {-402, 11700, -401}, 0.576f);
+    check(0, {-402, 11700, -401}, 3, GetTime(6), {-402, 11700, -401}, 0.576f);
+    check(0, {-402, 11700, -401}, 3, GetTime(12), {-402, 11700 - 1675, -401}, 0.576f);
+    check(0, {-402, 11700, -401}, 3, GetTime(0), {-402, 11700 - 5025, -401}, 0.576f);
+    check(0, {-402, 11700, -401}, 3, GetTime(6) - 1, {-402, 5000.102f, -401}, 0.576f);
+    // The one above the roof does neither.
+    check(9, {0, 4000, -200}, 1, GetTime(12), {0, 4000, -200}, 0.48f);
+    check(9, {0, 4000, -200}, 3, GetTime(0), {0, 4000, -200}, 0.48f);
+
+    // One that is far away comes no further than 9,000, and is seen in the same direction.
+    check(6, {100, 20200, 300}, 1, GetTime(12), {100, 9200, 300}, 0.384f);
+    check(6, {100, 9199, 300}, 2, GetTime(12), {100, 9199, 300}, 0.576f);
+    check(6, {-11900, 200, 16300}, 2, GetTime(12), {-5300, 200, 7500}, 0.576f);
+    check(6, {100, 16900, 300}, 3, GetTime(0), {100, 9200, 300}, 0.576f);
+    check(6, {100, 14200, 300}, 3, GetTime(0), {100, 9175, 300}, 0.576f);
+    // Below a scene that is upside down it comes up.
+    check(12, {100, -13800, 300}, 3, GetTime(18), {100, -8800, 300}, 0.576f);
+    check(12, {100, -12550, 300}, 3, GetTime(0), {100, -7525, 300}, 0.576f);
+    check(12, {100, -12550, 300}, 2, GetTime(0), {100, -8800, 300}, 0.576f);
+}
+
+// A moon with four squares, each 2,500 to a side. The first three stand: one with the light of each pixel, one with
+// that of its corners, and one with the constant of the eyes. The last one lies behind them.
+static std::string MakeMoonModel(const Color& color) {
+    ModelBuilder moon;
+    MadeMaterial atCorners = MakePlain(color);
+    atCorners.hasVertexLighting = true;
+    MadeMaterial eyes = MakePlain({255, 255, 255});
+    eyes.stages = {MultiplyWith(0)};
+    moon.materials = {MakeLit(color), atCorners, eyes, MakePlain(kBlue)};
+    moon.shapes = {MakeRectangle(-2500, 0, 0, 2500), MakeRectangle(0, 0, 2500, 2500),
+                   MakeRectangle(-2500, -2500, 0, 0), MakeRectangle(0, -2500, 2500, 0)};
+    for (MadeVertex& vertex : moon.shapes[3].vertices) {
+        std::swap(vertex.position[1], vertex.position[2]);
+    }
+    for (int i = 0; i < 4; i++) {
+        moon.materials[i].sides = 3;
+        moon.materials[i].isDepthWritten = true;
+        moon.meshes.push_back({i, i});
+    }
+    moon.solidCount = 4;
+    return moon.Build();
+}
+
+// An archive with the models in this order
+static std::string MakeModels(const std::vector<std::string>& models) {
+    Assets::Archive archive;
+    archive.types = {{"cmb", {}}};
+    for (const std::string& model : models) {
+        archive.types[0].files.push_back(static_cast<unsigned>(archive.files.size()));
+        archive.files.push_back({"model", "model/model.cmb", model});
+    }
+    return Assets::WriteArchive(archive);
+}
+
+// Three rooms with a moon over the second one. Its middle is seen 80 pixels up.
+static MadeScene MakeUnderMoon(const MadeActor& moon) {
+    MadeScene scene = MakeOutside();
+    scene.sky.clear();
+    scene.header.sky = 0;
+    MadeLight& light = scene.header.lights[0];
+    std::ranges::copy(std::to_array({200, 100, 50}), light.actorsLight);
+    std::ranges::fill(light.roomsLight, 40);
+    light.farthest = 12800;
+    // The light of its corners, before and after the moon's
+    for (MadeRoom& room : scene.rooms) {
+        room.models[0].materials[0] = MakePlain({255, 255, 255});
+        room.models[0].materials[0].hasVertexLighting = true;
+    }
+    scene.rooms[2].models[0].solidCount = 0;
+    scene.rooms[1].actors = {{277, {0, 4000, -10392}, {}, 0x37F}, MakeMoon(2, {0, 4000, -10392}), moon};
+    scene.header.entrances = {{1, 1}};
+    const std::string other = MakeMoonModel(kGreen);
+    scene.moon = MakeModels({other, other, other, MakeMoonModel({255, 255, 255})});
+    scene.farMoon = MakeModels({other, MakeMoonModel({255, 255, 255}), other});
+    return scene;
+}
+
+static void Moonlit() {
+    const std::array<int, 3> up = {0, 4000, -10392};
+    const Color lit{200, 100, 50}, eyes{55, 55, 55}, room{40, 40, 40};
+    // It covers this many pixels on each side of its middle, but for a corner where only the sky is.
+    const auto shows = [&](const Shown& shown, int middle, int size) {
+        for (const int side : {2, size - 1}) {
+            CHECK(shown.Has(-side, middle + side, lit) && shown.Has(-side, middle - side, eyes));
+            CHECK(shown.Has(side, middle + side, lit));
+        }
+        CHECK(shown.Has(-size - 2, middle + 2, kBlack) && shown.Has(size + 2, middle + 2, kBlack));
+        CHECK(shown.Has(2, middle + size + 2, kBlack) && shown.Has(size - 1, middle - size + 1, kBlack));
+    };
+    MadeScene scene = MakeUnderMoon(MakeMoon(6, up));
+    Shown shown("moonlit", scene);
+    shows(shown, 80, 23);
+    CHECK(shown.Has(-65, 0, room) && shown.Has(0, 0, room) && shown.Has(65, 0, room) && !shown.Says("day 1, 12:00"));
+    shown.viewer.RunFrame();
+    shows(shown, 80, 23);
+    shown.Hold(SDL_SCANCODE_K); // the fog, which none of this has
+    shows(shown, 80, 23);
+
+    // Only the room that has it shows it, and with all of them the one at the entrance.
+    shown.Hold(SDL_SCANCODE_I);
+    CHECK(shown.viewer.GetState().room == 0 && shown.Has(-2, 82, kBlack));
+    shown.Hold(SDL_SCANCODE_I);
+    shows(shown, 80, 23);
+    shown.Hold(SDL_SCANCODE_I);
+    CHECK(shown.viewer.GetState().room == 2 && shown.Has(-2, 82, kBlack));
+    scene.header.entrances = {{1, 0}};
+    CHECK(Shown("moonlit", scene).Has(-2, 82, kBlack));
+
+    // The other model is not brought nearer.
+    shows(Shown("moonlit", MakeUnderMoon(MakeMoon(0, up))), 80, 19);
+    shows(Shown("moonlit", MakeUnderMoon(MakeMoon(9, up))), 80, 24);
+
+    // By the time of day
+    scene = MakeUnderMoon(MakeMoon(6, up));
+    scene.header.goesByTime = true;
+    const MadeLight light = scene.header.lights[0];
+    scene.header.lights.assign(20, light);
+    shows(Shown("moonlit", scene, {.day = 1, .minutes = 0}), 80, 23);
+    shows(Shown("moonlit", scene, {.day = 2, .minutes = 0}), 80, 35);
+    // 3,350 further down, between two of the rooms
+    const Shown evening("moonlit", scene, {.day = 3, .minutes = 18 * 60});
+    CHECK(evening.Has(28, 15, lit) && evening.Has(28, 45, lit) && evening.Has(28, 48, kBlack));
+    CHECK(evening.Has(-28, 11, eyes) && evening.Has(-28, -20, eyes) && evening.Has(-28, -22, kBlack));
+    CHECK(evening.Has(28, 12, kBlue) && evening.Has(28, 9, kBlack));
+
+    // Quarter turns around z, x and y, in this order, leave the right side where it is. What lay behind stands above.
+    const Shown turned("moonlit", MakeUnderMoon(MakeMoon(6, up, {90, 90, 90})));
+    CHECK(turned.Has(2, 100, kBlue) && turned.Has(22, 102, kBlue) && turned.Has(12, 92, kBlue));
+    CHECK(turned.Has(-2, 100, kBlack) && turned.Has(12, 105, kBlack) && turned.Has(25, 100, kBlack));
+
+    // Without a light setting everything has its own colours.
+    scene = MakeUnderMoon(MakeMoon(6, up));
+    scene.header.lights.clear();
+    const Shown even("moonlit", scene);
+    CHECK(even.Has(-2, 82, {255, 255, 255}) && even.Has(2, 82, {255, 255, 255}) && even.Has(0, 0, {255, 255, 255}));
+
+    // What only cutscenes have needs no files, and there are no kinds from 13 on.
+    for (const int kind : {1, 2, 3, 4, 5, 7, 8, 10, 11, 13, 22, 25, 28}) {
+        scene = MakeUnderMoon(MakeMoon(kind, up));
+        scene.moon.clear();
+        scene.farMoon.clear();
+        CHECK(Shown("moonlit", scene).Has(-2, 82, kBlack));
+    }
+}
+
+static void MoonRefused() {
+    OpenDevice();
+    Scenes::Viewer viewer;
+    const auto load = [&](int kind, const std::string& moon, const std::string& farMoon) {
+        MadeScene scene = MakeUnderMoon(MakeMoon(kind, {0, 4000, -10392}));
+        scene.moon = moon;
+        scene.farMoon = farMoon;
+        const std::string error = viewer.Load(MakeFolder("moon_refused", scene) / "romfs", "made");
+        std::fprintf(stderr, "%s\n", error.c_str());
+        return error;
+    };
+    const std::string model = MakeMoonModel(kRed);
+    const std::string damaged = "cmb and no more";
+    const std::string near = "scenes/made_1_info.zsi: actors/zelda2_fall.gar.lzs";
+    const std::string far = "scenes/made_1_info.zsi: actors/zelda2_lodmoon.gar.lzs";
+    for (const int kind : {0, 9}) {
+        CHECK(load(kind, "", "") == near + " can't be read");
+        CHECK(load(kind, "nothing", "").starts_with(near + ": "));
+        CHECK(load(kind, MakeModels({model, model, model}), "") == near + ": the moon is missing in it");
+        CHECK(load(kind, MakeModels({model, model, model, damaged}), "").starts_with(near + ": "));
+        CHECK(load(kind, MakeModels({damaged, damaged, damaged, model}), "") == "");
+    }
+    for (const int kind : {6, 12}) {
+        CHECK(load(kind, "", "") == far + " can't be read");
+        CHECK(load(kind, "", MakeModels({model})) == far + ": the moon is missing in it");
+        CHECK(load(kind, "", MakeModels({damaged, model})) == "");
+    }
+
+    // A room without one, after a room that had one
+    const fs::path files = "made_up_scenes_moon_refused/romfs";
+    const Scene::Actor actor{276, {}, {}, 12 << 7};
+    Models::Picture picture;
+    Scenes::Moon moon;
+    CHECK(picture.Load(files) == "" && moon.Load(files, {actor}, picture) == "" && moon.IsThere());
+    CHECK(moon.Load(files, {}, picture) == "" && !moon.IsThere());
+}
+
 static void SkyRefused() {
     OpenDevice();
     Scenes::Viewer viewer;
@@ -1409,7 +1623,8 @@ static void All() {
     std::vector<std::pair<std::string, int>> places; // of the files of scenes and rooms
     for (int i = 0; i < GetImageFileCount(image); i++) {
         const std::string name = GetImageFilePath(image, i) + 1;
-        const bool isForAll = name == "shaders/GzwShader.shbin" || name == "kankyo/sky.gar.lzs";
+        const bool isForAll = name == "shaders/GzwShader.shbin" || name == "kankyo/sky.gar.lzs" ||
+                              name == "actors/zelda2_fall.gar.lzs" || name == "actors/zelda2_lodmoon.gar.lzs";
         const bool isArchive = name.ends_with("_info.gar"); // with a scene's animations
         if (!isForAll && (!name.starts_with("scenes/") || (!name.ends_with("_info.zsi") && !isArchive))) {
             continue;
@@ -1421,6 +1636,7 @@ static void All() {
         }
     }
     int shown = 0, empty = 0, rooms = 0, draws = 0, waiting = 0, missing = 0, animated = 0, animations = 0, skies = 0;
+    int moons = 0;
     for (const auto& [name, place] : places) {
         if (name.ends_with(".gar")) {
             continue;
@@ -1460,6 +1676,7 @@ static void All() {
             rooms++;
             waiting += room.waitsForActor;
             missing += !room.missing.empty();
+            moons += room.moon.IsThere();
             animated += !room.animations.empty();
             animations += static_cast<int>(room.animations.size());
             for (const Assets::Model& model : room.models) {
@@ -1472,10 +1689,11 @@ static void All() {
     CloseImage(image);
     std::printf("%d scenes shown and %d without a model, %d rooms, %d draws; %d rooms wait for an actor, %d need more\n",
                 shown, empty, rooms, draws, waiting, missing);
-    std::printf("%d rooms have animations, %d in all; %d scenes start under a sky\n", animated, animations, skies);
+    std::printf("%d rooms have animations, %d in all; %d scenes start under a sky; %d rooms have a moon\n", animated,
+                animations, skies, moons);
     std::fflush(stdout);
     CHECK(shown == 110 && empty == 1 && rooms == 313 && waiting == 10 && missing == 0);
-    CHECK(animated == 146 && animations == 155 && skies == 59);
+    CHECK(animated == 146 && animations == 155 && skies == 59 && moons == 45);
 }
 
 int main(int argc, char** argv) {
@@ -1485,6 +1703,7 @@ int main(int argc, char** argv) {
         {"outside", Outside}, {"stars", Stars}, {"sunny", Sunny},   {"drift", Drift}, {"hides", Hides},
         {"sky_rooms", SkyRooms},
         {"foggy", Foggy}, {"upside_down", UpsideDown}, {"sky_refused", SkyRefused},
+        {"moon_places", MoonPlaces}, {"moonlit", Moonlit}, {"moon_refused", MoonRefused},
         {"around", Around}, {"lit", Lit},     {"rooms", Rooms},     {"order", Order}, {"further", Further},
         {"flies", Flies}, {"looks", Looks},   {"lights", Lights},   {"times", Times}, {"fog", Fog},
         {"starts", Starts}, {"says", Says},   {"refused", Refused}, {"make", MakeForProgram}, {"all", All},

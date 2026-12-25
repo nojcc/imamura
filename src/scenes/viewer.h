@@ -10,6 +10,7 @@
 #include "models/picture.h"
 #include "scenes/animation.h"
 #include "scenes/light.h"
+#include "scenes/moon.h"
 #include "scenes/sky.h"
 
 namespace Scenes {
@@ -31,6 +32,7 @@ class Viewer {
         std::vector<Models::Bones> bones;        // of each of them
         std::vector<Models::PlacedModel> placed; // the same ones
         std::vector<RoomAnimation> animations;   // of the first one's materials
+        Moon moon;
         std::string missing;  // what they need that can't be drawn, or empty
         bool waitsForActor;   // a texture on it gets its place from an actor
         bool hidesSky;
@@ -62,7 +64,7 @@ class Viewer {
     const std::vector<Room>& GetRooms() const { return rooms; }
     const State& GetState() const { return state; }
     bool GoesByTime() const { return scene.goesByTime; } // its light
-    bool HasSky() const { return HasSky(GetSkyRoom()); } // that can be seen from the rooms that are shown
+    bool HasSky() const { return HasSky(rooms[GetSkyRoom()]); } // that can be seen from the rooms that are shown
 
     // The light, fog and distance the scene has now
     LightSetting GetSetting() const;
@@ -76,7 +78,7 @@ class Viewer {
     std::string LoadAnimations(const std::filesystem::path& files);
     bool HasPace(Pace pace) const;
     bool HasTime() const; // something in it goes by the time of day
-    const Room& GetSkyRoom() const;
+    std::size_t GetSkyRoom() const;
     bool HasSky(const Room& room) const { return scene.sky != Assets::Scene::Sky::kNone && !room.hidesSky; }
     bool IsShown(std::size_t room) const;
     void GoToEntrance();

@@ -125,6 +125,28 @@ static void Skies() {
     }
 }
 
+// A bit of an actor's number says for each angle whether it is one, or a number from -179 to 180.
+static void Actors() {
+    MadeHeader made;
+    made.models = {{"cmb "}};
+    made.actors = {{276, {1, -2, 32767}, {90, 270, 359}, 0xFFFF},
+                   {0x8000 | 0x1FFF, {-1, 0, -32768}, {180, 181, 511}, 0x37F},
+                   {0x4000, {0, 0, 0}, {181, 10, 360}},
+                   {0x2000, {0, 0, 0}, {181, 181, 180}}};
+    const std::string data = SceneBuilder{{made}}.Build();
+    const std::vector<Scene::Actor> actors = Read(data).headers[0].actors;
+    CHECK(actors.size() == 4 && actors[0].number == 276 && actors[1].number == 0x1FFF && actors[2].number == 0);
+    CHECK(IsEqual(actors[0].position, 1, -2, 32767) && IsEqual(actors[1].position, -1, 0, -32768));
+    CHECK(actors[0].parameters == 0xFFFF && actors[1].parameters == 0x37F && actors[2].parameters == 0);
+    CHECK(IsEqual(actors[0].angles, 0x4000, -0x4000, -183) && IsEqual(actors[1].angles, -0x8000, -179, 27488));
+    CHECK(IsEqual(actors[2].angles, -179, 1820, 0) && IsEqual(actors[3].angles, -32586, -32586, 180));
+    CHECK(Read(SceneBuilder{{MakeSceneHeader()}}.Build()).headers[0].actors.empty());
+
+    made.models.clear();
+    const std::string only = SceneBuilder{{made}}.Build();
+    CHECK(Fails(only.substr(0, only.size() - 1), "outside"));
+}
+
 // The first list may have nothing but the offsets of the others, and one of these may lead back to it.
 static void FurtherHeaders() {
     MadeHeader room;
@@ -153,7 +175,7 @@ static void FurtherHeaders() {
 static void Refused() {
     const std::string data = SceneBuilder{{MakeSceneHeader()}}.Build();
     CHECK(Fails("", "not a scene") && Fails("ZSI\1" + data.substr(4), "not a scene"));
-    CHECK(Fails(std::string("ZSI\t").append(12, '\0').append(8, '\1'), "do not end"));
+    CHECK(Fails(std::string("ZSI\t").append(12, '\0').append(8, '\2'), "do not end"));
     CHECK(Fails(data.substr(0, data.size() - 1), "outside"));
 
     MadeHeader made = MakeSceneHeader();
@@ -219,7 +241,7 @@ static void Damaged() {
 int main(int argc, char** argv) {
     const TestCase cases[] = {
         {"scene", OfScene},     {"room", OfRoom},       {"further_headers", FurtherHeaders},
-        {"skies", Skies},       {"refused", Refused},   {"damaged", Damaged},
+        {"skies", Skies},       {"actors", Actors},     {"refused", Refused},   {"damaged", Damaged},
     };
     return RunCase(cases, argc, argv);
 }

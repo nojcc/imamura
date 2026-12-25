@@ -28,6 +28,9 @@ bool IsArchive(std::string_view data);
 // Returns why it failed, or an empty string.
 std::string ReadArchive(std::string_view data, Archive& archive);
 
+// One of the files of a type, by the number the game knows it by. Null when there is none
+const Archive::File* FindFile(const Archive& archive, std::string_view type, std::size_t number);
+
 // Lays everything out as the game's own archives are, so one that was read is written with the same bytes.
 std::string WriteArchive(const Archive& archive);
 

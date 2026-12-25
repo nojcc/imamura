@@ -1,5 +1,7 @@
 #include "assets/archive.h"
 
+#include <algorithm>
+
 #include "assets/bytes.h"
 
 namespace Assets {
@@ -107,6 +109,12 @@ std::string ReadArchive(std::string_view data, Archive& archive) {
         archive.files.push_back(std::move(file));
     }
     return "";
+}
+
+const Archive::File* FindFile(const Archive& archive, std::string_view type, std::size_t number) {
+    const auto found = std::ranges::find(archive.types, type, &Archive::Type::name);
+    const bool isThere = found != archive.types.end() && number < found->files.size();
+    return isThere ? &archive.files[found->files[number]] : nullptr;
 }
 
 std::string WriteArchive(const Archive& archive) {

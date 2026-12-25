@@ -54,7 +54,6 @@ class Sky {
         std::vector<std::string> colors; // that the vertices can have, in the order ChooseSky counts them
     };
 
-    static void Place(Part& part, const Models::Matrix& place);
     static void SetStrength(Part& part, float strength);
     void SetColors(const Part& part, const Choice& choice, Models::Picture& picture);
     void SetSun(const Look& look);

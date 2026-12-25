@@ -9,8 +9,9 @@ copy. The counts are of the USA 1.1 version. The addresses are of the game's own
 - **All 311 can be drawn with all their settings**, and what flows or changes its colour in 146 of them does so.
 - Light, fog and how far one can see come from the scene's file. How they are chosen, blended and given to the models
   was read from the game's code.
-- **The sky** of all scenes is in one archive. The time of day chooses and mixes its colours, and moves the sun. The
-  moon is not drawn.
+- **The sky** of all scenes is in one archive. The time of day chooses and mixes its colours, and moves the sun.
+- **The moon** is an actor of the rooms it can be seen from. The day says how large it is, and it comes down on the last
+  one.
 - The files can be read as they are. Nothing has to be converted to look at a scene, because nothing writes addresses
   into them. The game's own code still needs converted files ([asset_tools.md](asset_tools.md)).
 
@@ -167,6 +168,38 @@ the light setting says.
 and nothing changes it. Where a sky is drawn, only the colour is cleared and not the depth (`0x176460`), because the
 dome overwrites that everywhere.
 
+## The moon
+
+It is not part of the sky but an actor, number 276 in the lists of the rooms. Command `0x01` names such a list, which
+`Actor_SpawnEntry` (`0x15DA78`) reads:
+
+| Offset | What |
+|---:|---|
+| `00` | the low 13 bits: the number of the actor. The rest: for each angle, whether it is a plain number |
+| `02` | where it is |
+| `08` | three angles. The upper nine bits of each are degrees. The others say on which days and nights it is there |
+| `0E` | its parameters |
+
+The upper bits of the moon's parameters say which one it is. Four are there as one walks around, and are drawn here:
+
+| Kind | Where | Rooms | Model |
+|---:|---|---:|---|
+| 0 | above Termina Field, `z2_00keikoku` and `z2_01keikoku` | 2 | the fourth of `/actors/zelda2_fall.gar.lzs` |
+| 6 | above any other place outdoors | 41 | the second of `/actors/zelda2_lodmoon.gar.lzs` |
+| 9 | above the roof of the clock tower, `z2_okujou` | 1 | the same as for 0 |
+| 12 | below `z2_f41`, which is upside down | 1 | the same as for 6 |
+
+- **Its size** is 0.16, times 2.4 on the first day and 3.6 on the other two (`EnFall_Moon_AdjustScaleAndPosition`,
+  `0x316DDC`). Above the roof it is always times 3.
+- **On the third day** it comes down by 6,700 from 6:00 to the end. That of `z2_f41` comes up, and the one above the
+  roof stays.
+- **Kinds 6 and 12** are never further from the camera than 9,000 (`0x47CAD4`). When they would be, they are brought
+  nearer in the same direction, but not made smaller.
+- **It is drawn** (`EnFall_Moon_Draw`, `0x3CE4AC`) with the scene's lights, fog and distance, and the even light for
+  actors. The first constant of its materials is how bright the eyes are: 55 of 255, unless a cutscene changes it.
+- Like every actor it is turned around Z first, then X, then Y (`0x1F0738`), unlike the bones of a model.
+- In `z2_alley` one only sees as far as 6,000. So the moon comes into view there on the last evening.
+
 ## What the models need
 
 These settings matter for rooms more than for other models. `src/models/commands.cpp` writes all of them.
@@ -250,13 +283,14 @@ each for a room of another scene.
 
 | Part | Where | What |
 |---|---|---|
-| Reader | `src/assets/scene.h` | reads a scene or room: its headers, rooms, light settings, starting places and where the model is. It reads the file as it is, changes nothing, and refuses offsets outside it. The textures of rooms are found with it too. A later converter can use the same reader |
+| Reader | `src/assets/scene.h` | reads a scene or room: its headers, rooms, light settings, starting places, actors and where the model is. It reads the file as it is, changes nothing, and refuses offsets outside it. The textures of rooms are found with it too. A later converter can use the same reader |
 | Model settings | `src/models/commands.cpp` | the first five rows of the table above, for every model, and the order of the shapes of several |
 | Animations | `src/assets/material_animation.h`, `src/models/animation.h` | the first reads a file, refuses one that is damaged and gives the value of a curve at a frame. The second gives a model's materials what they have at a frame |
 | What moves a room | `src/scenes/animation.h` | finds a room's animations in the scene's archive, and says which frame each of them has |
 | Surroundings | `src/scenes/light.h` | chooses and blends a light setting for a time of day, and gives the camera and the models what they need of it, without drawing, so that numbers can test it |
 | Vertex colours | `src/assets/vertex_colors.h` | reads a `colb` file |
 | Sky | `src/scenes/sky.h` | chooses and mixes a clear sky's colours, places the sun, and gives the models that are drawn behind the rooms |
+| Moon | `src/scenes/moon.h` | finds the moon among a room's actors, and says where it is and how large |
 | `imamura_scenes` | `src/scenes/viewer.h` | shows a scene |
 
 `imamura_models` keeps its own light. What both programs need to draw models is in `src/models/picture.h`, and what
@@ -278,8 +312,8 @@ wait for an actor, and animations that wait for the game.
 A scene that goes by the time of day starts at noon on the first day, and any other with its first light setting. The
 options say otherwise. Where only the sky or a window goes by the time, `--day` and `--time` set it for them.
 
-In the game the room that the player is in says whether there is a sky. The program goes by the room that is shown, and
-with all rooms by the one at the entrance.
+In the game the room that the player is in says whether there is a sky and a moon. The program goes by the room that is
+shown, and with all rooms by the one at the entrance.
 
 | Key | Button | Does |
 |---|---|---|
@@ -298,7 +332,8 @@ with all rooms by the one at the entrance.
 | How settings are chosen, blended and given to the models, as read from its code | which one a scene begins with |
 | What moves, and how fast | which frame that starts with |
 | How high and from how near the camera sees | where the camera is |
-| The sky, its colours and the sun at a time of day, and what is behind everything without a sky | which room says whether there is a sky, when all are shown |
+| The sky, its colours and the sun at a time of day, and what is behind everything without a sky | which room says whether there is a sky and a moon, when all are shown |
+| The moon, its place, size and light | |
 | How strong the stars twinkle | their random numbers |
 
 - **Rooms are drawn in the game's order**: the solid shapes of all rooms from the last to the first, then the others
@@ -314,12 +349,12 @@ with all rooms by the one at the entrance.
 - **Animations of bones**, in eight rooms. The bones stay as the model has them.
 - **What the player does to the water** in `z2_sea`: it flows as at the start.
 - The floor's light setting, because collision is not read. `--setting` or J choose one.
-- **The moon**, which is an actor, and **the glare** over the picture when one looks toward the sun (`0x16FBF0`,
-  `0x173848`).
+- **The glare** over the picture when one looks toward the sun (`0x16FBF0`, `0x173848`).
+- **The moon in cutscenes**, once it has been stopped, and what falls from it.
 - **Other weather:** the sky is always that of fine weather. The game can change it to a cloudy or dark one, over 150
   frames. In rain the sun fades away.
-- Actors, lights that actors make, collision and sound. That includes the textures that only an actor gives a place: the
-  program names the ten rooms that have them.
+- All other actors, lights that actors make, collision and sound. That includes the textures that only an actor gives a
+  place: the program names the ten rooms that have them.
 - In the two scenes that the game turns upside down (`Environment_IsSceneUpsideDown`, `0x18DA5C`) the rooms are shown as
   they are in the file. The light comes from the side the game gives it.
 
@@ -330,10 +365,12 @@ with all rooms by the one at the entrance.
 | Everywhere | Scenes and rooms the tests build: every command that is read, further headers, no model, no light. Damaged ones: offsets outside the file, lists without an end, counts that are too large |
 | the same | Light: the spans of the day, their ends, blending, midnight, where the sun is and how bright, fixed settings, upside down |
 | the same | The colours that a sky's number, a day and a time choose, and how bright the stars are |
+| the same | Where each kind of moon is and how large, by the day and the time, and how actors' angles are read |
 | the same | The registers and constants for each new model setting |
 | the same | Animations the tests build: every kind of change and curve, values between keys, damaged files, which files belong to a room, the frame at a time of day |
 | macOS, with a graphics card | Known pixels: a bone turned around all three axes, two surfaces at the same depth with an offset, a kept colour, coordinates from the position, a light at the vertices, two rooms with one blending in front of the other |
 | the same | A sky the tests build, with another colour in each file: several times of the day, twinkling, drifting, from far away, upside down, foggy, hidden by a room, in front of a shape that is too far away, and damaged. Its sun: rising, behind the clouds, behind rooms, from a camera that turns, hidden by a room, and upside down |
+| the same | A moon the tests build: its size on each day, coming down, turned, with its own even light and its eyes, only in the rooms that have it, and damaged |
 | the same | The program with simulated keys: rooms, light settings, the time, fog, what flows and changes its colour, the camera and what the lower screen says |
 | Local only | All 424 files and all 629 animations of materials are read, and all 110 scenes drawn from where they start, without comparing the pictures. Prints counts only |
 

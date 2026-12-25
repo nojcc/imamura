@@ -59,9 +59,9 @@ constexpr SkyColors kSkies[] = {
 };
 
 const Archive::File& GetFile(const Archive& archive, std::string_view type, std::size_t number) {
-    const auto found = std::ranges::find(archive.types, type, &Archive::Type::name);
-    Assets::Require(found != archive.types.end() && number < found->files.size(), "a file is missing in it");
-    return archive.files[found->files[number]];
+    const Archive::File* file = Assets::FindFile(archive, type, number);
+    Assets::Require(file != nullptr, "a file is missing in it");
+    return *file;
 }
 
 // A colour as the materials have it, with red in the lowest byte
@@ -161,7 +161,7 @@ std::string Sky::Load(const std::filesystem::path& files, Kind newKind, bool isU
         }
         addFile(part, file);
         const float angles[3] = {0, 0, turned};
-        Place(part, Models::Scale(kSize, kSize, kSize) * Models::Turn(angles));
+        part.bones = Models::GetBones(part.model, Models::Scale(kSize, kSize, kSize) * Models::Turn(angles));
     };
     // Each of these models has one shape.
     const auto loadColors = [&](Part& part, std::size_t number, std::size_t first) {
@@ -217,13 +217,6 @@ void Sky::SetColors(const Part& part, const Choice& choice, Models::Picture& pic
     picture.Change(part.colorsAddress, mixed);
 }
 
-void Sky::Place(Part& part, const Models::Matrix& place) {
-    part.bones = Models::GetBones(part.model);
-    for (Models::Matrix& bone : part.bones.places) {
-        bone = place * bone;
-    }
-}
-
 void Sky::SetStrength(Part& part, float strength) {
     for (Model::Material& material : part.model.materials) {
         material.constants[kStrength] = PackColor(255, 255, 255, strength);
@@ -235,13 +228,14 @@ void Sky::SetStrength(Part& part, float strength) {
 void Sky::SetSun(const Look& look) {
     const auto& [x, y, z] = look.sun.place;
     const float size = kSunSize * look.sun.size;
-    Place(sun, Models::Move(x, y, z) * Models::TurnDownTo({-x, -y, -z}) * Models::Scale(size, size, size));
+    sun.bones = Models::GetBones(sun.model, Models::Move(x, y, z) * Models::TurnDownTo({-x, -y, -z}) *
+                                                Models::Scale(size, size, size));
     Models::Matrix facing = Models::Invert(look.view);
     for (int i = 0; i < 3; i++) {
         facing.rows[i][3] = look.sun.place[i];
     }
     const float glowSize = kGlowSize * look.sun.size;
-    Place(glow, facing * Models::Scale(glowSize, glowSize, glowSize));
+    glow.bones = Models::GetBones(glow.model, facing * Models::Scale(glowSize, glowSize, glowSize));
     for (Part* part : {&sun, &glow}) {
         for (Model::Material& material : part->model.materials) {
             material.constants[kSunStrength] = PackColor(255, 255, 255, look.sun.strength);

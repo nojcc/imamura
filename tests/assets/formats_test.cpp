@@ -142,6 +142,10 @@ static void ArchiveFiles() {
     Archive read;
     CHECK(Assets::IsArchive(data) && Assets::ReadArchive(data, read) == "" && IsSame(archive, read));
 
+    CHECK(Assets::FindFile(read, "txt", 0)->data == "3333" && Assets::FindFile(read, "txt", 1)->data == "11111");
+    CHECK(Assets::FindFile(read, "dat", 0) == &read.files[1] && !Assets::FindFile(read, "txt", 2));
+    CHECK(!Assets::FindFile(read, "unknown", 0) && !Assets::FindFile(read, "cmb", 0));
+
     // A larger file in place of another
     read.files[0].data = std::string(1001, 'x');
     Archive again;
