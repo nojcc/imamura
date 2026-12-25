@@ -11,9 +11,9 @@
 
 #include "audio/chip.h"
 #include "audio/requests.h"
-#include "audio/shared.h"
 #include "imamura/audio.h"
 #include "imamura/commands.h"
+#include "imamura/sound_memory.h"
 #include "imamura/time.h"
 #include "test.h"
 

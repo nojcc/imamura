@@ -1,12 +1,19 @@
 #include "audio/chip.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <utility>
 
 namespace Imamura::Sound {
+
+// Where the 3DS's own programs expect them. The public header cannot check it, because it includes no system header.
+static_assert(offsetof(VoiceRecord, queue) == 76 && offsetof(VoiceRecord, isOn) == 160);
+static_assert(offsetof(ReverbRecord, earlyLength) == 28 && offsetof(MixerRecord, reverbs) == 84);
+static_assert(offsetof(Region, mixer) == 0x2860 && offsetof(Region, voices) == 0x3D24);
+
 namespace {
 
 constexpr unsigned kCommands = 2; // the pipe

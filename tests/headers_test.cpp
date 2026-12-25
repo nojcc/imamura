@@ -6,6 +6,7 @@
 #include "imamura/input.h"
 #include "imamura/os.h"
 #include "imamura/record.h"
+#include "imamura/sound_memory.h"
 #include "imamura/storage.h"
 #include "imamura/texture.h"
 #include "imamura/time.h"

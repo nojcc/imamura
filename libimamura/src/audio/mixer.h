@@ -1,8 +1,8 @@
 // Puts the mixes of all voices together, as the 3DS's sound chip does, in plain stereo.
 #pragma once
 
-#include "audio/mix.h"
 #include "audio/reverb.h"
+#include "imamura/sound_memory.h"
 
 namespace Imamura::Sound {
 

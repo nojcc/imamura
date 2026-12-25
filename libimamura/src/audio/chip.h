@@ -7,8 +7,8 @@
 #include <vector>
 
 #include "audio/mixer.h"
-#include "audio/shared.h"
 #include "audio/voice.h"
+#include "imamura/sound_memory.h"
 
 namespace Imamura::Sound {
 

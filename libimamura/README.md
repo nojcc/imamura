@@ -21,6 +21,7 @@ A library that stands in for the Nintendo 3DS, so that code written for it can r
 | `imamura/file_requests.h` | the 3DS's requests for save data, answered with `imamura/save.h` |
 | `imamura/audio.h` | sound output, in blocks of the size and rate the 3DS's sound processor uses |
 | `imamura/sound_requests.h` | the requests to the 3DS's sound chip, which play voices |
+| `imamura/sound_memory.h` | the memory the sound chip shares with a program, with the settings of its voices |
 | `imamura/record.h` | stand-ins that record the calls to console functions nothing provides yet |
 
 The public headers use only the compiler's own types and include no system header, so they can be used next to code that

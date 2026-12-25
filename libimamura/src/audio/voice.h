@@ -4,9 +4,9 @@
 #include <optional>
 
 #include "audio/filter.h"
-#include "audio/mix.h"
 #include "audio/resampler.h"
 #include "audio/samples.h"
+#include "imamura/sound_memory.h"
 
 namespace Imamura::Sound {
 

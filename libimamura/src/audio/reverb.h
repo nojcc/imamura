@@ -2,8 +2,8 @@
 #pragma once
 
 #include <vector>
+#include "imamura/sound_memory.h"
 
-#include "audio/mix.h"
 
 namespace Imamura::Sound {
 

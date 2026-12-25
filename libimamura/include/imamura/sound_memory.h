@@ -1,14 +1,24 @@
 // The memory the 3DS's sound chip shares with the program. There are two regions with the same content: the program
-// writes to one while the chip works with the other.
-#pragma once
+// writes to one while the chip works with the other. imamura/sound_requests.h has the requests that lead to it.
+#ifndef IMAMURA_SOUND_MEMORY_H
+#define IMAMURA_SOUND_MEMORY_H
 
-#include <cstddef>
-
-#include "audio/mix.h"
+#include "imamura/audio.h"
 
 namespace Imamura::Sound {
 
 constexpr int kVoiceCount = 24;
+
+enum Channel { kFrontLeft, kFrontRight, kRearLeft, kRearRight, kChannelCount };
+
+// One block of sound on its way through the chip.
+struct Mix {
+    int channels[kChannelCount][kSoundBlockLength];
+};
+
+// The first mix is what is heard. The other two go through an effect first.
+constexpr int kBusCount = 2;
+constexpr int kMixCount = 1 + kBusCount;
 
 // The chip keeps the higher half of a number first.
 struct SwappedInt {
@@ -82,7 +92,7 @@ struct VoiceRecord {
     unsigned short bufferFlags; // 1 when it has a state, 2 when it loops
     unsigned short id;
 };
-static_assert(sizeof(VoiceRecord) == 192 && offsetof(VoiceRecord, queue) == 76 && offsetof(VoiceRecord, isOn) == 160);
+static_assert(sizeof(VoiceRecord) == 192);
 
 struct StatusRecord {
     unsigned char isOn;
@@ -112,7 +122,7 @@ struct ReverbRecord {
     short lowPassInput;
     short lowPassLast;
 };
-static_assert(sizeof(ReverbRecord) == 52 && offsetof(ReverbRecord, earlyLength) == 28);
+static_assert(sizeof(ReverbRecord) == 52);
 
 // What the program sets for the mixer.
 struct MixerRecord {
@@ -140,7 +150,7 @@ struct MixerRecord {
     ReverbRecord reverbs[kBusCount];
     unsigned short unused3[4];
 };
-static_assert(sizeof(MixerRecord) == 196 && offsetof(MixerRecord, reverbs) == 84);
+static_assert(sizeof(MixerRecord) == 196);
 
 struct Region {
     unsigned char unused[0x800];
@@ -157,6 +167,8 @@ struct Region {
     unsigned short unused2[0x11ED];
     unsigned short count; // of the blocks. The region with the higher one is the program's latest
 };
-static_assert(sizeof(Region) == 0x8000 && offsetof(Region, mixer) == 0x2860 && offsetof(Region, voices) == 0x3D24);
+static_assert(sizeof(Region) == 0x8000);
 
 } // namespace Imamura::Sound
+
+#endif
