@@ -1,5 +1,6 @@
 # Matched files of mm3d-decomp, built as they are and run against libimamura.
 set(GAME_CODE
+    bool_opposite_10d8
     close_handle_after_151b44
     close_handle_word
     end_thread_124df0
@@ -42,7 +43,8 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     set_source_files_properties(game_code_test.cpp PROPERTIES COMPILE_OPTIONS -Wno-return-type-c-linkage)
 endif()
 target_link_libraries(game_code_test PRIVATE bindings SDL3::SDL3-static)
-foreach(case lock_waits lock_serialises ring queue end_thread system_calls thread_object touch)
+foreach(case lock_waits lock_serialises ring queue end_thread system_calls thread_object buttons
+    circle_pad touch)
     add_test(NAME game_code.${case} COMMAND game_code_test ${case})
     set_tests_properties(game_code.${case} PROPERTIES TIMEOUT 60)
 endforeach()

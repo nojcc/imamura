@@ -294,8 +294,131 @@ static void ThreadObject() {
     });
 }
 
+// The button reader's functions, which game code that is not matched calls, and what it gives
+extern "C" {
+struct Pad {
+    s16 x;
+    s16 y;
+    s16 secondX;
+    s16 secondY;
+    u32 held;
+    u32 pressed;
+    u32 released;
+    u8 battery;
+    u8 hasSecond;
+};
+void* FUN_001084a8(void* reader);
+void FUN_00114b20(void* reader, s32 inner, s32 outer);
+bool FUN_00121de0(void* reader, Pad* pad);
+f32 FUN_0012e8d4(void* reader, s16 value);
+f32 FUN_0012e8dc(void* deadZone, s16 value);
+}
+
+static Pad ReadButtons(void* reader) {
+    Pad pad;
+    memset(&pad, 0x55, sizeof(pad));
+    CHECK(FUN_00121de0(reader, &pad));
+    CHECK(pad.secondX == 0 && pad.secondY == 0 && pad.battery == 0 && pad.hasSecond == 0);
+    return pad;
+}
+
+static bool IsRead(void* reader, u32 held, u32 pressed, u32 released) {
+    const Pad pad = ReadButtons(reader);
+    return pad.held == held && pad.pressed == pressed && pad.released == released;
+}
+
+static void Buttons() {
+    OpenInputs();
+    static char bytes[168];
+    void* reader = FUN_001084a8(bytes);
+    CHECK(reader == bytes);
+
+    // One that is held before the first reading was not pressed.
+    MoveKey("K", true);
+    CHECK(IsRead(reader, PAD_A, 0, 0));
+    MoveKey("J", true);
+    CHECK(IsRead(reader, PAD_A | PAD_B, PAD_B, 0));
+    MoveKey("K", false);
+    MoveKey("J", false);
+    CHECK(IsRead(reader, 0, 0, PAD_A | PAD_B));
+
+    // SELECT is another START, and only the first and the last of them count.
+    MoveKey("Backspace", true);
+    CHECK(IsRead(reader, PAD_START, PAD_START, 0));
+    MoveKey("Return", true);
+    CHECK(IsRead(reader, PAD_START, 0, 0));
+    MoveKey("Backspace", false);
+    CHECK(IsRead(reader, PAD_START, 0, 0));
+    MoveKey("Backspace", true);
+    CHECK(IsRead(reader, PAD_START, 0, 0));
+    MoveKey("Return", false);
+    CHECK(IsRead(reader, PAD_START, 0, 0));
+    MoveKey("Backspace", false);
+    CHECK(IsRead(reader, 0, 0, PAD_START));
+    MoveKey("Backspace", true);
+    MoveKey("Return", true);
+    CHECK(IsRead(reader, PAD_START, PAD_START, 0));
+    MoveKey("Backspace", false);
+    MoveKey("Return", false);
+    CHECK(IsRead(reader, 0, 0, PAD_START));
+    // Changing from one to the other between two readings is a new press.
+    MoveKey("Return", true);
+    CHECK(IsRead(reader, PAD_START, PAD_START, 0));
+    MoveKey("Return", false);
+    MoveKey("Backspace", true);
+    CHECK(IsRead(reader, PAD_START, PAD_START, 0));
+}
+
+static void CirclePad() {
+    OpenInputs();
+    // The game sets its reader up like this at 0x106488. Its own code changes the dead zone's shape.
+    static struct {
+        char unk_0000[0x10D8];
+        void* reader;
+    } owner;
+    static char bytes[168];
+    owner.reader = FUN_001084a8(bytes);
+    MoveKey("D", true);
+    CHECK(ReadButtons(owner.reader).x == 105); // the reader's own dead zone goes from 40 to 145
+    FUN_00114b20(owner.reader, 46, 145);
+
+    const u32 right = 0x10000000;
+    const u32 up = 0x40000000;
+    Pad pad = ReadButtons(owner.reader);
+    CHECK(pad.x == 99 && pad.y == 0 && pad.held == right);
+    CHECK(FUN_0012e8d4(owner.reader, pad.x) == 1.0f && FUN_0012e8d4(owner.reader, pad.y) == 0.0f);
+    CHECK(FUN_0012e8d4(owner.reader, 33) == 33.0f / 99.0f && FUN_0012e8d4(owner.reader, -99) == -1.0f);
+    CHECK(FUN_0012e8d4(owner.reader, 100) == 1.0f && FUN_0012e8dc(bytes + 8, pad.secondX) == 0.0f);
+
+    MoveKey("W", true); // 110 on both axes
+    pad = ReadButtons(owner.reader);
+    CHECK(pad.x == 70 && pad.y == 70 && pad.held == (right | up) && pad.pressed == up);
+    FUN_0010845c(&owner, false);
+    pad = ReadButtons(owner.reader);
+    CHECK(pad.x == 74 && pad.y == 74);
+    CHECK(FUN_0012e8d4(owner.reader, pad.x) == 74.0f / 109.0f);
+    FUN_0010845c(&owner, true);
+    CHECK(ReadButtons(owner.reader).x == 70);
+
+    // Each shape has its own limits, which can only be made narrower.
+    FUN_00114b20(owner.reader, 10, 200);
+    MoveKey("W", false);
+    CHECK(ReadButtons(owner.reader).x == 105);
+    FUN_0010845c(&owner, false);
+    FUN_00114b20(owner.reader, 50, 100);
+    CHECK(ReadButtons(owner.reader).x == 50);
+    FUN_00114b20(owner.reader, 10, 200);
+    CHECK(ReadButtons(owner.reader).x == 109);
+    FUN_0010845c(&owner, true);
+    CHECK(ReadButtons(owner.reader).x == 105);
+
+    // A new reader starts from the beginning.
+    FUN_00114b20(owner.reader, 46, 145);
+    CHECK(FUN_001084a8(bytes) == bytes && ReadButtons(bytes).x == 105);
+}
+
 static void Touch() {
-    OpenTouchScreen();
+    OpenInputs();
     TouchInput input = {};
     Input_ReadTouch(&input);
     CHECK(!input.held && !input.pressed && !input.released && !input.repeat);
@@ -332,6 +455,8 @@ int main(int argc, char** argv) {
         {"end_thread", EndThread},
         {"system_calls", SystemCallsInGameCode},
         {"thread_object", ThreadObject},
+        {"buttons", Buttons},
+        {"circle_pad", CirclePad},
         {"touch", Touch},
     };
     return RunCase(cases, sizeof(cases) / sizeof(cases[0]), argc, argv);

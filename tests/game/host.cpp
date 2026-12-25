@@ -30,7 +30,7 @@ void AllowStop() {
     std::signal(SIGABRT, [](int) { std::_Exit(0); });
 }
 
-void OpenTouchScreen() {
+void OpenInputs() {
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
     CHECK(Imamura::OpenWindow("test") && Imamura::OpenInput());
@@ -56,5 +56,14 @@ void MoveStylus(int x, int y, bool isDown) {
     event.button.x = static_cast<float>(40 + x);
     event.button.y = static_cast<float>(240 + y);
     CHECK(SDL_PushEvent(&event));
+    CHECK(Imamura::UpdateWindow());
+}
+
+void MoveKey(const char* name, bool isDown) {
+    SDL_Event event{};
+    event.type = isDown ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+    event.key.scancode = SDL_GetScancodeFromName(name);
+    event.key.down = isDown;
+    CHECK(event.key.scancode != SDL_SCANCODE_UNKNOWN && SDL_PushEvent(&event));
     CHECK(Imamura::UpdateWindow());
 }

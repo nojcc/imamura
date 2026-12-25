@@ -21,6 +21,19 @@ struct GameTouch {
     char unknown[3];
 };
 
+// What the button reader gives, which mm3d-decomp does not declare.
+struct GamePad {
+    short x; // the Circle Pad
+    short y;
+    short secondX; // the stick of a Circle Pad Pro
+    short secondY;
+    unsigned int held;
+    unsigned int pressed;
+    unsigned int released;
+    unsigned char battery; // the Circle Pad Pro's
+    bool hasSecond;        // whether there is a Circle Pad Pro
+};
+
 // What the motion reader gives, which mm3d-decomp does not declare.
 struct GameMotion {
     float speed[3];

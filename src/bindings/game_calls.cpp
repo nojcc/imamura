@@ -3,6 +3,7 @@
 //
 // These take the place of src/sdk/ and src/game/unsorted/os_critical_section.cpp in mm3d-decomp, which define some of
 // the same functions and must not be linked with them.
+#include <algorithm>
 #include <cstdio>
 
 #include "bindings/files.h"
@@ -124,7 +125,82 @@ GAME_FUNCTION(0x00154020, void, ()) {
     Imamura::SetScreensBlack(false);
 }
 
-// Touch and motion. The library has one of each sensor, so the reader the game passes says nothing.
+// Buttons, touch and motion. The library has one of each, so the reader the game passes says nothing.
+
+namespace {
+
+// What the game sets on its button reader.
+struct ButtonReader {
+    struct Range {
+        int inner;
+        int outer;
+    };
+    // For each DeadZone. The game may only make them narrower.
+    static constexpr Range kWidest[] = {{40, 145}, {36, 145}};
+
+    Range ranges[2] = {kWidest[0], kWidest[1]};
+    Imamura::DeadZone zone = Imamura::kRoundDeadZone;
+    bool hasRead = false;
+};
+
+ButtonReader buttonReader;
+
+// SELECT counts as START: the 3DS's reader only tells them apart for a game that asks, and this one does not. Pressing
+// one or letting it go counts unless the other is held, and doing it to both at once always does.
+unsigned int CountSelectAsStart(unsigned int buttons, unsigned int held) {
+    using Imamura::kPadSelect, Imamura::kPadStart;
+    const bool isSelect = buttons & kPadSelect;
+    const bool isStart = buttons & kPadStart;
+    const bool counts = (isSelect && isStart) || (isSelect && !(held & kPadStart)) || (isStart && !(held & kPadSelect));
+    return (buttons & ~(kPadSelect | kPadStart)) | (counts ? kPadStart : 0);
+}
+
+} // namespace
+
+// Makes the reader, in memory the game has for it.
+GAME_FUNCTION(0x001084A8, void*, (void* reader)) {
+    buttonReader = {};
+    return reader;
+}
+
+// The game makes the dead zone round when its main screen opens, and a cross when that closes.
+GAME_FUNCTION(0x0010846C, void, (void*, bool isCross)) {
+    buttonReader.zone = isCross ? Imamura::kCrossDeadZone : Imamura::kRoundDeadZone;
+}
+
+GAME_FUNCTION(0x00114B20, void, (void*, int inner, int outer)) {
+    const ButtonReader::Range widest = ButtonReader::kWidest[buttonReader.zone];
+    buttonReader.ranges[buttonReader.zone] = {std::max(inner, widest.inner), std::min(outer, widest.outer)};
+}
+
+// Returns whether there was anything new to read.
+GAME_FUNCTION(0x00121DE0, bool, (void*, GamePad* pad)) {
+    Imamura::PadState state;
+    Imamura::ReadPad(&state);
+    if (!buttonReader.hasRead) { // what is held already when the game starts was not pressed in it
+        state.pressed = 0;
+        buttonReader.hasRead = true;
+    }
+    const ButtonReader::Range range = buttonReader.ranges[buttonReader.zone];
+    Imamura::ApplyDeadZone(&state, buttonReader.zone, range.inner, range.outer);
+    *pad = {};
+    pad->x = static_cast<short>(state.x);
+    pad->y = static_cast<short>(state.y);
+    pad->held = CountSelectAsStart(state.held, state.held);
+    pad->pressed = CountSelectAsStart(state.pressed, state.held);
+    pad->released = CountSelectAsStart(state.released, state.held);
+    return true;
+}
+
+// How far the Circle Pad is pushed on one axis, from -1 to 1.
+GAME_FUNCTION(0x0012E8D4, float, (void*, short value)) {
+    const ButtonReader::Range range = buttonReader.ranges[buttonReader.zone];
+    return std::min(static_cast<float>(value) / static_cast<float>(range.outer - range.inner), 1.0f);
+}
+
+GAME_FUNCTION(0x0012E8DC, float, (void*, short)) {
+    return 0;
+}
 
 // Returns whether there was anything new to read.
 GAME_FUNCTION(0x00122650, bool, (void*, GameTouch* touch)) {

@@ -92,7 +92,14 @@ CHECK_FIELD(Unk6A3E14, tail, 8, 16);
 CHECK_FIELD(Unk6A3E14, funcs, 12, 24);
 CHECK_FIELD(Unk6A3E14, args, 76, 152);
 
-// Touch and motion
+// Buttons, touch and motion. The game copies all of a GamePad as six words.
+CHECK_SIZE(GamePad, 24, 24);
+CHECK_FIELD(GamePad, secondX, 4, 4);
+CHECK_FIELD(GamePad, held, 8, 8);
+CHECK_FIELD(GamePad, pressed, 12, 12);
+CHECK_FIELD(GamePad, released, 16, 16);
+CHECK_FIELD(GamePad, battery, 20, 20);
+CHECK_FIELD(GamePad, hasSecond, 21, 21);
 CHECK_SIZE(TouchPanelStatus, 8, 8);
 CHECK_FIELD(TouchPanelStatus, x, 0, 0);
 CHECK_FIELD(TouchPanelStatus, y, 2, 2);

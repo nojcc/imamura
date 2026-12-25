@@ -61,7 +61,9 @@ callers show it, and otherwise lists the service commands and system calls below
 
 - Calls through pointers and virtual functions. They are not counted, so a function reached only that way is missing.
 - SDK functions with no sign of being one, such as math, container or memory heap code. They count as game code, and so
-  do the calls they make, so some of the places counted here may be inside the SDK.
+  do the calls they make, so some of the places counted here may be inside the SDK. The game's button reader at
+  `0x121DE0` and the functions that set it up are of this kind. They are in `src/bindings/functions.csv`, whose
+  `unlisted` column says what they do.
 - A function that does nothing but call the SDK counts as game code, because it can be either. The functions it calls
   are listed instead.
 - SDK functions the compiler inlined into game code, apart from their system calls, which are listed below.
