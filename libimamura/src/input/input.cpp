@@ -360,6 +360,28 @@ void ReadPad(PadState* pad) {
     state.buttonsSeen = 0;
 }
 
+// The 3DS reckons in whole 128ths and rounds down, so this does too: games see the same numbers.
+void ApplyDeadZone(PadState* pad, DeadZone zone, int inner, int outer) {
+    constexpr int kParts = 128;
+    const int range = outer - inner;
+    if (zone == kCrossDeadZone) {
+        for (int* axis : {&pad->x, &pad->y}) {
+            *axis = *axis > inner ? *axis - inner : *axis < -inner ? *axis + inner : 0;
+        }
+    }
+    const int squared = pad->x * pad->x + pad->y * pad->y;
+    const int length = static_cast<int>(std::sqrt(static_cast<double>(squared)) * kParts);
+    const int edge = zone == kCrossDeadZone ? range : outer;
+    int wanted = length;
+    if (squared >= edge * edge) {
+        wanted = range * kParts;
+    } else if (zone == kRoundDeadZone) {
+        wanted = squared > inner * inner ? length - inner * kParts : 0;
+    }
+    pad->x = length ? pad->x * wanted / length : 0;
+    pad->y = length ? pad->y * wanted / length : 0;
+}
+
 void ReadTouch(TouchState* touch) {
     std::lock_guard lock(state.mutex);
     *touch = state.touch;

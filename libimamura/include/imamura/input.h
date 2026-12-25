@@ -46,6 +46,14 @@ struct PadState {
 // A button that was pressed and let go since the last call counts as held in this one, so no press is lost.
 void ReadPad(PadState* state);
 
+// Takes the dead zone off what ReadPad gave, the way 3DS programs do: up to `inner` from its centre the Circle Pad
+// counts as let go, and from `outer` on as pushed all the way, which is then outer - inner.
+enum DeadZone {
+    kRoundDeadZone, // measured along the way the pad is pushed
+    kCrossDeadZone  // measured on each axis by itself, so it is easier to push the pad straight
+};
+void ApplyDeadZone(PadState* state, DeadZone zone, int inner, int outer);
+
 // Touch screen
 
 struct TouchState {

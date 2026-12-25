@@ -152,6 +152,40 @@ static void CirclePad() {
     CHECK(pad.x == 0 && pad.y == 156 && pad.held == kCirclePadUp);
 }
 
+static void DeadZones() {
+    struct Case {
+        DeadZone zone;
+        int inner, x, y, expectedX, expectedY;
+    };
+    for (const Case& c : {
+             // Along the way it is pushed: 46 is still nothing, and 145 is all of it.
+             Case{kRoundDeadZone, 46, 0, 0, 0, 0},
+             Case{kRoundDeadZone, 46, 45, 0, 0, 0},
+             Case{kRoundDeadZone, 46, 46, 0, 0, 0},
+             Case{kRoundDeadZone, 46, 47, 0, 1, 0},
+             Case{kRoundDeadZone, 46, 0, -144, 0, -98},
+             Case{kRoundDeadZone, 46, 145, 0, 99, 0},
+             Case{kRoundDeadZone, 46, -156, 0, -99, 0},
+             Case{kRoundDeadZone, 46, 30, 40, 2, 3}, // 50 from the centre leaves 4, which is 2.4 and 3.2
+             Case{kRoundDeadZone, 46, -30, -40, -2, -3},
+             Case{kRoundDeadZone, 46, 130, 20, 84, 13}, // 84.53 and 13.01, just enough for 13
+             Case{kRoundDeadZone, 46, 110, 110, 70, 70}, // 99 at 45 degrees
+             Case{kRoundDeadZone, 46, 32, 33, 0, 0},     // 45.97 from the centre
+             // On each axis by itself, and then no further than 109 from the centre
+             Case{kCrossDeadZone, 36, 36, -36, 0, 0},
+             Case{kCrossDeadZone, 36, 37, -37, 1, -1},
+             Case{kCrossDeadZone, 36, 36, 100, 0, 64},
+             Case{kCrossDeadZone, 36, -156, 36, -109, 0},
+             Case{kCrossDeadZone, 36, 110, 110, 74, 74},
+             Case{kCrossDeadZone, 36, 120, 120, 77, 77},
+         }) {
+        PadState pad{kPadA, kPadB, kPadX, c.x, c.y};
+        ApplyDeadZone(&pad, c.zone, c.inner, 145);
+        CHECK(pad.x == c.expectedX && pad.y == c.expectedY);
+        CHECK(pad.held == kPadA && pad.pressed == kPadB && pad.released == kPadX);
+    }
+}
+
 static void Mouse() {
     Open();
     SendButton(SDL_BUTTON_LEFT, true, 40, 240);
@@ -445,6 +479,7 @@ static void Reconnect() {
 int main(int argc, char** argv) {
     const TestCase cases[] = {
         {"keys", Keys},         {"taps", Taps},     {"circle_pad", CirclePad},     {"mouse", Mouse},
+        {"dead_zones", DeadZones},
         {"focus", Focus},       {"map", Map},       {"map_mistakes", MapMistakes}, {"controller", Controller},
         {"stick", Stick},       {"touchpad", Touchpad},                            {"pointer", Pointer},
         {"sensors", Sensors},   {"mouse_motion", MouseMotion},                     {"reconnect", Reconnect},
