@@ -20,9 +20,33 @@ How libimamura takes the place of the 3DS's save memory and of its sound chip. T
 - What the game's sound driver needs besides its requests: the system calls that signal an event (`0x18`) and wait for one
   (`0x24`), in `src/compat`, and whether headphones are in use (`HasHeadphones`). The 3DS keeps that in memory all
   programs can read. SDL cannot tell, so the answer is always no.
+- Reading the chip's three kinds of samples and playing them at another speed, in `libimamura/src/audio`. No voice plays
+  them yet.
 
-Nothing of the game uses it yet, because the functions between are not matched. Nothing answers the requests to the sound
+Nothing of the game uses any of this yet, because the functions between are not matched. Nothing answers the requests to the sound
 chip yet: libimamura plays silence or a test tone.
+
+## Sound
+
+### Samples
+
+The chip plays samples of 8 bits, of 16 bits, and in ADPCM, which keeps 14 samples in 8 bytes. The game's copy has 801
+short sounds and 137 streams. Four of the short sounds have 8 bits, and everything else is ADPCM.
+
+A sound recorded at another rate than the chip's 32,728 samples a second is played by taking its samples faster or
+slower. Between two samples the chip can follow a curve through four, follow a line between two, or stay at the last one.
+It is always two samples late, because the curve needs one sample ahead of the place it is at.
+
+The curve is made of 1,536 numbers that are in the chip's program. The program is part of the game, so they are not in
+this repository: libimamura is to read them from the program that the game loads. The tests use made-up ones.
+
+### Tests
+
+- **Samples** of each kind that were worked out by hand, with the largest and smallest numbers, and rates from 0 to not a
+  number.
+- **On a machine with the game,** a test labelled `local` decodes every sound. Sounds that loop keep the decoder's state
+  at the place they loop to: all 305 of these are the same as here, to the last bit. A stream also keeps two samples of
+  every block. They are of the recording from before it was packed, so those are only compared roughly.
 
 ## Save data
 
@@ -122,6 +146,8 @@ None of these needs a file of the game, and each works in a folder inside the bu
 |---|---|
 | what the game does | the game's code and mm3d-decomp |
 | commits, flags and names of the requests | libctru |
+| the kinds of samples, and how they are decoded and played at another speed | libctru and the behaviour of Azahar |
+| the files that hold them | the game's files |
 | the numbers of the results | the game's code and the behaviour of Azahar |
 
 Two things here are choices of this project, because the 3DS has nothing like them: the backups, and refusing a second
