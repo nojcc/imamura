@@ -18,6 +18,7 @@
 #include "assets/version.h"
 #include "device.h"
 #include "drawing/canvas.h"
+#include "drawing/font.h"
 #include "imamura/image.h"
 #include "imamura/input.h"
 #include "imamura/video.h"
@@ -389,6 +390,10 @@ public:
 
     // Whether the lower screen has a line that starts with the text
     bool Says(const std::string& text) const {
+        // What the font lacks looks like a question mark on both sides.
+        CHECK(std::ranges::all_of(text, [](char one) {
+            return std::ranges::find(Drawing::kGlyphs, one, &Drawing::Glyph::character) != std::end(Drawing::kGlyphs);
+        }));
         constexpr Drawing::Color kInk{1, 2, 3};
         constexpr int kLine = 9;
         std::vector<unsigned char> line(kTouchWidth * kLine * 4);
