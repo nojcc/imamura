@@ -42,6 +42,7 @@ class Viewer {
     bool Draw();
 
     Assets::Model model;
+    Bones bones;
     std::vector<std::string> names;
     Picture picture;
     unsigned address = 0; // of the model's file in the graphics memory

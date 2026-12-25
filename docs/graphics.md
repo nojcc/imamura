@@ -117,11 +117,22 @@ How many materials use what:
   repeat, mirror or clamp to the edge. The coordinates come from the model 9,290 times. They are computed from the
   normal or the position the other 1,696 times.
 - **Vertices:** 8,739 of 10,027 shapes have normals of 3 bytes. 8,065 of 10,475 draws have indices of 8 bits.
-- **Bones:** 1,364 draws are marked as moving with several bones, and 1,205 have more than one.
+- **Bones:** 1,364 draws are marked as moving with several bones. 159 of them have only one after all. In 96 each vertex
+  moves with one bone of several, and in 1,109 with two to four. A draw never has more than 10.
 
 The offsets of a material's fields are the ones the game's code reads (`0x5E63E0`, `0x5E373C`, `0x5E9C7C`,
 `0x5EA6EC`). Some of a shape's fields are read at `0x5EAA5C` and `0x5EBD68`: which attributes it has, their scales and
 how many bones a vertex has. The rest of its layout comes from the files, and all 1,788 fit it.
+
+**Several bones:** for each draw the game writes the matrices of its bones to the constants from 20 on (`0x5E38E0`,
+`0x1259B4`), and turns on two of the vertex program's switches (`0x5EABB0`): one when the vertices say which of these
+bones they move with, the other when they also say how much of each.
+
+- Where a vertex moves with one bone, the file has it as that bone sees it. The bone's own matrix puts it in its place
+  (`0x5EDF74`).
+- Where a vertex moves with several, the file has it in its place, with all bones at rest. The game first takes the way
+  back from where each bone is at rest and then the bone's matrix (`0x5EDC64`). It makes the ways back once for a model
+  (`0x5EE0CC`).
 
 These functions turn a material into commands:
 
@@ -306,9 +317,9 @@ program lists the names it finds:
 - The logo has 8 materials, 9 textures, up to four stages, blending and 13 bones. Its materials turn lighting on, but
   **no stage uses the result**, so the picture is complete without it.
 - Where the logo stands, how large it is and what moves is up to the game's code, and is not shown.
-- **1,534 of the 1,788 models can be shown.** The model reader (`src/assets/model.h`) reads all of them, but the program
-  refuses the other 254, because they have shapes that move with several bones.
-- Animation, layouts, rooms and the touch screen are left out.
+- **All 1,788 models can be shown**, 253 of them with shapes that move with several bones. All their bones are at rest,
+  because animations are not played.
+- Layouts, rooms and the touch screen are left out.
 
 ### Tests
 
@@ -316,11 +327,11 @@ program lists the names it finds:
 |---|---|
 | Everywhere, without a graphics card | Lists built by the tests: registers, bytes left alone, repeated and following values, jumps, draws. Damaged ones: addresses outside the memory, lists that never end |
 | the same | Shader files built by the tests, read and translated. Damaged ones are refused |
-| the same | Models built by the tests, whole and damaged, with light settings and curves, and the registers and constants that the list for one of them sets. The order of the shapes of two models |
+| the same | Models built by the tests, whole and damaged, with light settings and curves, and the registers and constants that the list for one of them sets. The matrices of a shape with several bones, at rest and with a bone moved. The order of the shapes of two models |
 | the same | What the registers say about lights, tables and fog |
 | macOS, with a graphics card | The tests' own shaders, triangles and textures, drawn into a picture without a window and compared with known pixels: instructions, each kind of stage, blending, alpha and depth tests, lights, highlights, bump maps and fog |
-| the same | The tests' own models in `imamura_models`: where bones put and turn them, order, offsets to the depth, sides, textures, also from the position, kept colours, turning, light, also at the vertices, and fog |
-| Local only | All models of the player's copy are read, and the 1,534 that need nothing that is missing are drawn, without comparing the pictures. Prints counts only |
+| the same | The tests' own models in `imamura_models`: where bones put, turn and bend them, order, offsets to the depth, sides, textures, also from the position, kept colours, turning, light, also at the vertices, and fog |
+| Local only | All 1,788 models of the player's copy are read and drawn, without comparing the pictures. Prints counts only |
 
 SDL's Metal driver needs the normal video driver; there is no graphics card with the `dummy` or `offscreen` ones. It
 draws without opening a window. A test that finds no graphics card is reported as skipped, not as passed. On Linux that

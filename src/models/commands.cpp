@@ -36,6 +36,8 @@ enum Constant {
 enum Switch {
     kHasTangents = 1 << 0,
     kHasTextures = 1 << 1,
+    kHasSeveralBones = 1 << 2, // each vertex says which
+    kHasWeights = 1 << 3,      // and how much of each
     kHasColors = 1 << 5,
     kHasCoordinates0 = 1 << 6, // then those of the other two
     kHasVertexLighting = 1 << 9,
@@ -74,7 +76,7 @@ void WriteCamera(CommandWriter& writer, const Camera& camera) {
         {0, up, 0, 0}, {-right, 0, 0, 0}, {0, 0, depth, depth * camera.nearest}, {0, 0, -1, 0}};
     writer.WriteConstants(kProjection, projection[0], 4);
     writer.WriteConstants(kView, camera.view.rows[0], 3);
-    const Matrix back = TurnBack(camera.view);
+    const Matrix back = Invert(camera.view);
     constexpr float kLastRow[4] = {0, 0, 0, 1};
     writer.WriteConstants(kViewBack, back.rows[0], 3);
     writer.WriteConstants(kViewBack + 3, kLastRow, 1);
@@ -336,28 +338,39 @@ void WriteDraw(CommandWriter& writer, const Model::Part& part, unsigned address)
     writer.Write(kDrawingMode, 1, 1);
 }
 
-bool HasSeveralBones(const Model::Part& part) {
-    return part.skinning != 0 || part.bones.size() != 1;
+// As the game's function at 0x5EABB0 sets them
+unsigned GetBoneSwitches(const Model::Part& part) {
+    if (part.skinning == 2) {
+        return kHasSeveralBones | kHasWeights;
+    }
+    return part.skinning == 1 && part.bones.size() > 1 ? kHasSeveralBones : 0;
+}
+
+void WriteBones(CommandWriter& writer, const PlacedModel& placed, const Model::Part& part) {
+    const Matrix position = Move(placed.position[0], placed.position[1], placed.position[2]);
+    Matrix moves[Model::kLargestBoneCount];
+    for (std::size_t i = 0; i < part.bones.size(); i++) {
+        moves[i] = position * GetMove(part, *placed.bones, i);
+    }
+    writer.WriteConstants(kBones, moves[0].rows[0], 3 * static_cast<int>(part.bones.size()));
 }
 
 // The meshes of a model from one number up to another
-void WriteMeshes(CommandWriter& writer, const PlacedModel& placed, const std::vector<Matrix>& bones, std::size_t first,
-                 std::size_t end, const Surroundings& surroundings) {
+void WriteMeshes(CommandWriter& writer, const PlacedModel& placed, std::size_t first, std::size_t end,
+                 const Surroundings& surroundings) {
     const Model& model = *placed.model;
     int curves[Model::kLightCurveCount];
     std::ranges::fill(curves, -1);
     for (std::size_t i = first; i < end; i++) {
         const Model::Material& material = model.materials[model.meshes[i].material];
         const Model::Shape& shape = model.shapes[model.meshes[i].shape];
-        if (std::ranges::any_of(shape.parts, HasSeveralBones)) {
-            continue;
-        }
         WriteMaterial(writer, model, material, placed.address, surroundings);
         WriteLighting(writer, model, material, surroundings, curves);
         WriteShape(writer, shape, placed.address);
-        writer.Write(kSwitches, 0x7FFF0000 | GetSwitches(shape, material, !surroundings.lights.empty()));
+        const unsigned switches = GetSwitches(shape, material, !surroundings.lights.empty());
         for (const Model::Part& part : shape.parts) {
-            writer.WriteConstants(kBones, bones[part.bones[0]].rows[0], 3);
+            writer.Write(kSwitches, 0x7FFF0000 | switches | GetBoneSwitches(part));
+            WriteBones(writer, placed, part);
             WriteDraw(writer, part, placed.address);
         }
     }
@@ -367,38 +380,41 @@ void WriteMeshes(CommandWriter& writer, const PlacedModel& placed, const std::ve
 
 std::string GetMissing(const Model& model) {
     for (const Model::Mesh& mesh : model.meshes) {
-        const Model::Material& material = model.materials[mesh.material];
-        for (const Model::Coordinates& coordinates : material.coordinates) {
+        for (const Model::Coordinates& coordinates : model.materials[mesh.material].coordinates) {
             if (coordinates.kind != 1 && coordinates.kind != 3 && coordinates.kind != 4) {
-                return "texture coordinates of an unknown kind";
-            }
-        }
-        for (const Model::Part& part : model.shapes[mesh.shape].parts) {
-            if (HasSeveralBones(part)) {
-                return "shapes that move with several bones";
+                return "a kind of texture coordinates";
             }
         }
     }
     return "";
 }
 
-// As the game's function at 0x5EB818 joins them
-std::vector<Matrix> GetBones(const Model& model) {
-    std::vector<Matrix> places; // without the bones' own sizes
-    std::vector<Matrix> bones;
+// As the game's function at 0x5EB818 joins them, and the one at 0x5EE0CC finds the ways back
+Bones GetBones(const Model& model) {
+    std::vector<Matrix> unscaled; // without the bones' own sizes
+    Bones bones;
     for (const Model::Bone& bone : model.bones) {
         const float(&distance)[3] = bone.translation;
         Matrix place = Move(distance[0], distance[1], distance[2]);
         if (bone.parent >= 0 && bone.keepsOwnSize) {
             const float(&size)[3] = model.bones[bone.parent].scale;
-            place = places[bone.parent] * Move(distance[0] * size[0], distance[1] * size[1], distance[2] * size[2]);
+            place = unscaled[bone.parent] * Move(distance[0] * size[0], distance[1] * size[1], distance[2] * size[2]);
         } else if (bone.parent >= 0) {
-            place = bones[bone.parent] * place;
+            place = bones.places[bone.parent] * place;
         }
-        places.push_back(place * Turn(bone.rotation));
-        bones.push_back(places.back() * Scale(bone.scale[0], bone.scale[1], bone.scale[2]));
+        unscaled.push_back(place * Turn(bone.rotation));
+        bones.places.push_back(unscaled.back() * Scale(bone.scale[0], bone.scale[1], bone.scale[2]));
+        bones.back.push_back(Invert(bones.places.back()));
     }
     return bones;
+}
+
+// Vertices are given as their bone sees them. Only those that several bones share are where the bones at rest have
+// them, so the way back from there comes first. The game's functions at 0x5EDF74 and 0x5EDC64 do this.
+Matrix GetMove(const Model::Part& part, const Bones& bones, std::size_t number) {
+    const std::size_t bone = static_cast<std::size_t>(part.bones[number]);
+    const bool isShared = part.skinning == 2 && part.bones.size() > 1;
+    return isShared ? bones.places[bone] * bones.back[bone] : bones.places[bone];
 }
 
 bool WriteModels(CommandWriter& writer, std::span<const PlacedModel> models, std::string_view shaders,
@@ -412,19 +428,11 @@ bool WriteModels(CommandWriter& writer, std::span<const PlacedModel> models, std
         WriteFog(writer, camera, surroundings);
     }
     WriteVertexLights(writer, surroundings);
-    std::vector<std::vector<Matrix>> bones;
-    for (const PlacedModel& placed : models) {
-        std::vector<Matrix>& own = bones.emplace_back(GetBones(*placed.model));
-        for (Matrix& bone : own) {
-            bone = Move(placed.position[0], placed.position[1], placed.position[2]) * bone;
-        }
-    }
     for (std::size_t i = models.size(); i-- > 0;) {
-        WriteMeshes(writer, models[i], bones[i], 0, models[i].model->solidCount, surroundings);
+        WriteMeshes(writer, models[i], 0, models[i].model->solidCount, surroundings);
     }
-    for (std::size_t i = 0; i < models.size(); i++) {
-        WriteMeshes(writer, models[i], bones[i], models[i].model->solidCount, models[i].model->meshes.size(),
-                    surroundings);
+    for (const PlacedModel& placed : models) {
+        WriteMeshes(writer, placed, placed.model->solidCount, placed.model->meshes.size(), surroundings);
     }
     return true;
 }

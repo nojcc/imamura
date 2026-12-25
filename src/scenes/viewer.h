@@ -26,6 +26,7 @@ class Viewer {
     struct Room {
         std::string name;
         std::vector<Assets::Model> models;
+        std::vector<Models::Bones> bones;        // of each of them
         std::vector<Models::PlacedModel> placed; // the same ones
         std::string missing;  // what they need that can't be drawn, or empty
         bool waitsForActor;   // a texture on it gets its place from an actor

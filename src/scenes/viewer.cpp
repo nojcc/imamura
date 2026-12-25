@@ -123,7 +123,8 @@ std::string Viewer::LoadRoom(const std::filesystem::path& files, const std::stri
     if (!header) {
         return "";
     }
-    room.models.resize(header->models.size()); // stays as large as it is, because the placed ones point into it
+    room.models.resize(header->models.size()); // these stay as large as they are, because the placed ones point there
+    room.bones.resize(room.models.size());
     for (std::size_t i = 0; i < room.models.size(); i++) {
         const Scene::RoomModel& place = header->models[i];
         Assets::Model& model = room.models[i];
@@ -138,7 +139,8 @@ std::string Viewer::LoadRoom(const std::filesystem::path& files, const std::stri
         if (address == 0) {
             return "there is no more space in the graphics memory";
         }
-        Models::PlacedModel& placed = room.placed.emplace_back(Models::PlacedModel{&model, address, {}});
+        room.bones[i] = Models::GetBones(model);
+        Models::PlacedModel& placed = room.placed.emplace_back(Models::PlacedModel{&model, &room.bones[i], address, {}});
         std::ranges::copy(place.position, placed.position);
         room.waitsForActor |= WaitsForActor(model);
         if (const std::string missing = Models::GetMissing(model); !missing.empty() && room.missing.empty()) {

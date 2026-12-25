@@ -262,7 +262,8 @@ static void Lit() {
     CHECK(Assets::ReadModel(data, model) == "");
     Models::Picture picture;
     CHECK(picture.Load(files) == "");
-    const Models::PlacedModel placed{&model, picture.AddFile(data), {}};
+    const Models::Bones bones = Models::GetBones(model);
+    const Models::PlacedModel placed{&model, &bones, picture.AddFile(data), {}};
     CHECK(placed.address != 0);
 
     LightSetting setting{};
@@ -631,19 +632,17 @@ static void Starts() {
 // What does not look as in the game is named.
 static void Says() {
     MadeScene scene = MakeThree();
-    ModelBuilder& bones = scene.rooms[0].models[0];
-    bones.shapes[0].skinning = 2;
-    bones.shapes.push_back(MakeRectangle(-90, -50, -40, 0, -kAway));
-    bones.meshes.push_back({1, 0});
-    bones.solidCount = 2;
-    ModelBuilder& projected = scene.rooms[1].models[0];
-    projected.textures = {{"light", 0x6757, 0x1401, 8, 8, 1, std::string(64, '\x40')}};
-    projected.materials[0].textures = {{0, 4}};
+    // The first room's texture coordinates are of a kind that no model of the game has.
+    for (const auto& [room, kind] : {std::pair{0, 2}, std::pair{1, 4}}) {
+        ModelBuilder& model = scene.rooms[room].models[0];
+        model.textures = {{"light", 0x6757, 0x1401, 8, 8, 1, std::string(64, '\x40')}};
+        model.materials[0].textures = {{0, kind}};
+    }
     Shown shown("says", scene);
     CHECK(shown.viewer.GetRooms()[1].waitsForActor && !shown.viewer.GetRooms()[0].waitsForActor);
-    CHECK(shown.Says("made_0 lacks shapes that move with several bones") && shown.Says("made_1: a texture waits for an actor"));
-    // The other shapes are there.
-    CHECK(shown.Has(-65, -25, kRed) && shown.Has(-65, 25, {60, 70, 81}) && shown.Has(65, 0, kBlue));
+    CHECK(shown.Says("made_0 lacks a kind of texture coordinates"));
+    CHECK(shown.Says("made_1: a texture waits for an actor"));
+    CHECK(shown.Has(-65, 0, kRed) && shown.Has(65, 0, kBlue));
     shown.Hold(SDL_SCANCODE_I);
     shown.Hold(SDL_SCANCODE_I);
     CHECK(!shown.Says("made_0 lacks") && shown.Says("made_1: a texture waits for an actor"));
@@ -781,7 +780,7 @@ static void All() {
     std::printf("%d scenes shown and %d without a model, %d rooms, %d draws; %d rooms wait for an actor, %d need more\n",
                 shown, empty, rooms, draws, waiting, missing);
     std::fflush(stdout);
-    CHECK(shown == 110 && empty == 1 && rooms == 313 && waiting == 10 && missing == 1);
+    CHECK(shown == 110 && empty == 1 && rooms == 313 && waiting == 10 && missing == 0);
 }
 
 int main(int argc, char** argv) {

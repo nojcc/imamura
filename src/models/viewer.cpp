@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <utility>
 
 #include "assets/archive.h"
@@ -67,6 +66,7 @@ std::string Viewer::Load(const std::filesystem::path& files, const std::string& 
     if (address == 0) {
         return "the model is too large";
     }
+    bones = GetBones(model);
     FindSize(found->data);
     if (!Draw()) {
         return "the model can't be drawn";
@@ -75,25 +75,33 @@ std::string Viewer::Load(const std::filesystem::path& files, const std::string& 
 }
 
 void Viewer::FindSize(std::string_view data) {
-    const std::vector<Matrix> bones = GetBones(model);
+    using Assets::Model;
     float lowest[3] = {INFINITY, INFINITY, INFINITY};
     float highest[3] = {-INFINITY, -INFINITY, -INFINITY};
-    for (const Assets::Model::Mesh& mesh : model.meshes) {
-        const Assets::Model::Shape& shape = model.shapes[mesh.shape];
-        const Assets::Model::Attribute& positions = shape.attributes[Assets::Model::kPosition];
-        for (const Assets::Model::Part& part : shape.parts) {
-            // Positions are floats in all of the game's models. Others do not count.
-            const unsigned count = positions.isConstant || positions.type != 3 ? 0 : part.vertexCount;
-            for (unsigned i = 0; i < count; i++) {
-                float position[3];
-                std::memcpy(position, &data[positions.offset + i * sizeof(position)], sizeof(position));
-                const auto& rows = bones[part.bones[0]].rows;
-                for (int j = 0; j < 3; j++) {
-                    const float moved = (rows[j][0] * position[0] + rows[j][1] * position[1] +
-                                         rows[j][2] * position[2]) * positions.scale + rows[j][3];
-                    lowest[j] = std::min(lowest[j], moved);
-                    highest[j] = std::max(highest[j], moved);
-                }
+    const auto measure = [&](const Model::Shape& shape, const Model::Part& part, unsigned vertex) {
+        float position[3];
+        for (unsigned i = 0; i < 3; i++) {
+            position[i] = Assets::GetNumber(data, shape.attributes[Model::kPosition], vertex, i);
+        }
+        // One bone is enough: when a vertex has several, all of them leave it where it is, because they are at rest.
+        const float bone =
+            part.bones.size() > 1 ? Assets::GetNumber(data, shape.attributes[Model::kBones], vertex, 0) : 0;
+        if (!(bone >= 0 && bone < static_cast<float>(part.bones.size()))) {
+            return;
+        }
+        const Matrix move = GetMove(part, bones, static_cast<std::size_t>(bone));
+        for (int i = 0; i < 3; i++) {
+            const float(&row)[4] = move.rows[i];
+            const float moved = row[0] * position[0] + row[1] * position[1] + row[2] * position[2] + row[3];
+            lowest[i] = std::min(lowest[i], moved);
+            highest[i] = std::max(highest[i], moved);
+        }
+    };
+    for (const Model::Mesh& mesh : model.meshes) {
+        const Model::Shape& shape = model.shapes[mesh.shape];
+        for (const Model::Part& part : shape.parts) {
+            for (unsigned i = 0; i < part.indexCount; i++) {
+                measure(shape, part, Assets::GetVertex(data, part, i));
             }
         }
     }
@@ -164,7 +172,7 @@ Surroundings Viewer::GetSurroundings() const {
 }
 
 bool Viewer::Draw() {
-    const PlacedModel placed{&model, address, {}};
+    const PlacedModel placed{&model, &bones, address, {}};
     if (!picture.Draw({&placed, 1}, GetCamera(), GetSurroundings(), kBackground)) {
         return false;
     }

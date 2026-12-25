@@ -25,6 +25,7 @@
 #include "models/viewer.h"
 
 using namespace Imamura;
+using namespace std::string_view_literals;
 using Assets::Model;
 namespace fs = std::filesystem;
 
@@ -57,7 +58,14 @@ static ModelBuilder MakeFull() {
     MadeShape colored = MakeRectangle(-1, -1, 1, 1, 0, 2);
     colored.hasColors = true;
     colored.hasWideIndices = true;
-    builder.shapes = {MakeRectangle(-2, -2, 2, 2), colored};
+    MadeShape shared = MakeRectangle(-2, -2, 2, 2);
+    shared.bones = {2, 0, 1};
+    shared.skinning = 2;
+    shared.vertices[1].bones[0] = 1;
+    shared.vertices[1].bones[1] = 2;
+    shared.vertices[1].weights[0] = 70;
+    shared.vertices[1].weights[1] = 30;
+    builder.shapes = {shared, colored};
     builder.meshes = {{1, 1}, {0, 0}};
     builder.solidCount = 1;
     return builder;
@@ -119,6 +127,36 @@ static void Reads() {
     CHECK(shape.attributes[Model::kColor].isPresent && !model.shapes[0].attributes[Model::kColor].isPresent);
     CHECK(shape.attributes[Model::kNormal].isConstant && shape.attributes[Model::kNormal].constant[2] == 1);
     CHECK(shape.attributes[Model::kCoordinates0].type == 2 && shape.attributes[Model::kCoordinates0].count == 2);
+
+    // The other one moves with several bones.
+    const Model::Shape& shared = model.shapes[0];
+    CHECK(shared.weightCount == 2 && shared.parts[0].skinning == 2 && shared.parts[0].bones == (std::vector{2, 0, 1}));
+    const auto get = [&](const Model::Shape& of, int attribute, unsigned vertex, unsigned number) {
+        return Assets::GetNumber(data, of.attributes[attribute], vertex, number);
+    };
+    CHECK(get(shared, Model::kBones, 1, 0) == 1 && get(shared, Model::kBones, 1, 1) == 2);
+    CHECK(std::abs(get(shared, Model::kWeights, 1, 1) - 0.3f) < 1e-6f && get(shared, Model::kBones, 2, 0) == 0);
+    CHECK(get(shared, Model::kPosition, 2, 1) == 2 && get(shared, Model::kPosition, 1, 1) == -2);
+    CHECK(get(shape, Model::kCoordinates0, 2, 0) == 1 && get(shape, Model::kNormal, 3, 2) == 1);
+
+    // The numbers of a vertex in each type there is, and for all vertices
+    const auto getFrom = [](int type, std::string_view bytes) {
+        Model::Attribute attribute{};
+        attribute.isPresent = true;
+        attribute.type = type;
+        attribute.count = 2;
+        attribute.offset = 1;
+        attribute.scale = 0.5f;
+        return Assets::GetNumber(bytes, attribute, 1, 1);
+    };
+    CHECK(getFrom(0, "____\xFE"sv) == -1 && getFrom(1, "____\xFE"sv) == 127);
+    CHECK(getFrom(2, "_______\xFE\xFF"sv) == -1 && getFrom(3, "_____________\0\0\x40\x40"sv) == 1.5f);
+    CHECK(Assets::GetNumber("cmb", {}, 1, 1) == 0);
+    Model::Attribute same{};
+    same.isPresent = same.isConstant = true;
+    same.constant[1] = 3;
+    same.scale = 0.5f;
+    CHECK(Assets::GetNumber("", same, 1, 1) == 1.5f);
 }
 
 // Whatever is wrong with a file, reading it ends, and what it gives can be used.
@@ -155,7 +193,8 @@ static void Damaged() {
             }
             Models::GetMissing(model);
             CommandWriter writer(kMainMemory, 0x40000);
-            const Models::PlacedModel placed{&model, kMainMemory + 0x100000, {}};
+            const Models::Bones bones = Models::GetBones(model);
+            const Models::PlacedModel placed{&model, &bones, kMainMemory + 0x100000, {}};
             CHECK(Models::WriteModels(writer, {&placed, 1}, shaders, {{}, 1, 1, 2}, MakeSurroundings()));
         }
     }
@@ -177,6 +216,10 @@ static void Damaged() {
     check(Assets::Read32(data, 0x34) + 0x1C, 3, "it has more solid shapes than shapes");
     const std::size_t stages = materials + 12 + 2 * 0x16C;
     check(stages + 0x28 + 8, 0x77, "a setting is not known"); // what the second one keeps
+    const std::size_t part = data.find("prms");
+    check(part + 0x0C, 3, "a setting is not known");
+    check(part + 0x0E, 11, "a shape has more bones than there can be");
+    check(part + 0x18 + 2, 3, "a bone is not there");
 }
 
 static float FromFloat24(unsigned bits) {
@@ -191,6 +234,8 @@ struct Commands {
     std::map<unsigned, std::array<float, 4>> constants;
     std::vector<unsigned> draws; // where the indices of each are in the main memory
     std::vector<std::array<float, 3>> places; // where the bone of each is
+    std::vector<unsigned> switches; // of the vertex program, for each
+    std::vector<std::vector<Models::Matrix>> bones; // the ten there is space for, for each
 
     explicit Commands(CommandWriter& writer) {
         const unsigned size = writer.Finish();
@@ -229,6 +274,11 @@ private:
         } else if (number == kDrawIndexed) {
             draws.push_back(registers[kIndices] & 0x7FFFFFFF);
             places.push_back({constants[20][3], constants[21][3], constants[22][3]});
+            switches.push_back(registers[kSwitches] & 0xFFFF);
+            std::vector<Models::Matrix>& own = bones.emplace_back(10);
+            for (unsigned i = 0; i < 30; i++) {
+                std::ranges::copy(constants[20 + i], own[i / 3].rows[i % 3]);
+            }
         }
     }
 
@@ -246,7 +296,8 @@ static void Writes() {
     CHECK(Assets::ReadModel(data, model) == "" && Models::GetMissing(model) == "");
     const unsigned address = kMainMemory + 0x100000;
     const std::string shaders = BuildModelShader();
-    const Models::PlacedModel placed{&model, address, {}};
+    const Models::Bones bones = Models::GetBones(model);
+    const Models::PlacedModel placed{&model, &bones, address, {}};
     // The camera is 5 to the right of the middle and looks along x.
     const Models::Camera camera = {Models::TurnRight(3.14159265f / 2) * Models::Move(-5, 0, 0), 1, 1, 2};
     const auto write = [&](const Models::Surroundings& surroundings) {
@@ -331,8 +382,9 @@ static void Several() {
     CHECK(Assets::ReadModel(builder.Build(), first) == "");
     builder.solidCount = 1;
     CHECK(Assets::ReadModel(builder.Build(), second) == "");
-    const Models::PlacedModel placed[] = {{&first, kMainMemory + 0x100000, {7, 1, 2}},
-                                          {&second, kMainMemory + 0x200000, {-9, -4, 5}}};
+    const Models::Bones bones = Models::GetBones(first);
+    const Models::PlacedModel placed[] = {{&first, &bones, kMainMemory + 0x100000, {7, 1, 2}},
+                                          {&second, &bones, kMainMemory + 0x200000, {-9, -4, 5}}};
     CommandWriter writer(kMainMemory, 0x40000);
     CHECK(Models::WriteModels(writer, placed, BuildModelShader(), {{}, 1, 1, 2}, {}));
     const Commands commands(writer);
@@ -352,7 +404,7 @@ static void Angles() {
     constexpr float kAngles[3] = {0.3f, -0.8f, 1.9f};
     Model model;
     model.bones = {{-1, false, {1, 1, 1}, {kAngles[0], kAngles[1], kAngles[2]}, {4, 5, 6}}};
-    const Models::Matrix bone = Models::GetBones(model)[0];
+    const Models::Matrix bone = Models::GetBones(model).places[0];
     for (int i = 0; i < 3; i++) {
         float point[3] = {};
         point[i] = 1;
@@ -368,6 +420,67 @@ static void Angles() {
             CHECK(bone.rows[row][3] == model.bones[0].translation[row]);
         }
     }
+}
+
+static bool IsNear(const Models::Matrix& matrix, const Models::Matrix& expected) {
+    return std::ranges::equal(std::span(matrix.rows[0], 12), std::span(expected.rows[0], 12),
+                              [](float a, float b) { return std::abs(a - b) < 1e-3f; });
+}
+
+// The way back leads to where a matrix came from, whatever it does.
+static void WaysBack() {
+    const Models::Matrix there = Models::Move(4, -5, 6) * Models::Turn({0.3f, -0.8f, 1.9f}) * Models::Scale(2, 0.5f, -3);
+    CHECK(IsNear(Models::Invert(there) * there, {}) && IsNear(there * Models::Invert(there), {}));
+    CHECK(!IsNear(there, {}) && IsNear(Models::Invert(Models::Move(1, 2, 3)), Models::Move(-1, -2, -3)));
+    CHECK(IsNear(Models::Invert(Models::Move(1, 2, 3) * Models::Scale(1, 0, 1)), {})); // there is none
+}
+
+// Vertices of a shape with weights are where the bones at rest have them, and the others as their bone sees them.
+static void Moves() {
+    ModelBuilder builder;
+    builder.bones = {{-1, 2, 1, 2, 3, {0.3f, -0.8f, 1.9f}}, {-1, 1, 4, 0, 0}, {1, 1, 0, 5, 0}};
+    builder.materials = {{}};
+    const std::tuple<std::vector<int>, int, unsigned> kinds[] = {
+        // the bones, how they are used, and the vertex program's switches for that
+        {{1}, 0, 0}, {{2}, 1, 0}, {{2, 1}, 1, 1 << 2}, {{1}, 2, 1 << 2 | 1 << 3}, {{0, 2, 1}, 2, 1 << 2 | 1 << 3}};
+    for (const auto& [bones, skinning, switches] : kinds) {
+        builder.meshes.push_back({static_cast<int>(builder.shapes.size()), 0});
+        MadeShape& shape = builder.shapes.emplace_back(MakeRectangle(0, 0, 1, 1));
+        shape.bones = bones;
+        shape.skinning = skinning;
+    }
+    Model model;
+    CHECK(Assets::ReadModel(builder.Build(), model) == "");
+    Models::Bones bones = Models::GetBones(model);
+    const auto write = [&] {
+        const Models::PlacedModel placed{&model, &bones, kMainMemory + 0x100000, {0, 0, 10}};
+        CommandWriter writer(kMainMemory, 0x40000);
+        CHECK(Models::WriteModels(writer, {&placed, 1}, BuildModelShader(), {{}, 1, 1, 2}, {}));
+        return Commands(writer);
+    };
+    const Commands atRest = write();
+    CHECK(atRest.draws.size() == std::size(kinds));
+    for (std::size_t i = 0; i < std::size(kinds); i++) {
+        CHECK((atRest.switches[i] & 0b1100) == std::get<2>(kinds[i]));
+    }
+    CHECK(IsNear(atRest.bones[0][0], Models::Move(4, 0, 10)) && IsNear(atRest.bones[1][0], Models::Move(4, 5, 10)));
+    CHECK(IsNear(atRest.bones[2][0], Models::Move(4, 5, 10)) && IsNear(atRest.bones[2][1], Models::Move(4, 0, 10)));
+    CHECK(IsNear(atRest.bones[3][0], Models::Move(4, 0, 10)));
+    for (int i = 0; i < 3; i++) {
+        CHECK(IsNear(atRest.bones[4][i], Models::Move(0, 0, 10)));
+    }
+
+    // A quarter turn of the second bone where it is takes what is 2 to the right of it to 2 above it.
+    const float quarter[3] = {0, 0, 3.14159265f / 2};
+    bones.places[1] = bones.places[1] * Models::Turn(quarter);
+    const Commands turned = write();
+    const auto isAt = [](const Models::Matrix& matrix, float x, float expectedX, float expectedY) {
+        const Models::Matrix point = matrix * Models::Move(x, 0, 0);
+        return std::abs(point.rows[0][3] - expectedX) < 1e-3f && std::abs(point.rows[1][3] - expectedY) < 1e-3f &&
+               std::abs(point.rows[2][3] - 10) < 1e-3f;
+    };
+    CHECK(isAt(turned.bones[0][0], 2, 4, 2) && isAt(turned.bones[2][1], 2, 4, 2) && isAt(turned.bones[3][0], 2, 4, 2));
+    CHECK(isAt(turned.bones[4][2], 6, 4, 2) && isAt(turned.bones[4][1], 6, 6, 0) && isAt(turned.bones[4][0], 6, 6, 0));
 }
 
 // What can't be drawn right is named.
@@ -395,10 +508,10 @@ static void Missing() {
         builder.materials[0].depthOffset = 1;
         builder.materials[0].textures[0].kind = 4;
         builder.bones[0].rotation[1] = 1;
+        builder.shapes[0].skinning = 2;
     }, "");
     check([](ModelBuilder& builder) { builder.materials[0].textures[0].kind = 2; },
-          "texture coordinates of an unknown kind");
-    check([](ModelBuilder& builder) { builder.shapes[0].skinning = 2; }, "shapes that move with several bones");
+          "a kind of texture coordinates");
     // A material that nothing is drawn with does not matter.
     check([](ModelBuilder& builder) {
         builder.materials.push_back(builder.materials[0]);
@@ -546,6 +659,70 @@ static void TurnedBones() {
     CHECK(shown.Has(7.1f, 5.1f, kBlue) && shown.Has(8.9f, 6.9f, kBlue) && shown.Has(9.2f, 6, kBackground));
     CHECK(shown.Has(8, 7.2f, kBackground) && shown.Has(8, 4.8f, kBackground) && shown.Has(6.5f, 6, kBackground));
     CHECK(shown.Has(4.1f, 6, kBlue) && shown.Has(5.9f, 6, kBlue) && shown.Has(3.8f, 6, kBackground));
+}
+
+// Each vertex goes with its own bone, or partly with one and partly with another.
+static void SeveralBones() {
+    ModelBuilder builder;
+    // The last one is far away, but no vertex goes with it.
+    builder.bones = {{}, {-1, 1, -8, 0, 0}, {-1, 2, 0, 4, 0}, {-1, 1, 0, 90, 0}};
+    builder.materials = {MakePlain(kRed), MakePlain(kGreen)};
+    MadeShape own = MakeRectangle(0, 0, 1, 1);
+    own.bones = {3, 1, 2};
+    own.skinning = 1;
+    own.vertices[0].bones[0] = own.vertices[1].bones[0] = 1;
+    own.vertices[2].bones[0] = own.vertices[3].bones[0] = 2;
+    own.vertices.insert(own.vertices.begin(), MadeVertex{{50, 0, 0}, {}}); // no triangle has it, so it does not count
+    for (int& index : own.indices) {
+        index++;
+    }
+    MadeShape shared = MakeRectangle(6, -6, 8, 0);
+    shared.bones = {1, 2};
+    shared.skinning = 2;
+    shared.vertices.push_back({{8, 6, 0}, {}});
+    shared.vertices.push_back({{6, 6, 0}, {}});
+    shared.indices = {0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5};
+    for (int i = 2; i < 6; i++) { // half with each bone in the middle, and all with the second one at the top
+        MadeVertex& vertex = shared.vertices[i];
+        vertex.bones[1] = 1;
+        vertex.weights[0] = i < 4 ? 50 : 0;
+        vertex.weights[1] = 100 - vertex.weights[0];
+    }
+    builder.shapes = {own, shared};
+    builder.meshes = {{0, 0}, {1, 1}};
+    const Shown shown("several_bones", builder);
+    // The lower side is from -8, 0 to -7, 0, and the upper one, which is twice as long, from 0, 6 to 2, 6.
+    CHECK(shown.Has(-7.7f, 0.1f, kRed) && shown.Has(1.6f, 5.9f, kRed) && shown.Has(-3.3f, 3, kRed));
+    CHECK(shown.Has(-6.5f, 0.1f, kBackground) && shown.Has(-0.6f, 5.9f, kBackground));
+    CHECK(shown.Has(-3.3f, 6.2f, kBackground) && shown.Has(2.4f, 5.9f, kBackground));
+    // At rest the weights change nothing.
+    for (const float y : {-5.9f, 0.1f, 5.9f}) {
+        CHECK(shown.Has(6.1f, y, kGreen) && shown.Has(7.9f, y, kGreen) && shown.Has(8.2f, y, kBackground));
+    }
+
+    // A vertex whose bone is not there does not make the model larger.
+    ModelBuilder damaged = builder;
+    damaged.shapes[0].vertices.back().bones[0] = 200;
+    CHECK(Shown("several_bones", damaged).Has(7.9f, 5.9f, kGreen));
+
+    // Moved 6 to the left, the second bone takes the upper end with it, and the middle half of the way.
+    const std::string data = builder.Build();
+    Model model;
+    CHECK(Assets::ReadModel(data, model) == "");
+    Models::Bones bones = Models::GetBones(model);
+    bones.places[2] = Models::Move(-6, 0, 0) * bones.places[2];
+    Models::Picture picture;
+    CHECK(picture.Load("made_up_models_several_bones/romfs") == "");
+    const Models::PlacedModel placed{&model, &bones, picture.AddFile(data), {}};
+    CHECK(picture.Draw({&placed, 1}, {Models::Move(0, 0, -100), 0.24f, 50, 150}, {}, 0x000000FF));
+    const auto isGreen = [&](float x, float y) {
+        const int column = 200 + static_cast<int>(std::floor(x * 10));
+        const int row = 120 - static_cast<int>(std::floor(y * 10)) - 1;
+        return picture.GetPixels()[(static_cast<std::size_t>(row) * kTopWidth + column) * 4 + 1] == 255;
+    };
+    CHECK(isGreen(6.2f, -5.9f) && isGreen(7.8f, -5.9f) && !isGreen(5.7f, -5.9f) && !isGreen(8.2f, -5.9f));
+    CHECK(isGreen(3.2f, 0) && isGreen(4.8f, 0) && !isGreen(2.8f, 0) && !isGreen(5.2f, 0));
+    CHECK(isGreen(0.2f, 5.9f) && isGreen(1.8f, 5.9f) && !isGreen(-0.2f, 5.9f) && !isGreen(2.2f, 5.9f));
 }
 
 // Of two surfaces in the same place the first one stays, unless the other one is brought nearer.
@@ -833,9 +1010,10 @@ static void Refused() {
     other.name = "not_the_logo";
     CHECK(viewer.Load(MakeFolder("refused", other) / "romfs") == "actors/zelda2_mag.gar.lzs has no model with the name title_logo");
     other = builder;
-    other.shapes[0].skinning = 2;
+    other.textures = {{"t", 0x6757, 0x1401, 8, 8, 1, std::string(64, '\x40')}};
+    other.materials[0].textures = {{0, 2}};
     CHECK(viewer.Load(MakeFolder("refused", other) / "romfs") ==
-          "the model needs shapes that move with several bones, which this program does not have");
+          "the model needs a kind of texture coordinates, which this program does not have");
     // What the library does not have is left to it to name.
     other = builder;
     other.materials[0].stages[0].sources[0] = 0x84C3; // a procedural texture
@@ -917,7 +1095,7 @@ static void All() {
     const Models::Camera camera = {Models::Move(0, 0, -200), 1, 1, 400};
     Models::Surroundings surroundings = MakeSurroundings();
     surroundings.fogFarthest = 400;
-    int drawn = 0, others = 0, rooms = 0;
+    int drawn = 0, others = 0, rooms = 0, several = 0;
     for (int i = 0; i < GetImageFileCount(image); i++) {
         char start[4];
         CHECK(ReadImageFile(image, i, 0, start, 4));
@@ -942,7 +1120,8 @@ static void All() {
             std::memcpy(memory, file.data(), size);
             FlushGraphicsMemory(address, size);
             CommandWriter writer(kMainMemory, 0x400000);
-            const Models::PlacedModel placed{&model, address, {}};
+            const Models::Bones bones = Models::GetBones(model);
+            const Models::PlacedModel placed{&model, &bones, address, {}};
             CHECK(Models::WriteModels(writer, {&placed, 1}, shaders, camera, surroundings));
             const unsigned listSize = writer.Finish();
             if (!listSize || !RunCommandList(kMainMemory, listSize) || GetMissingFeature(0)) {
@@ -952,18 +1131,23 @@ static void All() {
             }
             drawn++;
             rooms += data.starts_with("ZSI");
+            several += std::ranges::any_of(model.shapes, [](const Model::Shape& shape) {
+                return std::ranges::any_of(shape.parts, [](const Model::Part& part) { return part.bones.size() > 1; });
+            });
         }
     }
     CloseImage(image);
-    std::printf("%d models drawn, %d of them rooms, %d that need more\n", drawn, rooms, others);
+    std::printf("%d models drawn, %d of them rooms and %d with several bones for a shape, %d that need more\n", drawn,
+                rooms, several, others);
     std::fflush(stdout);
-    CHECK(drawn == 1534 && rooms == 310 && others == 254);
+    CHECK(drawn == 1788 && rooms == 311 && several == 253 && others == 0);
 }
 
 int main(int argc, char** argv) {
     const TestCase cases[] = {
         {"reads", Reads},       {"damaged", Damaged},   {"commands", Writes},
         {"several", Several},   {"angles", Angles},     {"missing", Missing},
+        {"ways_back", WaysBack}, {"moves", Moves}, {"several_bones", SeveralBones},
         {"places", Places},     {"order", Order},
         {"blending", Blending}, {"sides", Sides},       {"textures", Textures},
         {"vertex_colors", VertexColors}, {"turns", Turns}, {"lights", Lights}, {"fog", Fog},

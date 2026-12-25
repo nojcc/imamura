@@ -47,14 +47,24 @@ struct Surroundings {
 };
 
 // Names something the model needs that WriteModels does not have, or is empty. The model would not look right without
-// it: shapes that move with several bones are left out.
+// it.
 std::string GetMissing(const Assets::Model& model);
 
-// Where each bone is.
-std::vector<Matrix> GetBones(const Assets::Model& model);
+// Where the bones of a model are, and the way back from where each of them is at rest
+struct Bones {
+    std::vector<Matrix> places;
+    std::vector<Matrix> back;
+};
+
+// The bones of a model at rest
+Bones GetBones(const Assets::Model& model);
+
+// What one of the bones of a part does to the vertices that move with it
+Matrix GetMove(const Assets::Model::Part& part, const Bones& bones, std::size_t number);
 
 struct PlacedModel {
     const Assets::Model* model;
+    const Bones* bones;
     unsigned address; // of its file in the graphics memory, a multiple of 128
     float position[3];
 };

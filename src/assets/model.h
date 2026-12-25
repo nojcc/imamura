@@ -102,9 +102,11 @@ struct Model {
         float constant[4];
     };
 
+    static constexpr std::size_t kLargestBoneCount = 10; // for a part. The vertex program has no space for more
+
     // Triangles that move with the same bones
     struct Part {
-        int skinning; // 0 for one bone
+        int skinning; // 0 for one bone. With 1 each vertex says which bone it moves with, with 2 also how much of each
         std::vector<int> bones;
         std::size_t indexOffset; // from the start of the model
         unsigned indexCount;
@@ -135,5 +137,12 @@ struct Model {
 // The data is the model alone. Returns why it failed, or an empty string. Every number that leads to something else is
 // checked: bones, textures, vertices and indices are there.
 std::string ReadModel(std::string_view data, Model& model);
+
+// The vertex that an index of a part names. Parts of a shape share its vertices, so each uses only some of them.
+unsigned GetVertex(std::string_view data, const Model::Part& part, unsigned index);
+
+// One of the numbers that a vertex of the model has for an attribute, with the attribute's scale. 0 for one that is not
+// present
+float GetNumber(std::string_view data, const Model::Attribute& attribute, unsigned vertex, unsigned number);
 
 } // namespace Assets

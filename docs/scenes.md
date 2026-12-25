@@ -6,8 +6,7 @@ copy. The counts are of the USA 1.1 version. The addresses are of the game's own
 ## In short
 
 - **A room is one model.** 311 of the 313 rooms have exactly one, and the other two have none.
-- **310 of the 311 can be drawn with all their settings**, and 109 of the 110 scenes with models. The last one has
-  shapes that move with several bones.
+- **All 311 can be drawn with all their settings.** They stand still, because nothing in them is animated yet.
 - Light, fog and how far one can see come from the scene's file. How they are chosen, blended and given to the models
   was read from the game's code.
 - The files can be read as they are. Nothing has to be converted to look at a scene, because nothing writes addresses
@@ -91,7 +90,7 @@ A second list, sorted by the distance to the camera (`0x11125C`), is for models 
 
 ## What the models need
 
-These settings matter for rooms more than for other models. `src/models/commands.cpp` writes all but the last.
+These settings matter for rooms more than for other models. `src/models/commands.cpp` writes all of them.
 
 | Setting | Rooms | Complete with it: rooms | scenes | What it takes |
 |---|---:|---:|---:|---|
@@ -101,10 +100,10 @@ These settings matter for rooms more than for other models. `src/models/commands
 | Stages that keep a colour | 19 | 296 | 102 | `0x157384`: a stage says whether the result in front of it is kept, and one register has that for the first four |
 | Coordinates from the position | 10 | 306 | 107 | constants for the vertex program: the way back from the camera to the scene, and the matrix described below |
 | Lighting at the vertices | 4 | 310 | 109 | `0x5E95D4`: constants for the vertex program, from the same lights. A colour goes up to 1, and its fourth number is 1 |
-| Several bones for a shape | 1 | 311 | 110 | not done. The room is in `z2_labo` |
+| Several bones for a shape | 1 | 311 | 110 | a list of matrices and two switches, as [graphics.md](graphics.md) describes. The room is in `z2_labo`, where two small shapes stay at rest in the middle of the floor. The scene's archive has an animation for them |
 
-The columns add up from top to bottom, and the scenes are the 110 that have models. With the first five, 1,534 of the
-game's 1,788 models are complete.
+The columns add up from top to bottom, and the scenes are the 110 that have models. With all six, all of the game's 1,788
+models are complete.
 
 **Coordinates from the position** put a texture on a room the way a projector would. The vertex program takes a
 vertex's place in the scene through the matrix of that texture, and moves the coordinates off the texture where the

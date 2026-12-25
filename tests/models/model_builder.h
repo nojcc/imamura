@@ -12,10 +12,12 @@ struct MadeVertex {
     float position[3];
     int coordinates[2]; // 100 for the far end of the texture
     int color[4] = {255, 255, 255, 255};
+    int bones[2] = {0, 0}; // of those of its shape, when that has several
+    int weights[2] = {100, 0};
 };
 
 struct MadeShape {
-    int bone = 0;
+    std::vector<int> bones = {0};
     std::vector<MadeVertex> vertices;
     std::vector<int> indices;
     bool hasColors = false;
@@ -25,7 +27,7 @@ struct MadeShape {
 
 // A rectangle that faces the viewer
 inline MadeShape MakeRectangle(float left, float bottom, float right, float top, float z = 0, int bone = 0) {
-    return {bone,
+    return {{bone},
             {{{left, bottom, z}, {0, 0}}, {{right, bottom, z}, {100, 0}}, {{right, top, z}, {100, 100}},
              {{left, top, z}, {0, 100}}},
             {0, 1, 2, 0, 2, 3}};
@@ -355,8 +357,13 @@ private:
         file.PutText(block, "sepd");
         file.Put32(block + 0x124, 0);
         file.Put16(block + 8, 1);
-        file.Put16(block + 10, 1 << 0 | 1 << 1 | (shape.hasColors ? 1 << 3 : 0) | 1 << 4);
-        Bytes positions, colors, coordinates;
+        const bool hasBones = shape.bones.size() > 1;
+        const bool hasWeights = hasBones && shape.skinning == 2;
+        const int boneCount = hasWeights ? 2 : 1; // for a vertex
+        file.Put16(block + 10, 1 << 0 | 1 << 1 | (shape.hasColors ? 1 << 3 : 0) | 1 << 4 | (hasBones ? 1 << 7 : 0) |
+                                   (hasWeights ? 1 << 8 : 0));
+        file.Put16(block + 0x120, boneCount);
+        Bytes positions, colors, coordinates, bones, weights;
         for (const MadeVertex& vertex : shape.vertices) {
             for (const float value : vertex.position) {
                 PutFloat(positions, positions.Size(), value);
@@ -366,6 +373,10 @@ private:
             }
             for (const int value : vertex.coordinates) {
                 coordinates.Put16(coordinates.Size(), static_cast<unsigned>(value) & 0xFFFF);
+            }
+            for (int i = 0; i < boneCount; i++) {
+                bones.Put(bones.Size(), vertex.bones[i], 1);
+                weights.Put(weights.Size(), vertex.weights[i], 1);
             }
         }
         const auto getEntry = [&](int attribute) { return block + 0x24 + 0x1C * attribute; };
@@ -377,20 +388,30 @@ private:
             AddAttribute(file, getEntry(3), arrays[3], 0x1401, 1 / 255.f, colors.data);
         }
         AddAttribute(file, getEntry(4), arrays[4], 0x1402, 0.01f, coordinates.data);
+        if (hasBones) {
+            AddAttribute(file, getEntry(7), arrays[7], 0x1401, 1, bones.data);
+        }
+        if (hasWeights) {
+            AddAttribute(file, getEntry(8), arrays[8], 0x1401, 0.01f, weights.data);
+        }
 
         const std::size_t part = file.Size();
         file.Put16(block + 0x124, static_cast<unsigned>(part - block));
         file.PutText(part, "prms");
         file.Put16(part + 0x0C, shape.skinning);
-        file.Put16(part + 0x0E, 1);
+        file.Put16(part + 0x0E, static_cast<unsigned>(shape.bones.size()));
         file.Put32(part + 0x10, 0x18);
-        file.Put32(part + 0x14, 0x1C);
-        file.Put32(part + 0x18, shape.bone);
-        file.PutText(part + 0x1C, "prm ");
-        file.Put32(part + 0x2C, shape.hasWideIndices ? 0x1403 : 0x1401);
-        file.Put16(part + 0x30, static_cast<unsigned>(shape.indices.size()));
+        for (std::size_t i = 0; i < shape.bones.size(); i++) {
+            file.Put16(part + 0x18 + 2 * i, static_cast<unsigned>(shape.bones[i]));
+        }
+        file.Align(4);
+        const std::size_t triangles = file.Size();
+        file.Put32(part + 0x14, static_cast<unsigned>(triangles - part));
+        file.PutText(triangles, "prm ");
+        file.Put32(triangles + 0x10, shape.hasWideIndices ? 0x1403 : 0x1401);
+        file.Put16(triangles + 0x14, static_cast<unsigned>(shape.indices.size()));
         indices.resize((indices.size() + 1) / 2 * 2);
-        file.Put16(part + 0x32, static_cast<unsigned>(indices.size() / 2));
+        file.Put16(triangles + 0x16, static_cast<unsigned>(indices.size() / 2));
         for (const int index : shape.indices) {
             indices.push_back(static_cast<char>(index));
             if (shape.hasWideIndices) {
@@ -400,9 +421,9 @@ private:
     }
 };
 
-// A vertex program that takes what the game's one takes from the same registers, but only what the tests need: a bone,
-// the camera, a colour, the first light, and the coordinates of the first texture, also when they are made from the
-// position. Everything faces the viewer.
+// A vertex program that takes what the game's one takes from the same registers, but only what the tests need: up to two
+// bones for a vertex, the camera, a colour, the first light, and the coordinates of the first texture, also when they are
+// made from the position. Everything faces the viewer.
 inline std::string BuildModelShader() {
     ShaderBuilder builder;
     builder.AddOutput(0, 0, 0xF);
@@ -411,17 +432,35 @@ inline std::string BuildModelShader() {
     builder.AddOutput(1, 3, 0xF);
     builder.AddOutput(8, 4, 0x7);
     builder.SetConstant(93, 0, 0x3F0000, 0x400000, 0x408000); // 0, 1, 2, 3
-    builder.SetConstant(94, 0x3E0000, 0x410000, 0, 0); // a half, 4
-    const auto transform = [&](int target, int first, int source) {
+    builder.SetConstant(94, 0x3E0000, 0x410000, 0x3847AE, 0); // a half, 4, a hundredth
+    const auto transform = [&](int target, int first, int source, int address = 0) {
         const char* parts[] = {"x", "y", "z"};
         for (int i = 0; i < 3; i++) {
-            builder.Add(kDot4, ToTemporary(target, parts[i]), Constant(first + i), Temporary(source));
+            builder.Add(kDot4, ToTemporary(target, parts[i]), Constant(first + i, "xyzw", address), Temporary(source));
         }
         builder.Add(kMove, ToTemporary(target, "w"), Constant(93, "y"));
     };
     builder.Add(kMultiply, ToTemporary(0, "xyz"), Constant(90, "x"), Input(0));
     builder.Add(kMove, ToTemporary(0, "w"), Constant(93, "y"));
-    transform(1, 20, 0);
+
+    // Which bones move the vertex, and how much of each
+    builder.Add(kMove, ToTemporary(7), Constant(93, "x"));
+    builder.Add(kMove, ToTemporary(8), Constant(93, "yx"));
+    const int several = builder.GetPosition();
+    builder.AddFlowNumber(kIfSwitch, 2, 0);
+    builder.Add(kMultiply, ToTemporary(7), Constant(93, "w"), Input(7));
+    builder.SetDestination(several, builder.GetPosition());
+    const int weighted = builder.GetPosition();
+    builder.AddFlowNumber(kIfSwitch, 3, 0);
+    builder.Add(kMultiply, ToTemporary(8), Constant(94, "z"), Input(8));
+    builder.SetDestination(weighted, builder.GetPosition());
+    builder.Add(kMoveAddress, ToTemporary(0, "xy"), Temporary(7));
+    transform(1, 20, 0, 1);
+    transform(9, 20, 0, 2);
+    builder.Add(kMultiply, ToTemporary(1), Temporary(8, "x"), Temporary(1));
+    builder.Add(kMultiply, ToTemporary(9), Temporary(8, "y"), Temporary(9));
+    builder.Add(kAdd, ToTemporary(1), Temporary(1), Temporary(9));
+
     transform(2, 4, 1);
     const char* parts[] = {"x", "y", "z", "w"};
     for (int i = 0; i < 4; i++) {

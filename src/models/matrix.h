@@ -43,14 +43,22 @@ inline Matrix Turn(const float (&angles)[3]) {
              {-sineY, cosineY * sineX, cosineY * cosineX, 0}}};
 }
 
-// The way back from where a matrix that only turns and moves puts something
-inline Matrix TurnBack(const Matrix& matrix) {
-    Matrix result;
-    for (int row = 0; row < 3; row++) {
-        result.rows[row][3] = 0;
+// The way back from where a matrix puts something. There is none from one that makes everything flat, which gives back
+// the matrix that changes nothing.
+inline Matrix Invert(const Matrix& matrix) {
+    const auto& [x, y, z] = matrix.rows;
+    // Each row is at right angles to two of the columns.
+    Matrix result = {{{y[1] * z[2] - y[2] * z[1], x[2] * z[1] - x[1] * z[2], x[1] * y[2] - x[2] * y[1], 0},
+                      {y[2] * z[0] - y[0] * z[2], x[0] * z[2] - x[2] * z[0], x[2] * y[0] - x[0] * y[2], 0},
+                      {y[0] * z[1] - y[1] * z[0], x[1] * z[0] - x[0] * z[1], x[0] * y[1] - x[1] * y[0], 0}}};
+    const float size = x[0] * result.rows[0][0] + x[1] * result.rows[1][0] + x[2] * result.rows[2][0];
+    if (size == 0) {
+        return {};
+    }
+    for (auto& row : result.rows) {
         for (int i = 0; i < 3; i++) {
-            result.rows[row][i] = matrix.rows[i][row];
-            result.rows[row][3] -= matrix.rows[i][row] * matrix.rows[i][3];
+            row[i] /= size;
+            row[3] -= row[i] * matrix.rows[i][3];
         }
     }
     return result;

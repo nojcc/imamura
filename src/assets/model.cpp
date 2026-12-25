@@ -355,6 +355,7 @@ class Reader : CheckedBytes {
         part.skinning = static_cast<int>(Get16(block + 0x0C));
         Require(part.skinning <= 2, "a setting is not known");
         const std::uint32_t boneCount = Get16(block + 0x0E);
+        Require(boneCount <= Model::kLargestBoneCount, "a shape has more bones than there can be");
         const std::size_t bones = block + Get32(block + 0x10);
         for (std::uint32_t i = 0; i < boneCount; i++) {
             const std::uint32_t bone = Get16(bones + 2 * i);
@@ -370,11 +371,10 @@ class Reader : CheckedBytes {
         part.hasWideIndices = type == 0x1403;
         part.indexCount = Get16(triangles + 0x14);
         part.indexOffset = indices + std::size_t{Get16(triangles + 0x16)} * 2;
-        const std::string_view bytes = Get(part.indexOffset, part.indexCount * (part.hasWideIndices ? 2 : 1));
+        Get(part.indexOffset, part.indexCount * (part.hasWideIndices ? 2 : 1)); // they are all there
         part.vertexCount = 0;
-        for (std::size_t i = 0; i < part.indexCount; i++) {
-            const unsigned index = part.hasWideIndices ? Read16(bytes, 2 * i) : static_cast<unsigned char>(bytes[i]);
-            part.vertexCount = std::max(part.vertexCount, index + 1);
+        for (unsigned i = 0; i < part.indexCount; i++) {
+            part.vertexCount = std::max(part.vertexCount, GetVertex(data, part, i) + 1);
         }
     }
 
@@ -408,6 +408,31 @@ std::string ReadModel(std::string_view data, Model& model) {
         return error;
     }
     return "";
+}
+
+unsigned GetVertex(std::string_view data, const Model::Part& part, unsigned index) {
+    const CheckedBytes bytes(data);
+    return part.hasWideIndices ? bytes.Get16(part.indexOffset + std::size_t{index} * 2)
+                               : bytes.Get8(part.indexOffset + index);
+}
+
+float GetNumber(std::string_view data, const Model::Attribute& attribute, unsigned vertex, unsigned number) {
+    if (attribute.isConstant || !attribute.isPresent) {
+        return attribute.constant[number] * attribute.scale;
+    }
+    const std::size_t place = std::size_t{vertex} * attribute.count + number;
+    const std::size_t offset = attribute.offset + place * kTypeSizes[attribute.type];
+    const CheckedBytes bytes(data);
+    switch (attribute.type) {
+    case 0:
+        return static_cast<float>(bytes.GetSigned8(offset)) * attribute.scale;
+    case 1:
+        return static_cast<float>(bytes.Get8(offset)) * attribute.scale;
+    case 2:
+        return static_cast<float>(bytes.GetSigned16(offset)) * attribute.scale;
+    default:
+        return bytes.GetFloat(offset) * attribute.scale;
+    }
 }
 
 } // namespace Assets
