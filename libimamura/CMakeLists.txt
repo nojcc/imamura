@@ -44,6 +44,7 @@ add_library(libimamura STATIC
     src/os/scheduler.cpp
     src/record/record.cpp
     src/save/disk.cpp
+    src/save/requests.cpp
     src/save/save.cpp
     ${LIBIMAMURA_SAVE_SYSTEM}
     src/storage/storage.cpp

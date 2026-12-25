@@ -18,6 +18,7 @@ A library that stands in for the Nintendo 3DS, so that code written for it can r
 | `imamura/system.h` | the player's language |
 | `imamura/storage.h` | the folder the system keeps an application's data in |
 | `imamura/save.h` | a program's save data in a folder, where a commit replaces a file in one go |
+| `imamura/file_requests.h` | the 3DS's requests for save data, answered with `imamura/save.h` |
 | `imamura/audio.h` | sound output, in blocks of the size and rate the 3DS's sound processor uses |
 | `imamura/record.h` | stand-ins that record the calls to console functions nothing provides yet |
 

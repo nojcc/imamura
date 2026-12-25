@@ -15,6 +15,7 @@ How libimamura takes the place of the 3DS's save memory and of its sound chip. T
 ## What is built
 
 - The folder for save data, `imamura/save.h` in libimamura.
+- The requests for it, `imamura/file_requests.h`.
 
 Nothing of the game uses it yet, because the functions between are not matched. Nothing answers the requests to the sound
 chip yet: libimamura plays silence or a test tone.
@@ -64,6 +65,22 @@ game changes one file for each commit.
 - **Two programs** cannot use the same folder at once. The second is refused.
 - Nothing else in the program runs while a commit waits for the disk.
 
+### The requests
+
+| Request | What it does here |
+|---|---|
+| `FSUSER_OpenArchive` | opens the save data. Every other archive does not exist |
+| `FSUSER_CloseArchive` | the last one drops what was not committed |
+| `FSUSER_FormatSaveData` | formats. The numbers of files and folders the program asks for are not used |
+| `FSUSER_OpenFile`, `FSUSER_DeleteFile` | a path is a slash and a name, in ASCII or UTF-16. There are no folders |
+| `FSUSER_ControlArchive` | commits |
+| `FSFILE_Read`, `FSFILE_Write`, `FSFILE_GetSize`, `FSFILE_SetSize`, `FSFILE_Close` | on an open file, whose handle is one of libimamura's |
+
+They return the 3DS's own results, because the game's code decides by the number what to do. A folder that cannot be
+used, or that another program uses, gives `0xD9004676`. The 3DS has nothing like either, so that is a choice: the
+description in it, 630, is not one that makes the game format its save data. The flag of `FSFILE_Write` that asks for
+the bytes to be on the disk is not followed, since only a commit makes them count.
+
 ### Names
 
 The names may have the letters a to z, digits, `_`, `-` and `.`. Capital letters are refused, because some systems see
@@ -92,6 +109,8 @@ None of these needs a file of the game, and each works in a folder inside the bu
   it confirmed.
 - **Refusals.** Every operation fails once, and the save has to survive and be possible to repeat.
 - **The rest:** sizes, positions, names, two programs at once, unreadable and missing folders.
+- **The requests** are made in the order in which the game makes them for each job, and with wrong handles, flags and
+  paths.
 
 ## Sources
 
@@ -99,6 +118,7 @@ None of these needs a file of the game, and each works in a folder inside the bu
 |---|---|
 | what the game does | the game's code and mm3d-decomp |
 | commits, flags and names of the requests | libctru |
+| the numbers of the results | the game's code and the behaviour of Azahar |
 
 Two things here are choices of this project, because the 3DS has nothing like them: the backups, and refusing a second
 program.

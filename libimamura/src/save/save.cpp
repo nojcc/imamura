@@ -272,6 +272,10 @@ SaveResult OpenSaveData() {
 void CloseSaveData() {
     Store& store = GetStore();
     if (store.openCount && --store.openCount == 0) {
+        // Files that are still open can be read, but a write to one must not seem to have worked.
+        for (const auto& [name, entry] : store.entries) {
+            entry->exists = false;
+        }
         store.entries.clear();
     }
 }

@@ -33,6 +33,7 @@ SaveResult SetSaveFolder(const char* folder);
 SaveResult FormatSaveData();
 
 // Every OpenSaveData that succeeds needs a CloseSaveData. The last one drops the changes that were not committed.
+// Files that are still open then can only be read.
 SaveResult OpenSaveData();
 void CloseSaveData();
 

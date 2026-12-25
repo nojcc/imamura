@@ -100,7 +100,7 @@ address,piece,provider,answer,source,unlisted,unbound
 00129fd4,file,IsMounted,,the function's code,,
 0012d1f0,file,,,,,
 0012d64c,os,,nothing: only a 3DS for developers imitates a slow card,the function's code,,
-0012d908,file,,,,,
+0012d908,file,FSUSER_CloseArchive,,libctru,,it takes the session of the game and a path in a structure of its own
 0012da10,os,TryEnterLock,,mm3d-decomp docs/sdk.md,,
 0012da54,os,,nothing: no memory is shared with another program,the function's code,,
 0012dc84,system,GetLanguage,,"libctru cfgu.h, and Azahar for what a new 3DS has",,
@@ -272,8 +272,8 @@ address,piece,provider,answer,source,unlisted,unbound
 001de188,audio,,,,,
 002ff594,os,,the computer's own memory,the function's code,,
 00300238,os,,the computer's own memory,the function's code,,
-005c6c08,file,,,,,
-005c6db8,file,,,,,
+005c6c08,file,FSUSER_DeleteFile,,libctru,,it takes the session of the game and a path in a structure of its own
+005c6db8,file,FSFILE_Write,,libctru,,it takes the session of the game and a path in a structure of its own
 005d0398,system,,"its own code keeps the function to call, and nothing calls it",the function's code,,
 005d03e4,system,,"false, from its own code: no other program runs",the function's code,,
 005d0698,system,,"0, for success: the other program ends at once and changes nothing",the function's code,,
