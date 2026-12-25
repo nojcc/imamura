@@ -26,6 +26,7 @@ add_cases(sound_requests_test start records volumes buffers effects reverb untou
     handles wrap thread device)
 add_cases(device_test clear triangle)
 add_cases(memory_test areas pointers shared)
+add_cases(graphics_requests_test registration rights registers memory black priorities pictures)
 add_cases(list_test memory registers long_commands numbers tables jumps damaged shader_files)
 add_cases(draw_state_test pictures textures lighting fog tests missing vertex_kinds indices vertex_memory
     described_vertices separate_vertices vertices_outside)
@@ -45,7 +46,7 @@ set_tests_properties(save_test.sizes PROPERTIES PASS_REGULAR_EXPRESSION "a.sav h
     FAIL_REGULAR_EXPRESSION "failed:")
 foreach(program device_test list_test draw_state_test program_test draw_test light_test image_test video_test input_test
     motion_test audio_test system_test save_test file_requests_test voice_test
-    mixer_test sound_requests_test)
+    mixer_test sound_requests_test graphics_requests_test)
     target_include_directories(${program} PRIVATE ../src)
     target_link_libraries(${program} PRIVATE SDL3::SDL3-static)
 endforeach()

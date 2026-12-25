@@ -2,6 +2,8 @@
 #include "types.h"
 
 #include "imamura/audio.h"
+#include "imamura/graphics_queues.h"
+#include "imamura/graphics_requests.h"
 #include "imamura/image.h"
 #include "imamura/input.h"
 #include "imamura/memory.h"

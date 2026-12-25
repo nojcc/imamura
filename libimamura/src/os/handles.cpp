@@ -9,6 +9,11 @@ namespace {
 
 struct Event : Object {};
 
+struct SharedMemory : Object {
+    void* memory = nullptr;
+    unsigned size = 0;
+};
+
 // Made on first use and never destroyed, for the same reasons as the scheduler.
 std::unordered_map<Handle, std::shared_ptr<Object>>& GetHandles() {
     static auto& handles = *new std::unordered_map<Handle, std::shared_ptr<Object>>;
@@ -61,6 +66,23 @@ bool ClearEvent(Handle handle) {
         event->isSignalled = false;
     }
     return event != nullptr;
+}
+
+Handle NewSharedMemory(void* memory, unsigned size) {
+    Call call;
+    auto shared = std::make_shared<SharedMemory>();
+    shared->memory = memory;
+    shared->size = size;
+    return AddHandle(std::move(shared));
+}
+
+void* GetSharedMemory(Handle handle, unsigned* size) {
+    Call call;
+    const auto shared = std::dynamic_pointer_cast<SharedMemory>(FindObject(handle));
+    if (size) {
+        *size = shared ? shared->size : 0;
+    }
+    return shared ? shared->memory : nullptr;
 }
 
 Handle CopyHandle(Handle handle) {

@@ -70,6 +70,11 @@ Handle NewEvent(bool sticky);
 bool SignalEvent(Handle event);
 bool ClearEvent(Handle event);
 
+// Memory that programs share. It stays where it is, and must exist for as long as a handle names it. A program is told
+// the place, because nothing can choose it here. GetSharedMemory returns null for all other handles.
+Handle NewSharedMemory(void* memory, unsigned int size);
+void* GetSharedMemory(Handle memory, unsigned int* size);
+
 // Another handle for the same object. A copy of kCurrentThread names the thread that made it, on every thread. One
 // made before RunProgram, by a constructor that runs before main for example, names the program's first thread. Returns
 // 0 when the handle names nothing.
