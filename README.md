@@ -114,8 +114,8 @@ it does. A function that has nothing to do on a computer has an answer there ins
 nothing provides yet gets a stand-in, which records the call. The build fails when a function is missing from the table.
 
 The game's code reaches the library through `src/bindings/game_calls.cpp`, which has a function for each 3DS function
-that is provided or answered, under its address. The build takes the names from mm3d-decomp, so they follow it when it
-renames one.
+that is provided or answered, under its address. A few need nothing of the 3DS, and the game's own code for them in
+mm3d-decomp is used. The build takes the names from mm3d-decomp, so they follow it when it renames one.
 
 ```bash
 python3 tools/bindings.py
@@ -142,7 +142,7 @@ prints how many functions are provided, answered or only recorded.
 | `CMake/` | build modules |
 | `tests/` | tests; `tests/game/` runs files of the decompilation against libimamura |
 | `tools/` | scripts |
-| `docs/` | [what compiles](docs/compile_report.md), [what a 64-bit system breaks](docs/64bit_layouts.md), [the changes mm3d-decomp needs for it](docs/decomp_changes.md), [static constructors](docs/static_constructors.md), [reading the game's files](docs/asset_tools.md), [the game's textures](docs/textures.md), [how the game draws](docs/graphics.md), [rooms and scenes](docs/scenes.md) and [the 3DS functions the game calls](docs/3ds_functions.md) |
+| `docs/` | [what compiles](docs/compile_report.md), [what a 64-bit system breaks](docs/64bit_layouts.md), [the changes mm3d-decomp needs for it](docs/decomp_changes.md), [static constructors](docs/static_constructors.md), [what the game's start needs](docs/start_up.md), [reading the game's files](docs/asset_tools.md), [the game's textures](docs/textures.md), [how the game draws](docs/graphics.md), [rooms and scenes](docs/scenes.md) and [the 3DS functions the game calls](docs/3ds_functions.md) |
 
 ## Name
 

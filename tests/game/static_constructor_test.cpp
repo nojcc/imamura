@@ -1,7 +1,6 @@
 // Links a file of mm3d-decomp whose constructor copies the current thread's handle before main, and checks that the
 // copy names the program's first thread.
 #include "global.h"
-#include "sdk/result.h"
 #include "unk_5c718c.h"
 
 #include "host.h"
@@ -14,10 +13,6 @@ extern Unk5C718C D_006A4054; // what the constructor builds
 extern "C" {
 extern const u32 D_006306D0;
 const u32 D_006306D0 = kCurrentThread;
-
-void FUN_0017a9c8(SdkResult) {
-    Fail(__FILE__, __LINE__, "the game's constructor got its copy");
-}
 }
 
 // The game's objects are not destroyed on the 3DS, and clang can be told the same.

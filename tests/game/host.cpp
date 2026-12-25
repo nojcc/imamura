@@ -67,3 +67,17 @@ void MoveKey(const char* name, bool isDown) {
     CHECK(event.key.scancode != SDL_SCANCODE_UNKNOWN && SDL_PushEvent(&event));
     CHECK(Imamura::UpdateWindow());
 }
+
+void SetPreferredLanguages(const char* languages) {
+    CHECK(SDL_SetHint(SDL_HINT_PREFERRED_LOCALES, languages));
+}
+
+void TurnRight(int pixels) {
+    MoveKey("Left Shift", true);
+    SDL_Event event{};
+    event.type = SDL_EVENT_MOUSE_MOTION;
+    event.motion.xrel = static_cast<float>(pixels);
+    CHECK(SDL_PushEvent(&event));
+    CHECK(Imamura::UpdateWindow());
+    MoveKey("Left Shift", false);
+}

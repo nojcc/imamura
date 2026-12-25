@@ -38,6 +38,7 @@ add_library(libimamura STATIC
     src/os/scheduler.cpp
     src/record/record.cpp
     src/storage/storage.cpp
+    src/system/system.cpp
     src/time/time.cpp
     src/video/texture.cpp
     src/video/window.cpp

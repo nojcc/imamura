@@ -19,3 +19,8 @@ void AllowStop();
 void OpenInputs();
 void MoveStylus(int x, int y, bool isDown);
 void MoveKey(const char* name, bool isDown);
+// Turns the 3DS by moving the mouse to the right while Left Shift is held.
+void TurnRight(int pixels);
+
+// The languages the player's system prefers, such as "fr_CA,en".
+void SetPreferredLanguages(const char* languages);

@@ -3,7 +3,6 @@
 #include "global.h"
 #include "grezzo/class_0063bc30.h"
 #include "grezzo/os_scoped_lock.h"
-#include "sdk/error.h"
 #include "unk_5c718c.h"
 #include "unk_6a3e14.h"
 
@@ -88,10 +87,6 @@ void FUN_001518c4(void*, s32 count) {
     sCalls += count;
 }
 
-void FUN_0017a9c8(SdkResult result) {
-    CHECK(!result.IsFailure());
-}
-
 uint32_t FUN_001246b8(void) {
     return sIsClosing;
 }
@@ -110,12 +105,6 @@ bool FUN_0012f8f4(void) {
 
 s32 FUN_0013d300(void) {
     return 0;
-}
-
-void FUN_0012f814(s32) {
-}
-
-void FUN_00124784(void*) {
 }
 
 void FUN_001320a0(void* thread) {

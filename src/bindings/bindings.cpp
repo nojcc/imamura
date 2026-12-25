@@ -2,10 +2,12 @@
 
 #include <iterator>
 
+#include "imamura/commands.h"
 #include "imamura/file.h"
 #include "imamura/input.h"
 #include "imamura/os.h"
 #include "imamura/record.h"
+#include "imamura/system.h"
 #include "imamura/video.h"
 
 // The table and a check that the library has every provider it names.

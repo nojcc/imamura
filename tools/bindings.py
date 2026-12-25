@@ -3,7 +3,7 @@
 
 docs/3ds_functions.csv lists the functions. src/bindings/functions.csv says which piece of libimamura each belongs to
 and which library function provides it. One that has nothing to do on this system has an answer there instead, which it
-always gives. Any other gets a stand-in that records the call.
+always gives. Any other gets a stand-in that records the call, unless mm3d-decomp has code for it.
 
 src/bindings/game_calls.cpp has the functions the game's code is linked with, each under its address. The names come
 from mm3d-decomp when the program is built, so they follow it when it renames a function.
@@ -132,7 +132,7 @@ def generate_stand_ins(bindings, game_calls, matched, symbols):
     return "\n".join(lines) + "\n"
 
 
-def summarise(called, bindings, game_calls, matched):
+def summarise(called, bindings, game_calls):
     kinds = ("Provided", "Answered", "Stand-in", "Total")
     counts = collections.defaultdict(collections.Counter)
     calls = collections.Counter()
@@ -147,10 +147,10 @@ def summarise(called, bindings, game_calls, matched):
         print(f"{piece:<12}" + "".join(f"{counts[piece][k]:>9}" for k in kinds))
     known = calls["Provided"] + calls["Answered"]
     print(f"Those provided or answered are called from {known} of {calls.total()} places in the game.")
-    others = [int(b["address"], 16) for b in bindings if b["provider"] and int(b["address"], 16) not in game_calls]
-    own = sum(address in matched for address in others)
-    print(f"Game code can call {len(game_calls)} of them and has its own code for {own}; "
-          f"{len(others) - own} are not bound yet.")
+    others = [b for b in bindings if (b["provider"] or b["answer"]) and int(b["address"], 16) not in game_calls]
+    unbound = sum(bool(b["unbound"]) for b in others)
+    print(f"Game code can call {len(game_calls)} of them and has its own code for {len(others) - unbound}; "
+          f"{unbound} are not bound yet.")
 
 
 def main():
@@ -177,7 +177,7 @@ def main():
         }.items():
             (arguments.output / name).write_text(text, encoding="utf-8")
     else:
-        summarise(called, bindings, game_calls, matched)
+        summarise(called, bindings, game_calls)
     return 0
 
 

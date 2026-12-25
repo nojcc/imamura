@@ -1,5 +1,7 @@
 """Tests that tools/bindings.py finds each kind of mistake in the bindings."""
 
+import contextlib
+import io
 import pathlib
 import sys
 import unittest
@@ -74,6 +76,20 @@ class Check(unittest.TestCase):
         stand_ins = bindings.generate_stand_ins(rows, [0x100], {0x300}, symbols)
         self.assertEqual(stand_ins.splitlines()[1:], [
             "STAND_IN(0x00000200, _ZN1A3GetEv)", "STAND_IN(0x00000400, FUN_00000400)"])
+
+    def test_summary(self):
+        called = {a: {"calls_from_game": str(a >> 8)} for a in (0x100, 0x200, 0x300, 0x400)}
+        rows = [
+            binding(0x100, provider="Sleep"), binding(0x200, answer="0"), binding(0x300), binding(0x400, answer="0"),
+            binding(0x500, provider="Sleep", unbound="a reason", unlisted="does something"),
+        ]
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            bindings.summarise(called, rows, [0x100, 0x200])
+        lines = output.getvalue().splitlines()
+        self.assertEqual(lines[1].split(), ["os", "2", "2", "1", "5"])
+        self.assertIn("from 7 of 10 places", lines[-2])
+        self.assertIn("can call 2 of them and has its own code for 1; 1 are not bound", lines[-1])
 
 
 if __name__ == "__main__":

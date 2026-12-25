@@ -31,7 +31,9 @@ add_cases(draw_test instructions multiply_add infinity addresses conditions call
 add_cases(light_test diffuse rotations highlights table_sides second_highlight alphas narrowing places spots
     bumps tables_of_draws same_vertices fog)
 add_cases(image_test hash files refused unsafe_names damaged)
-foreach(program device_test list_test draw_state_test program_test draw_test light_test image_test video_test input_test motion_test audio_test)
+add_cases(system_test languages choices)
+foreach(program device_test list_test draw_state_test program_test draw_test light_test image_test video_test input_test motion_test audio_test
+    system_test)
     target_include_directories(${program} PRIVATE ../src)
     target_link_libraries(${program} PRIVATE SDL3::SDL3-static)
 endforeach()

@@ -85,3 +85,45 @@ foreach(case reads refusals lost)
     set_tests_properties(game_files.${case} PROPERTIES TIMEOUT 60)
 endforeach()
 set_tests_properties(game_files.lost PROPERTIES PASS_REGULAR_EXPRESSION "The file rom:/long.bin can no longer be read")
+
+# What the game does first: settings, screens, input, memory and errors.
+set(GAME_START
+    13f438_is_1
+    byte_of_block_a0002
+    call_on_global_with_args
+    end_thread_124df0
+    finalize_infrared
+    global_6a3e14_word_pairs
+    global_byte_loads
+    global_signed_byte_loads
+    heap_alloc
+    locked_161fa4
+    release_if_8
+    set_byte_6a3e14
+    start_thread_115770
+    swapped_arg_calls
+    text_language
+    three_start_calls_12fe74
+    two_or_one_after_303c0
+)
+list(TRANSFORM GAME_START PREPEND "${CMAKE_SOURCE_DIR}/mm3d-decomp/src/game/unsorted/")
+list(TRANSFORM GAME_START APPEND ".cpp")
+add_game_code(game_start ${GAME_START})
+add_executable(start_up_test start_up_test.cpp start_up_host.cpp host.cpp $<TARGET_OBJECTS:game_start>
+    $<TARGET_OBJECTS:compat>)
+set_source_files_properties(start_up_test.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/mm3d-decomp/include")
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set_source_files_properties(start_up_test.cpp PROPERTIES COMPILE_OPTIONS -Wno-return-type-c-linkage)
+endif()
+target_link_libraries(start_up_test PRIVATE bindings SDL3::SDL3-static)
+foreach(case language settings services screens devices memory close information)
+    add_test(NAME game_start.${case} COMMAND start_up_test ${case})
+    set_tests_properties(game_start.${case} PROPERTIES TIMEOUT 60)
+endforeach()
+foreach(stop "17a9c8 error 0xD8601837" "13caf0 error 0xE0A0CFF8" "192e1c error 0xC8A0CFF0" "114420 error 0xD8E007F7"
+        "1622ec reason 0")
+    string(SUBSTRING "${stop}" 0 6 function)
+    string(SUBSTRING "${stop}" 7 -1 report)
+    add_test(NAME game_start.stop_${function} COMMAND start_up_test stop_${function})
+    set_tests_properties(game_start.stop_${function} PROPERTIES TIMEOUT 60 PASS_REGULAR_EXPRESSION "${report}\\.")
+endforeach()

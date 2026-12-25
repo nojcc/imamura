@@ -1,0 +1,79 @@
+// What the matched files that start_up_test.cpp links name besides what it uses. The functions belong to parts of the
+// game the test does not reach, and the types of the variables do not matter.
+#include "host.h"
+
+#define GAME_DATA(name, size) alignas(8) char name[size]
+#define NOT_CALLED(name)                                                                                              \
+    void name() {                                                                                                     \
+        Fail(__FILE__, __LINE__, #name " is not part of the test");                                                   \
+    }
+
+extern "C" {
+
+GAME_DATA(D_0062BCA4, 0x80);
+GAME_DATA(D_00630AB0, 0x80);
+GAME_DATA(D_0063A9A4, 0x80);
+GAME_DATA(D_0063B0D4, 0x80);
+GAME_DATA(D_0063B4E4, 0x80);
+GAME_DATA(D_0063B818, 0x80);
+GAME_DATA(D_0063B860, 0x80);
+GAME_DATA(D_0063B878, 0x80);
+GAME_DATA(D_0063B9A0, 0x80);
+GAME_DATA(D_0063B9B8, 0x80);
+GAME_DATA(D_0063CC14, 0x80);
+GAME_DATA(D_0063CCDC, 0x80);
+GAME_DATA(D_00656B44, 0x80);
+GAME_DATA(D_00656B8C, 0x80);
+GAME_DATA(D_00656B9C, 0x80);
+GAME_DATA(D_00667848, 0x80);
+GAME_DATA(D_00685A50, 0x80);
+GAME_DATA(D_006890F4, 0x80);
+GAME_DATA(D_0068D540, 0x80);
+GAME_DATA(D_006A39EC, 0x80);
+GAME_DATA(D_006A3A48, 0x80);
+GAME_DATA(D_006A3DD8, 0x80);
+GAME_DATA(D_006A3DF8, 0x80);
+GAME_DATA(D_006A3E14, 0x80);
+GAME_DATA(D_006A3EA4, 0x80);
+GAME_DATA(D_006A3F08, 0x80);
+GAME_DATA(D_006A3F0D, 0x80);
+GAME_DATA(D_006A4030, 0x80);
+GAME_DATA(D_006A4048, 0x80);
+GAME_DATA(D_006A40A8, 0x80);
+GAME_DATA(D_006A41B4, 0x80);
+GAME_DATA(D_006A41C4, 0x80);
+GAME_DATA(D_006A453C, 0x80);
+GAME_DATA(D_006A4540, 0x80);
+GAME_DATA(D_006B0818, 0x80);
+GAME_DATA(D_006B083C, 0x80);
+GAME_DATA(D_006B0840, 0x80);
+GAME_DATA(D_006B0970, 0x80);
+GAME_DATA(D_006B09B0, 0x80);
+GAME_DATA(D_007881D8, 0x80);
+GAME_DATA(D_007B1558, 0x80);
+GAME_DATA(D_007B2D30, 0x80);
+GAME_DATA(D_007B2D7C, 0x80);
+GAME_DATA(D_007B2E14, 0x80);
+GAME_DATA(D_007C16E0, 0x80);
+GAME_DATA(D_007C1704, 0x80);
+GAME_DATA(D_007C2D58, 0x80);
+GAME_DATA(D_007C9088, 0x80);
+GAME_DATA(gCommonData, 0x80);
+GAME_DATA(sKankyoData, 0x80);
+
+NOT_CALLED(FUN_0011f3ec)
+NOT_CALLED(FUN_00151f44)
+NOT_CALLED(FUN_00151f50)
+NOT_CALLED(FUN_00162100)
+NOT_CALLED(FUN_0019347c)
+NOT_CALLED(FUN_001c1254)
+NOT_CALLED(FUN_001c1af8)
+NOT_CALLED(FUN_001cb900)
+NOT_CALLED(FUN_001cb960)
+NOT_CALLED(FUN_001d0360)
+NOT_CALLED(FUN_001d0404)
+NOT_CALLED(FUN_001d96d0)
+NOT_CALLED(FUN_001d9860)
+NOT_CALLED(IRUSER_FinalizeIrNop)
+
+} // extern "C"
