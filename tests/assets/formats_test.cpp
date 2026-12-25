@@ -2,6 +2,7 @@
 
 #include "assets/archive.h"
 #include "assets/compression.h"
+#include "assets/vertex_colors.h"
 #include "test.h"
 
 using namespace std::string_literals;
@@ -167,6 +168,33 @@ static void ArchiveDamaged() {
     }
 }
 
+static void VertexColors() {
+    const auto make = [](std::size_t size, std::size_t count, const std::string& colors) {
+        return "colb" + Word(size) + Word(count) + Word(0) + colors;
+    };
+    const auto fails = [](const std::string& data) {
+        std::string_view colors = "as before";
+        const std::string error = Assets::ReadVertexColors(data, colors);
+        CHECK(!error.empty() && colors == "as before");
+        return error;
+    };
+    std::string_view colors;
+    const std::string two = make(24, 2, "\1\2\3\4\5\6\7\0"s);
+    CHECK(Assets::ReadVertexColors(two, colors) == "" && colors == "\1\2\3\4\5\6\7\0"s);
+    CHECK(colors.data() == two.data() + 16);
+    const std::string none = make(16, 0, "");
+    CHECK(Assets::ReadVertexColors(none, colors) == "" && colors.empty());
+
+    CHECK(fails("") == "it has no colours" && fails(two.substr(0, 15)) == "it has no colours");
+    CHECK(fails("cola" + two.substr(4)) == "it has no colours");
+    constexpr const char* kWrong = "its size is not the one it gives";
+    CHECK(fails(two.substr(0, 23)) == kWrong && fails(two + "\0"s) == kWrong);
+    CHECK(fails(make(20, 2, "12345678")) == kWrong && fails(make(28, 2, "12345678")) == kWrong);
+    CHECK(fails(make(24, 1, "12345678")) == kWrong && fails(make(24, 3, "12345678")) == kWrong);
+    CHECK(fails(make(24, 0x40000002, "12345678")) == kWrong);
+    CHECK(fails(make(26, 2, "1234567890")) == kWrong);
+}
+
 int main(int argc, char** argv) {
     const TestCase cases[] = {
         {"unpack", Unpack},
@@ -174,6 +202,7 @@ int main(int argc, char** argv) {
         {"archive_layout", ArchiveLayout},
         {"archive_files", ArchiveFiles},
         {"archive_damaged", ArchiveDamaged},
+        {"vertex_colors", VertexColors},
     };
     return RunCase(cases, argc, argv);
 }

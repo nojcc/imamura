@@ -1,6 +1,8 @@
 // The light, the fog and the distance one can see in a scene. The game chooses them the same way.
 #pragma once
 
+#include <string_view>
+
 #include "assets/scene.h"
 #include "models/commands.h"
 
@@ -16,19 +18,31 @@ constexpr int GetTime(int hour, int minute = 0) {
 constexpr int kMorning = GetTime(6); // when one of the game's days ends and the next one starts
 constexpr int kDayCount = 3;
 
-// Two of a scene's settings, and how much there is of the second one
+// Two things with a number each, and how much there is of the second one
 struct Choice {
     int first;
     int second;
     float share;
 };
 
-// What the time chooses on a day from 1 to 3, for a scene with so many settings. The night before 6:00 still belongs to
-// the day before.
+// Each day has four parts that look different, and one becomes the next. The night before 6:00 still belongs to the day
+// before.
+enum DayPart { kMorningPart, kDayPart, kEveningPart, kNightPart, kDayPartCount, kNextMorning = kDayPartCount };
+
+// The parts of a day from 1 to 3 that a time is in or between
+Choice ChooseDayParts(int day, int time);
+
+// Which of its settings a scene has then, when there are so many
 Choice ChooseSettings(int day, int time, int count);
 
+// Between two whole numbers, without what is behind the point
+int Mix(int first, int second, float share);
+
+// Whether what should be above in a scene is below, for the light and the sky
+bool IsUpsideDown(std::string_view scene);
+
 // The scene must have settings. By the time, or the one with the number
-LightSetting GetLight(const Assets::Scene::Header& scene, int day, int time);
+LightSetting GetLight(const Assets::Scene::Header& scene, int day, int time, bool isUpsideDown = false);
 LightSetting GetLight(const Assets::Scene::Header& scene, int number);
 
 // The camera for a view, 60 degrees high, that sees as far as the setting says

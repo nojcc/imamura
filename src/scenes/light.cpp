@@ -16,11 +16,6 @@ constexpr float kFarthest = 12800;
 
 constexpr float kLeastFog = 800; // by the time of day, fog is never thickest nearer than this
 
-// Between two whole numbers, without what is behind the point
-int Mix(int first, int second, float share) {
-    return static_cast<int>(static_cast<float>(first) + static_cast<float>(second - first) * share);
-}
-
 float Mix(float first, float second, float share) {
     return first + (second - first) * share;
 }
@@ -36,45 +31,60 @@ void Complete(LightSetting& setting) {
 
 } // namespace
 
-// Each day has four settings: morning, day, evening and night. In between, one becomes the next.
-Choice ChooseSettings(int day, int time, int count) {
-    constexpr int kFirst[kDayCount] = {0, 12, 16};
-    const int morning = kFirst[day - 1];
-    const int noon = morning + 1;
-    const int evening = morning + 2;
-    const int night = morning + 3;
-    const int next = day < kDayCount ? kFirst[day] : night; // there is no fourth morning
+Choice ChooseDayParts(int day, int time) {
     const struct {
         int end;
         int first;
         int second;
     } spans[] = {
-        {GetTime(4), night, night},
-        {kMorning, night, next},
-        {GetTime(day == 2 ? 8 : 7), morning, morning},
-        {GetTime(9), morning, noon},
-        {GetTime(15), noon, noon},
-        {GetTime(17), noon, evening},
-        {GetTime(18), evening, evening},
-        {GetTime(20), evening, night},
-        {kWholeDay, night, night},
+        {GetTime(4), kNightPart, kNightPart},
+        {kMorning, kNightPart, kNextMorning},
+        {GetTime(day == 2 ? 8 : 7), kMorningPart, kMorningPart},
+        {GetTime(9), kMorningPart, kDayPart},
+        {GetTime(15), kDayPart, kDayPart},
+        {GetTime(17), kDayPart, kEveningPart},
+        {GetTime(18), kEveningPart, kEveningPart},
+        {GetTime(20), kEveningPart, kNightPart},
+        {kWholeDay, kNightPart, kNightPart},
     };
     int start = 0;
     for (const auto& span : spans) {
         if (time < span.end) {
-            if (std::max(span.first, span.second) >= count) {
-                return {0, 0, 0};
-            }
-            const float share = static_cast<float>(time - start) / static_cast<float>(span.end - start);
+            const float share = 1 - static_cast<float>(span.end - time) / static_cast<float>(span.end - start);
             return {span.first, span.second, span.first == span.second ? 0 : share};
         }
         start = span.end;
     }
-    return {0, 0, 0};
+    return {kNightPart, kNightPart, 0};
+}
+
+Choice ChooseSettings(int day, int time, int count) {
+    constexpr int kFirst[kDayCount] = {0, 12, 16};
+    const auto getSetting = [&](int part) {
+        if (part != kNextMorning) {
+            return kFirst[day - 1] + part;
+        }
+        return day < kDayCount ? kFirst[day] : kFirst[day - 1] + kNightPart; // there is no fourth morning
+    };
+    const Choice parts = ChooseDayParts(day, time);
+    const Choice choice = {getSetting(parts.first), getSetting(parts.second), parts.share};
+    if (std::max(choice.first, choice.second) >= count) {
+        return {0, 0, 0};
+    }
+    return choice.first == choice.second ? Choice{choice.first, choice.first, 0} : choice;
+}
+
+int Mix(int first, int second, float share) {
+    return static_cast<int>(static_cast<float>(first) + static_cast<float>(second - first) * share);
+}
+
+// The game's function Environment_IsSceneUpsideDown, at 0x18DA5C, has their numbers, 24 and 89.
+bool IsUpsideDown(std::string_view scene) {
+    return scene == "z2_inisie_r" || scene == "z2_f41";
 }
 
 // As the game's function at 0x189698 has it
-LightSetting GetLight(const Assets::Scene::Header& scene, int day, int time) {
+LightSetting GetLight(const Assets::Scene::Header& scene, int day, int time, bool isUpsideDown) {
     const Choice choice = ChooseSettings(day, time, static_cast<int>(scene.lights.size()));
     const LightSetting& first = scene.lights[choice.first];
     const LightSetting& second = scene.lights[choice.second];
@@ -92,8 +102,9 @@ LightSetting GetLight(const Assets::Scene::Header& scene, int day, int time) {
     light.fogFarthest = std::max(Mix(first.fogFarthest, second.fogFarthest, choice.share), kLeastFog);
     light.farthest = Mix(first.farthest, second.farthest, choice.share);
 
-    // One light goes around the scene once a day and is highest at noon. The other one is on the opposite side.
-    const float angle = static_cast<float>(time - kWholeDay / 2) * 2 * kPi / kWholeDay;
+    // One light goes around the scene once a day and is highest at noon, or at midnight when the scene is upside down.
+    // The other one is on the opposite side.
+    const float angle = static_cast<float>(time - (isUpsideDown ? 0 : kWholeDay / 2)) * 2 * kPi / kWholeDay;
     const float direction[3] = {-120 * std::sin(angle), 120 * std::cos(angle), 20 * std::cos(angle)};
     for (int i = 0; i < 3; i++) {
         light.lights[0].direction[i] = static_cast<int>(direction[i]);

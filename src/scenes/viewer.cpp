@@ -94,11 +94,16 @@ std::string Viewer::Load(const std::filesystem::path& files, const std::string& 
     if (const std::string error = LoadAnimations(files); !error.empty()) {
         return error;
     }
+    if (std::ranges::any_of(rooms, [&](const Room& room) { return HasSky(room); })) {
+        if (const std::string error = sky.Load(files, scene.sky, IsUpsideDown(name), picture); !error.empty()) {
+            return error;
+        }
+    }
 
     if (scene.goesByTime && start.setting >= 0) {
         return "its light goes by the time of day, not by a number";
     }
-    if (!scene.goesByTime && !HasPace(Pace::kTimeOfDay) && (start.day >= 0 || start.minutes >= 0)) {
+    if (!HasTime() && (start.day >= 0 || start.minutes >= 0)) {
         return "nothing in it goes by the time of day";
     }
     if (start.setting >= 0 && start.setting >= static_cast<int>(scene.lights.size())) {
@@ -128,6 +133,8 @@ std::string Viewer::LoadRoom(const std::filesystem::path& files, const std::stri
     }
     room.waitsForActor = false;
     const Scene::Header* header = FindHeader(read, [](const Scene::Header& one) { return !one.models.empty(); });
+    room.hidesSky = header && header->hidesSky;
+    room.hidesSun = header && header->hidesSun;
     if (!header) {
         return "";
     }
@@ -188,15 +195,28 @@ bool Viewer::HasPace(Pace pace) const {
     });
 }
 
+bool Viewer::HasTime() const {
+    return scene.goesByTime || HasPace(Pace::kTimeOfDay) ||
+           (scene.sky == Scene::Sky::kClear && DoesSkyChange(scene.skyNumber) &&
+            std::ranges::any_of(rooms, [&](const Room& room) { return HasSky(room); }));
+}
+
+// In the game the room the player is in says whether there is a sky. With all rooms it is the one the scene starts in.
+const Viewer::Room& Viewer::GetSkyRoom() const {
+    return rooms[state.room == kAllRooms ? entranceRoom : static_cast<std::size_t>(state.room)];
+}
+
 bool Viewer::IsShown(std::size_t room) const {
     return state.room == kAllRooms || state.room == static_cast<int>(room);
 }
 
 void Viewer::GoToEntrance() {
     const Scene::Place* place = scene.places.empty() ? nullptr : &scene.places[0];
+    entranceRoom = 0;
     for (const Scene::Entrance& entrance : scene.entrances) {
         if (entrance.place < static_cast<int>(scene.places.size())) {
             place = &scene.places[entrance.place];
+            entranceRoom = entrance.room < static_cast<int>(rooms.size()) ? static_cast<std::size_t>(entrance.room) : 0;
             break;
         }
     }
@@ -214,7 +234,8 @@ LightSetting Viewer::GetSetting() const {
         std::ranges::fill(even.roomsLight, 255);
         return even;
     }
-    return scene.goesByTime ? GetLight(scene, state.day, GetTime(0, state.minutes)) : GetLight(scene, state.setting);
+    return scene.goesByTime ? GetLight(scene, state.day, GetTime(0, state.minutes), IsUpsideDown(name))
+                            : GetLight(scene, state.setting);
 }
 
 void Viewer::GoToNextLight() {
@@ -291,10 +312,26 @@ bool Viewer::DrawTop() {
                                 Models::Move(-state.position[0], -state.position[1], -state.position[2]);
     Models::Surroundings surroundings = GetSurroundings(setting, view);
     surroundings.hasFog &= state.hasFog;
-    const unsigned background = static_cast<unsigned>(setting.fogColor[0]) << 24 |
-                                static_cast<unsigned>(setting.fogColor[1]) << 16 |
-                                static_cast<unsigned>(setting.fogColor[2]) << 8 | 0xFF;
-    return picture.Draw(shown, GetCamera(setting, view), surroundings, background);
+
+    // The game clears the picture with black. With a foggy sky it then fills it with the colour of the fog, whether the
+    // room hides the sky or not.
+    unsigned background = 0x000000FF;
+    if (scene.sky == Scene::Sky::kFoggy) {
+        const auto [red, green, blue] = setting.fogColor;
+        background |= static_cast<unsigned>(red) << 24 | static_cast<unsigned>(green) << 16 |
+                      static_cast<unsigned>(blue) << 8;
+    }
+    Models::Backdrop backdrop{};
+    if (HasSky()) {
+        Sky::Look look{};
+        std::ranges::copy(state.position, look.eye);
+        look.colors = ChooseSky(scene.skyNumber, state.day, GetTime(0, state.minutes));
+        look.hasStars = !GetSkyRoom().hidesSun;
+        std::ranges::copy(setting.fogColor, look.fogColor);
+        look.frame = state.frame / kScreenFrames;
+        backdrop = sky.Show(look, picture);
+    }
+    return picture.Draw(shown, GetCamera(setting, view), surroundings, background, backdrop);
 }
 
 void Viewer::DrawTouch() {
@@ -315,7 +352,7 @@ void Viewer::DrawTouch() {
 
     y += 4;
     const std::string last = std::to_string(std::max<std::size_t>(scene.lights.size(), 1) - 1);
-    if (scene.goesByTime || HasPace(Pace::kTimeOfDay)) {
+    if (HasTime()) {
         write("day " + std::to_string(state.day) + ", " + FormatTime(state.minutes), kWhite);
     }
     if (scene.lights.empty()) {

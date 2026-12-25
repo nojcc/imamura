@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,7 @@
 #include "models/picture.h"
 #include "scenes/animation.h"
 #include "scenes/light.h"
+#include "scenes/sky.h"
 #include "scenes/viewer.h"
 
 using namespace Imamura;
@@ -106,6 +108,55 @@ static void Short() {
     CHECK(choose(1, 5, 12) == 0 && choose(1, 5, 13) == 312);
 }
 
+// The colours of the skies: 4 for each set, and a set for each day, or one for all
+static void Skies() {
+    const auto check = [](int number, int day, int time, int first, int second, float share) {
+        const Scenes::Choice choice = Scenes::ChooseSky(number, day, time);
+        const bool isRight = choice.first == first && choice.second == second && IsNear(choice.share, share);
+        if (!isRight) {
+            std::fprintf(stderr, "sky %d, day %d, %d: %d, %d, %g\n", number, day, time, choice.first, choice.second,
+                         choice.share);
+        }
+        CHECK(isRight);
+    };
+    for (const auto& [number, set] : {std::pair{0, 0}, {1, 3}, {2, 6}, {3, 9}, {7, 17}, {8, 20}, {10, 23}}) {
+        for (int day = 1; day <= 3; day++) {
+            const int morning = 4 * (set + day - 1);
+            check(number, day, GetTime(6, 30), morning, morning, 0);
+            check(number, day, GetTime(8, 30), morning, morning + 1, day == 2 ? 0.5f : 0.75f);
+            check(number, day, GetTime(12), morning + 1, morning + 1, 0);
+            check(number, day, GetTime(16), morning + 1, morning + 2, 0.5f);
+            check(number, day, GetTime(17, 30), morning + 2, morning + 2, 0);
+            check(number, day, GetTime(18, 30), morning + 2, morning + 3, 0.25f);
+            check(number, day, GetTime(23), morning + 3, morning + 3, 0);
+            check(number, day, GetTime(3), morning + 3, morning + 3, 0);
+            // In the morning it becomes the next day's sky. The last night stays.
+            check(number, day, GetTime(5), morning + 3, day < 3 ? morning + 4 : morning + 3, day < 3 ? 0.5f : 0);
+        }
+        CHECK(Scenes::DoesSkyChange(number));
+    }
+    for (const auto& [number, set] : {std::pair{4, 14}, {5, 16}}) {
+        for (int day = 1; day <= 3; day++) {
+            check(number, day, GetTime(5), 4 * set + 3, 4 * set, 0.5f);
+            check(number, day, GetTime(8, 30), 4 * set, 4 * set + 1, 0.75f);
+            check(number, day, GetTime(12), 4 * set + 1, 4 * set + 1, 0);
+            check(number, day, GetTime(23), 4 * set + 3, 4 * set + 3, 0);
+        }
+        CHECK(Scenes::DoesSkyChange(number));
+    }
+    for (const int time : {GetTime(0), GetTime(5), GetTime(12), GetTime(19)}) {
+        check(6, 2, time, 1, 1, 0);
+        check(9, 3, time, 11, 11, 0);
+    }
+    CHECK(!Scenes::DoesSkyChange(6) && !Scenes::DoesSkyChange(9));
+    check(11, 3, GetTime(5), 3, 4, 0.5f); // those that are not there look like the first one's first day
+    check(255, 2, GetTime(12), 1, 1, 0);
+
+    CHECK(Scenes::GetStarlight({3, 3, 0}) == 1 && Scenes::GetStarlight({95, 95, 0}) == 1);
+    CHECK(Scenes::GetStarlight({2, 3, 0.25f}) == 0.25f && Scenes::GetStarlight({3, 4, 0.25f}) == 0.75f);
+    CHECK(Scenes::GetStarlight({1, 1, 0}) == 0 && Scenes::GetStarlight({4, 5, 0.5f}) == 0);
+}
+
 static LightSetting MakeSetting(int number) {
     LightSetting setting{};
     for (int i = 0; i < 3; i++) {
@@ -167,6 +218,13 @@ static void Sun() {
     check(15, -84, 84, 14);
     check(18, -120, 0, 0);
     check(6, 120, 0, 0);
+
+    // In a scene that is upside down it rises when it sets elsewhere.
+    CHECK(Scenes::IsUpsideDown("z2_f41") && Scenes::IsUpsideDown("z2_inisie_r"));
+    CHECK(!Scenes::IsUpsideDown("z2_inisie_n") && !Scenes::IsUpsideDown(""));
+    const LightSetting below = Scenes::GetLight(scene, 1, GetTime(12), true);
+    CHECK(Is(below.lights[0].direction, 0, -120, -20) && Is(below.lights[1].direction, 0, 120, 20));
+    CHECK(Is(Scenes::GetLight(scene, 1, GetTime(9), true).lights[0].direction, -84, -84, -14));
 }
 
 // A setting that is chosen by its number stays as it is. Only a light without a direction gets one.
@@ -353,11 +411,13 @@ static void Lit() {
 
 // The scene that most tests show. One stands at 0, 0, 0 and looks along -z, so x is to the right.
 
-constexpr Color kRed = {255, 0, 0}, kGreen = {0, 255, 0}, kBlue = {0, 0, 255}, kFog = {60, 70, 80};
+constexpr Color kRed = {255, 0, 0}, kGreen = {0, 255, 0}, kBlue = {0, 0, 255}, kFog = {60, 70, 80}, kBlack = {0, 0, 0};
 
 struct MadeRoom {
     std::vector<ModelBuilder> models;
     bool isFurther = false; // its models are in the second list of commands
+    bool hidesSky = false;
+    bool hidesSun = false;
 };
 
 struct MadeScene {
@@ -366,6 +426,7 @@ struct MadeScene {
     bool isFurther = false;
     std::string name = "made";
     std::vector<std::pair<std::string, std::string>> animations; // their paths in the scene's archive
+    std::string sky;                                             // the archive with the skies of all scenes
 };
 
 static ModelBuilder MakeModel(const MadeMaterial& material, const MadeShape& shape, bool isSolid = true) {
@@ -411,6 +472,8 @@ static fs::path MakeFolder(const std::string& name, const MadeScene& scene) {
     for (std::size_t i = 0; i < scene.rooms.size(); i++) {
         header.rooms.push_back("scenes/" + scene.name + "_" + std::to_string(i) + "_info.zsi");
         MadeHeader models;
+        models.hidesSky = scene.rooms[i].hidesSky;
+        models.hidesSun = scene.rooms[i].hidesSun;
         for (const ModelBuilder& model : scene.rooms[i].models) {
             models.models.push_back({model.Build(), {0, 0, 0}});
         }
@@ -425,6 +488,9 @@ static fs::path MakeFolder(const std::string& name, const MadeScene& scene) {
     files.emplace_back("scenes/" + scene.name + "_info.zsi", builder.Build());
     if (!scene.animations.empty()) {
         files.emplace_back("scenes/" + scene.name + "_info.gar", Assets::WriteArchive(MakeArchive(scene.animations)));
+    }
+    if (!scene.sky.empty()) {
+        files.emplace_back("kankyo/sky.gar.lzs", scene.sky);
     }
     std::string manifest = std::string("imamura-game 2\n") + Assets::kUsa11.id + "\n";
     for (const auto& [path, data] : files) {
@@ -450,6 +516,11 @@ public:
     // The place is in the rooms' units, with the middle of the screen as 0, 0 and y up.
     bool Has(int x, int y, const Color& expected, int tolerance = 2) const {
         return IsPixel(viewer.GetPixels(), kTopWidth, 200 + x, 119 - y, expected, tolerance);
+    }
+
+    Color Get(int x, int y) const {
+        const unsigned char* pixel = &viewer.GetPixels()[(static_cast<std::size_t>(119 - y) * kTopWidth + 200 + x) * 4];
+        return {pixel[0], pixel[1], pixel[2]};
     }
 
     // Whether the lower screen has a line that starts with the text
@@ -509,20 +580,19 @@ public:
     Scenes::Viewer viewer;
 };
 
-// All rooms, and one after the other. Where there is nothing, there is the colour of the fog.
+// All rooms, and one after the other. Where there is nothing, it is black.
 static void Rooms() {
     Shown shown("rooms", MakeThree());
-    const Color behind{kFog.red, kFog.green, kFog.blue + 1};
     CHECK(shown.viewer.GetRooms().size() == 3 && shown.viewer.GetRooms()[1].name == "made_1");
     CHECK(shown.viewer.GetState().room == Scenes::Viewer::kAllRooms && shown.IsAt(0, 0, 0));
     CHECK(shown.Has(-88, 48, kRed) && shown.Has(-42, -48, kRed) && shown.Has(0, 0, kGreen) && shown.Has(65, 0, kBlue));
-    CHECK(shown.Has(-92, 0, behind) && shown.Has(-65, 52, behind) && shown.Has(-65, -52, behind));
-    CHECK(shown.Has(30, 0, behind) && shown.Says("made") && shown.Says("all 3 rooms"));
+    CHECK(shown.Has(-92, 0, kBlack) && shown.Has(-65, 52, kBlack) && shown.Has(-65, -52, kBlack));
+    CHECK(shown.Has(30, 0, kBlack) && shown.Says("made") && shown.Says("all 3 rooms"));
     for (int room = 0; room < 3; room++) {
         shown.Hold(SDL_SCANCODE_I);
         CHECK(shown.viewer.GetState().room == room && shown.Says("room " + std::to_string(room) + " of 0 to 2"));
-        CHECK(shown.Has(-65, 0, room == 0 ? kRed : behind) && shown.Has(0, 0, room == 1 ? kGreen : behind));
-        CHECK(shown.Has(65, 0, room == 2 ? kBlue : behind));
+        CHECK(shown.Has(-65, 0, room == 0 ? kRed : kBlack) && shown.Has(0, 0, room == 1 ? kGreen : kBlack));
+        CHECK(shown.Has(65, 0, room == 2 ? kBlue : kBlack));
     }
     shown.Hold(SDL_SCANCODE_I);
     CHECK(shown.viewer.GetState().room == Scenes::Viewer::kAllRooms && shown.Has(-65, 0, kRed));
@@ -540,9 +610,7 @@ static void Order() {
                    {{MakeModel(dark, MakeRectangle(0, -25, 50, 25, -kAway / 2), false)}}};
     const Shown shown("order", scene);
     CHECK(shown.Has(-50, 0, {255, 102, 102}));
-    // First the white one, then the dark one
-    const auto mix = [](int behind) { return static_cast<int>((behind * 0.6f + 102) * 0.6f); };
-    CHECK(shown.Has(25, 0, {mix(kFog.red), mix(kFog.green), mix(kFog.blue + 1)}));
+    CHECK(shown.Has(25, 0, {61, 61, 61})); // first the white one, then the dark one
 }
 
 // A scene and a room can have what they need in a further list of commands, and a room can have several models or none.
@@ -554,7 +622,7 @@ static void Further() {
     scene.rooms[2].models.clear();
     const Shown shown("further", scene);
     CHECK(shown.Has(-65, 0, kRed) && shown.Has(0, 0, kGreen) && shown.Has(100, 0, kGreen));
-    CHECK(shown.Has(65, 0, {kFog.red, kFog.green, kFog.blue + 1}) && shown.Has(-100, 0, {60, 70, 81}));
+    CHECK(shown.Has(65, 0, kBlack) && shown.Has(-100, 0, kBlack));
     CHECK(shown.Says("made_2 has no model"));
     // Each model takes only its own space.
     const std::vector<Models::PlacedModel>& placed = shown.viewer.GetRooms()[1].placed;
@@ -567,7 +635,7 @@ static void Flies() {
     shown.Hold(SDL_SCANCODE_W, 5);
     CHECK(shown.IsAt(0, 0, -60) && shown.Has(-91, 0, kRed));
     shown.Hold(SDL_SCANCODE_S, 10);
-    CHECK(shown.IsAt(0, 0, 60) && shown.Has(0, 0, kGreen) && shown.Has(-75, 0, {60, 70, 81}));
+    CHECK(shown.IsAt(0, 0, 60) && shown.Has(0, 0, kGreen) && shown.Has(-75, 0, kBlack));
     shown.Hold(SDL_SCANCODE_D, 5);
     CHECK(shown.IsAt(60, 0, 60));
     shown.Hold(SDL_SCANCODE_A, 10);
@@ -585,7 +653,7 @@ static void Flies() {
 static void Looks() {
     Shown shown("looks", MakeThree());
     shown.Hold(SDL_SCANCODE_LEFT, 10); // 0.3 to the left: the green one goes to the right
-    CHECK(shown.Has(64, 0, kGreen) && shown.Has(-10, 0, kRed) && shown.Has(28, 0, {60, 70, 81}));
+    CHECK(shown.Has(64, 0, kGreen) && shown.Has(-10, 0, kRed) && shown.Has(28, 0, kBlack));
     shown.Hold(SDL_SCANCODE_W, 10);
     CHECK(shown.IsAt(-120 * std::sin(0.3f), 0, -120 * std::cos(0.3f)));
     shown.Hold(SDL_SCANCODE_RETURN);
@@ -595,7 +663,7 @@ static void Looks() {
     CHECK(shown.IsAt(120 * std::cos(0.3f), 0, 120 * std::sin(0.3f)));
     shown.Hold(SDL_SCANCODE_RETURN);
     shown.Hold(SDL_SCANCODE_UP, 10);
-    CHECK(shown.Has(0, -100, kGreen) && shown.Has(0, 0, {60, 70, 81}));
+    CHECK(shown.Has(0, -100, kGreen) && shown.Has(0, 0, kBlack));
     shown.Hold(SDL_SCANCODE_W, 10);
     CHECK(shown.IsAt(0, 120 * std::sin(0.3f), -120 * std::cos(0.3f)));
     shown.Hold(SDL_SCANCODE_RETURN);
@@ -616,7 +684,7 @@ static void Lights() {
     Shown shown("lights", scene);
     CHECK(!shown.viewer.GoesByTime() && shown.Has(0, 0, {10, 10, 10}) && shown.Says("light setting 0 of 0 to 2"));
     shown.Hold(SDL_SCANCODE_J);
-    CHECK(shown.Has(0, 0, {20, 20, 20}) && shown.Has(-100, 0, {60, 70, 82}) && shown.Says("light setting 1 of 0 to 2"));
+    CHECK(shown.Has(0, 0, {20, 20, 20}) && shown.Says("light setting 1 of 0 to 2"));
     shown.Hold(SDL_SCANCODE_J);
     CHECK(shown.viewer.GetState().setting == 2);
     shown.Hold(SDL_SCANCODE_J);
@@ -696,6 +764,18 @@ static ModelBuilder MakeHalves() {
     return model;
 }
 
+// Another scene in the same viewer gets the same place in the graphics memory.
+static void Reloads() {
+    MadeScene scene = MakeThree();
+    scene.rooms[0].models = {MakeHalves()};
+    Shown shown("reloads", scene);
+    CHECK(shown.Has(-70, 0, kRed) && shown.Has(-30, 0, kGreen));
+    std::string& pixels = scene.rooms[0].models[0].textures[0].pixels;
+    std::ranges::rotate(pixels, pixels.begin() + 64); // the left half has the first 16 pixels
+    CHECK(shown.viewer.Load(MakeFolder("reloads", scene) / "romfs", "made") == "" && shown.viewer.RunFrame());
+    CHECK(shown.Has(-70, 0, kGreen) && shown.Has(-30, 0, kRed) && shown.Has(0, 0, kGreen));
+}
+
 // Shows a constant of the material
 static ModelBuilder MakeConstant(unsigned color) {
     MadeMaterial material;
@@ -718,7 +798,6 @@ static void Animates() {
     const auto isLeft = [&](const Color& left, const Color& right) {
         return shown.Has(-70, 0, left) && shown.Has(-30, 0, right);
     };
-    constexpr Color kBlack{0, 0, 0};
     CHECK(isLeft(kRed, kGreen) && shown.Has(0, 0, kBlack) && shown.Says("2 animations"));
     shown.Run(7);
     CHECK(shown.viewer.GetState().frame == 8 && shown.Has(0, 0, kBlack) && isLeft(kGreen, kRed));
@@ -776,9 +855,10 @@ static void Windows() {
 
 // What the program is asked to start with
 static void Starts() {
-    const MadeScene scene = MakeThree();
+    MadeScene scene = MakeThree();
+    scene.rooms[1].models[0].materials[0] = MakeLit({255, 255, 255});
     Shown shown("starts", scene, {.setting = 2});
-    CHECK(shown.viewer.GetState().setting == 2 && shown.Has(-100, 0, {60, 70, 83}));
+    CHECK(shown.viewer.GetState().setting == 2 && shown.Has(0, 0, {30, 30, 30}));
     shown.Hold(SDL_SCANCODE_J);
     shown.Hold(SDL_SCANCODE_RETURN);
     CHECK(shown.viewer.GetState().setting == 2);
@@ -789,6 +869,317 @@ static void Starts() {
     const Shown night("starts", timed, {.day = 3, .minutes = 23 * 60 + 5});
     CHECK(night.viewer.GetState().day == 3 && night.viewer.GetState().minutes == 23 * 60 + 5);
     CHECK(night.Says("day 3, 23:05") && night.IsAt(1000, 50, 0) && night.viewer.GetState().facing == 0);
+}
+
+// A sky whose files stand where the game has them: the dome, the clouds and the stars of fine weather, and the dome of
+// a foggy sky. Nothing shows the others here.
+
+// A rectangle that is seen at these pixels, and so far away
+static MadeShape MakeFar(int left, int bottom, int right, int top, float distance) {
+    const float size = distance / kAway;
+    return MakeRectangle(left * size, bottom * size, right * size, top * size, -distance);
+}
+
+// The vertices' colour, or what the stage before gives, times a constant of the material
+static MadeStage MultiplyWith(unsigned constant, unsigned source = 0x8577) {
+    MadeStage stage{0x2100, {source, 0x8576, 0x8577}, 0x2100, {source, 0x8576, 0x8577}};
+    stage.constant = constant;
+    return stage;
+}
+
+// Another colour for each file: the first 312 are for domes, with 4 parts of the day, 3 kinds of weather and 26 sets.
+static Color GetSkyColor(int file) {
+    const int number = file % 312;
+    const Color color{number / 12 * 9, number % 4 * 60, number / 4 % 3 * 100};
+    return file < 312 ? color : Color{color.green, color.red, 255 - color.blue};
+}
+
+static std::string MakeColors(const Color& color, std::size_t count) {
+    Bytes file;
+    file.PutText(0, "colb");
+    file.Put32(4, 16 + 4 * count);
+    file.Put32(8, count);
+    file.Put32(12, 0);
+    for (std::size_t i = 0; i < count; i++) {
+        file.Put32(file.Size(), static_cast<unsigned>(color.red | color.green << 8 | color.blue << 16) | 0xFF000000);
+    }
+    return file.data;
+}
+
+struct MadeSky {
+    std::vector<std::string> models;
+    std::vector<std::string> colors;
+    std::vector<std::string> animations;
+
+    MadeSky() {
+        const MadeShape everything = MakeFar(-210, -130, 210, 130, 100);
+        models.assign(13, MakeModel(MakePlain({255, 0, 255}), everything).Build());
+        MadeMaterial plain;
+        plain.stages = {MultiplyWith(4)};
+        plain.hasFog = true; // which the sky does not get
+        plain.isDepthWritten = true;
+        ModelBuilder dome = MakeModel(plain, everything);
+        models[10] = dome.Build();
+        dome.shapes[0].hasColors = true;
+        models[0] = dome.Build();
+
+        ModelBuilder clouds = MakeModel(plain, MakeFar(-50, 60, 60, 110, 90));
+        clouds.shapes[0].hasColors = true;
+        clouds.materials[0].stages.push_back(MultiplyWith(0, 0x8578));
+        clouds.materials[0].constants[0] = 0xFFFFFFFF;
+        models[3] = clouds.Build();
+
+        ModelBuilder stars;
+        stars.materials = {plain, MakePlain(kRed)};
+        stars.materials[1].stages = {MultiplyWith(5)};
+        stars.materials[1].constants[5] = 0xFFFFFFFF;
+        stars.materials[0].isBlended = stars.materials[1].isBlended = true;
+        stars.shapes = {MakeFar(-80, 60, -20, 110, 95), MakeFar(100, 60, 140, 110, 95)};
+        stars.meshes = {{1, 1}, {0, 0}};
+        models[9] = stars.Build();
+
+        for (int i = 0; i < 624; i++) {
+            colors.push_back(MakeColors(GetSkyColor(i), 4));
+        }
+        colors.insert(colors.end(), 8, MakeColors({}, 0));
+        AnimationBuilder drift{20};
+        drift.changes = {{4, 0, 0, {{}, {}, {3, {{0, 1}, {4, 0}, {12, 1}}}, {}}}};
+        animations.assign(4, AnimationBuilder{}.Build());
+        animations[0] = drift.Build();
+    }
+
+    // The lists of the types give the order that counts, not the one of the files.
+    std::string Build() const {
+        Assets::Archive archive;
+        for (const auto& [type, files] : {std::pair{"cmab", &animations}, {"colb", &colors}, {"cmb", &models}}) {
+            archive.types.push_back({type, {}});
+            for (std::size_t i = files->size(); i-- > 0;) {
+                const std::string name = type + std::to_string(i);
+                archive.types.back().files.insert(archive.types.back().files.begin(),
+                                                  static_cast<unsigned>(archive.files.size()));
+                archive.files.push_back({name, "kankyo/" + name + "." + type, (*files)[i]});
+            }
+        }
+        return Assets::WriteArchive(archive);
+    }
+};
+
+static MadeScene MakeOutside(int sky = 1) {
+    MadeScene scene = MakeThree();
+    scene.header.sky = sky;
+    scene.header.skyNumber = 10;
+    scene.sky = MadeSky().Build();
+    return scene;
+}
+
+constexpr Scenes::Start kAtNight{.minutes = 23 * 60};
+
+// The dome, the stars and the clouds, behind the rooms
+static void Outside() {
+    MadeScene scene = MakeOutside();
+    Shown noon("outside", scene);
+    const Color day = GetSkyColor(23 * 12 + 1);
+    const Color clouds = GetSkyColor(312 + 23 * 12 + 1);
+    CHECK(noon.viewer.HasSky() && !noon.viewer.GoesByTime() && noon.Says("day 1, 12:00"));
+    CHECK(noon.Has(-190, 110, day) && noon.Has(190, -110, day) && noon.Has(-65, 80, day) && noon.Has(120, 80, day));
+    CHECK(noon.Has(-48, 80, clouds) && noon.Has(-52, 80, day) && noon.Has(58, 62, clouds) && noon.Has(58, 58, day));
+    CHECK(noon.Has(-65, 0, kRed) && noon.Has(0, 0, kGreen) && noon.Has(65, 0, kBlue));
+    // It stays as far away as it is, and where it is.
+    noon.Hold(SDL_SCANCODE_U); // so that the clouds keep their colour
+    noon.Hold(SDL_SCANCODE_W, 5);
+    noon.Hold(SDL_SCANCODE_E, 5);
+    noon.Hold(SDL_SCANCODE_D, 5);
+    CHECK(noon.Has(-48, 80, clouds) && noon.Has(-52, 80, day) && noon.Has(58, 62, clouds) && noon.Has(58, 58, day));
+    CHECK(noon.Has(69, 89, day));
+    noon.Hold(SDL_SCANCODE_LEFT, 10); // 0.3
+    CHECK(noon.Has(69, 89, clouds) && noon.Has(-35, 80, day));
+
+    // Half the way from the day to the evening, and from the second night to the third morning
+    const Shown later("outside", scene, {.minutes = 16 * 60});
+    CHECK(later.Has(-190, 110, {207, 90, 0}) && later.Has(0, 80, {90, 207, 255}));
+    const Shown early("outside", scene, {.day = 2, .minutes = 5 * 60});
+    CHECK(early.Has(-190, 110, {220, 90, 0}) && early.Has(0, 80, {90, 220, 255}));
+
+    // It goes with the camera, however far that is.
+    scene.header.places[1] = {{30000, 10000, -20000}, 180};
+    const Shown away("outside", scene);
+    CHECK(away.Has(-48, 80, clouds) && away.Has(-52, 80, day) && away.Has(58, 62, clouds) && away.Has(58, 58, day));
+
+    scene.header.skyNumber = 6; // always has the same colours
+    const Shown always("outside", scene);
+    CHECK(always.Has(-190, 110, GetSkyColor(1)) && always.Has(0, 80, GetSkyColor(312 + 1)));
+    CHECK(!always.Says("day 1, 12:00"));
+}
+
+// They are only there at night, behind the clouds, and never as bright as a moment before.
+static void Stars() {
+    const MadeScene scene = MakeOutside();
+    Shown night("stars", scene, kAtNight);
+    const Color dark = GetSkyColor(23 * 12 + 3);
+    CHECK(night.Has(-190, 110, dark) && night.Has(-35, 80, GetSkyColor(312 + 23 * 12 + 3)) && night.Has(120, 80, dark));
+    // The night has no blue, and what is white has all of it.
+    const auto watch = [](Shown& shown, int frames) {
+        std::set<int> seen;
+        for (int i = 0; i < frames; i++) {
+            shown.Run(1);
+            seen.insert(shown.Get(-65, 80).blue);
+        }
+        return seen;
+    };
+    const std::set<int> full = watch(night, 60);
+    CHECK(full.size() > 15 && full.size() <= 31 && *full.begin() >= 177 && *full.begin() < 200 && *full.rbegin() > 235);
+    night.Hold(SDL_SCANCODE_U);
+    CHECK(watch(night, 10).size() == 1);
+
+    Shown evening("stars", scene, {.minutes = 19 * 60}); // half as bright
+    const std::set<int> half = watch(evening, 60);
+    CHECK(*half.begin() >= 88 && *half.begin() < 100 && *half.rbegin() > 117 && *half.rbegin() <= 129);
+}
+
+// The clouds lose their blue for some of the frames.
+static void Drift() {
+    Shown shown("drift", MakeOutside());
+    const Color clouds = GetSkyColor(312 + 23 * 12 + 1);
+    const Color other{clouds.red, clouds.green, 0};
+    CHECK(shown.Has(0, 80, clouds));
+    shown.Run(6);
+    CHECK(shown.viewer.GetState().frame == 7 && shown.Has(0, 80, clouds));
+    shown.Run(2);
+    CHECK(shown.Has(0, 80, other));
+    shown.Run(17);
+    CHECK(shown.Has(0, 80, clouds));
+    shown.Run(24); // and again
+    CHECK(shown.viewer.GetState().frame == 50 && shown.Has(0, 80, other));
+}
+
+// The dome hides what is very far away, although it is further away itself: it is drawn with another distance.
+static void Hides() {
+    MadeScene scene = MakeOutside();
+    scene.header.lights[0].farthest = 12800;
+    scene.rooms[2].models = {MakeModel(MakePlain(kBlue), MakeFar(-190, -110, -150, -70, 9000))};
+    scene.rooms[2].models[0].shapes.push_back(MakeFar(150, -110, 190, -70, 12600));
+    scene.rooms[2].models[0].meshes.push_back({1, 0});
+    const Shown outside("hides", scene);
+    CHECK(outside.Has(-170, -90, kBlue) && outside.Has(170, -90, GetSkyColor(23 * 12 + 1)));
+    scene.header.sky = 0;
+    const Shown inside("hides", scene);
+    CHECK(inside.Has(-170, -90, kBlue) && inside.Has(170, -90, kBlue) && inside.Has(0, 80, kBlack));
+    CHECK(!inside.viewer.HasSky() && !inside.Says("day 1, 12:00"));
+}
+
+// Whether there are a sky and stars goes by the room.
+static void SkyRooms() {
+    MadeScene scene = MakeOutside();
+    scene.rooms[1].hidesSky = true;
+    scene.rooms[2].hidesSun = true;
+    const Color dark = GetSkyColor(23 * 12 + 3);
+    Shown shown("sky_rooms", scene, kAtNight);
+    CHECK(shown.viewer.HasSky() && shown.Has(-190, 110, dark) && shown.Get(-65, 80).blue > 170);
+    shown.Hold(SDL_SCANCODE_I);
+    CHECK(shown.viewer.HasSky() && shown.Has(-190, 110, dark) && shown.Get(-65, 80).blue > 170);
+    shown.Hold(SDL_SCANCODE_I);
+    CHECK(!shown.viewer.HasSky() && shown.Has(-190, 110, kBlack) && shown.Has(-65, 80, kBlack));
+    CHECK(shown.Has(0, 80, kBlack) && shown.Has(0, 0, kGreen) && shown.Says("day 1, 23:00"));
+    shown.Hold(SDL_SCANCODE_I);
+    CHECK(shown.viewer.HasSky() && shown.Has(-190, 110, dark) && shown.Has(-65, 80, dark));
+
+    // With all rooms, by the one the scene starts in
+    scene.header.entrances = {{1, 1}};
+    const Shown inside("sky_rooms", scene, kAtNight);
+    CHECK(!inside.viewer.HasSky() && inside.Has(-190, 110, kBlack) && inside.Has(-65, 0, kRed));
+    scene.header.entrances = {{1, 9}}; // there is none
+    const Shown unknown("sky_rooms", scene, kAtNight);
+    CHECK(unknown.viewer.HasSky() && unknown.Get(-65, 80).blue > 170);
+
+    // Where nobody sees it, the file is not needed.
+    scene.sky.clear();
+    scene.rooms[0].hidesSky = scene.rooms[2].hidesSky = true;
+    const Shown none("sky_rooms", scene);
+    CHECK(!none.viewer.HasSky() && none.Has(-190, 110, kBlack) && !none.Says("day 1, 12:00"));
+}
+
+// One colour, which is that of the fog
+static void Foggy() {
+    MadeScene scene = MakeOutside(2);
+    scene.header.lights[0].farthest = 12800;
+    scene.rooms[2].models = {MakeModel(MakePlain(kBlue), MakeFar(150, -110, 190, -70, 12600))};
+    Shown shown("foggy", scene);
+    const Color fog{60, 70, 81};
+    CHECK(shown.viewer.HasSky() && !shown.Says("day 1, 12:00") && shown.Has(-190, 110, fog) && shown.Has(-65, 80, fog));
+    CHECK(shown.Has(0, 80, fog) && shown.Has(170, -90, fog) && shown.Has(-65, 0, kRed) && shown.Has(0, 0, kGreen));
+    shown.Hold(SDL_SCANCODE_J);
+    CHECK(shown.Has(-190, 110, {60, 70, 82}));
+
+    // The same colour is there without the dome.
+    for (MadeRoom& room : scene.rooms) {
+        room.hidesSky = true;
+    }
+    scene.sky.clear();
+    const Shown hidden("foggy", scene);
+    CHECK(!hidden.viewer.HasSky() && hidden.Has(-190, 110, fog) && hidden.Has(0, 80, fog));
+    CHECK(hidden.Has(170, -90, kBlue));
+}
+
+// The sky is turned half around, the stars are not, and the light comes from the other side.
+static void UpsideDown() {
+    MadeScene scene = MakeOutside();
+    scene.header.goesByTime = true;
+    MadeLight light = MakeLight(0);
+    light.colors[0][0] = light.colors[1][2] = 250; // what is highest at noon is red
+    scene.header.lights.assign(20, light);
+    scene.rooms[1].models[0].materials[0] = MakeLit({255, 255, 255});
+    const Shown upright("upside_down", scene);
+    const Color clouds = GetSkyColor(312 + 23 * 12 + 1);
+    CHECK(upright.Has(35, 80, clouds) && upright.Get(0, 0).red > 20 && upright.Get(0, 0).blue < 3);
+    scene.name = "z2_f41";
+    const Shown noon("upside_down", scene);
+    CHECK(noon.Has(35, 80, GetSkyColor(23 * 12 + 1)) && noon.Has(-48, -80, clouds) && noon.Has(48, -80, clouds));
+    CHECK(noon.Has(-62, -80, GetSkyColor(23 * 12 + 1)) && noon.Get(0, 0).red < 3 && noon.Get(0, 0).blue > 20);
+    const Shown night("upside_down", scene, kAtNight);
+    CHECK(night.Get(-65, 80).blue > 170 && night.Get(-35, 80).blue > 170 && night.Get(65, -80).blue < 3);
+}
+
+static void SkyRefused() {
+    OpenDevice();
+    Scenes::Viewer viewer;
+    const auto load = [&](const std::string& archive, int kind = 1) {
+        MadeScene scene = MakeOutside(kind);
+        scene.sky = archive;
+        const std::string error = viewer.Load(MakeFolder("sky_refused", scene) / "romfs", "made");
+        std::fprintf(stderr, "%s\n", error.c_str());
+        return error;
+    };
+    const std::string path = "kankyo/sky.gar.lzs";
+    CHECK(load("") == path + " can't be read" && load("", 2) == path + " can't be read" && load("", 0) == "");
+    CHECK(load("nothing").starts_with(path + ": "));
+    const MadeSky sky;
+    CHECK(load(sky.Build()) == "" && load(sky.Build(), 2) == "");
+
+    const auto change = [&](auto how, int kind = 1) {
+        MadeSky changed = sky;
+        how(changed);
+        return load(changed.Build(), kind);
+    };
+    const std::string missing = path + ": a file is missing in it";
+    CHECK(change([](MadeSky& one) { one.models.resize(9); }) == missing);
+    CHECK(change([](MadeSky& one) { one.models.resize(10); }, 2) == missing);
+    CHECK(change([](MadeSky& one) { one.models.clear(); }) == missing);
+    CHECK(change([](MadeSky& one) { one.colors.resize(312 + 25 * 12 + 3); }) == missing);
+    CHECK(change([](MadeSky& one) { one.colors.resize(312 + 25 * 12 + 4); }) == "");
+    CHECK(change([](MadeSky& one) { one.animations.clear(); }) == missing);
+
+    const std::string unfit = path + ": it has colours that do not fit";
+    CHECK(change([](MadeSky& one) { one.colors[60] = MakeColors(kRed, 3); }) == unfit);
+    CHECK(change([](MadeSky& one) { one.colors[312 + 60] = MakeColors(kRed, 5); }) == unfit);
+    CHECK(change([](MadeSky& one) { one.colors.assign(624, MakeColors(kRed, 2000)); }) == unfit);
+    CHECK(change([](MadeSky& one) { one.models[0] = one.models[10]; }) == unfit);
+    CHECK(change([](MadeSky& one) { // the same colour for all vertices
+              one.models[3][one.models[3].find("sepd") + 0x24 + 0x1C * 3 + 10] = 1;
+          }) == unfit);
+    CHECK(change([](MadeSky& one) { one.colors[3] = "colb"; }) == path + ": it has no colours");
+    CHECK(change([](MadeSky& one) { one.models[3] = "cmb and no more"; }).starts_with(path + ": "));
+    CHECK(change([](MadeSky& one) { one.models[10] = "cmb and no more"; }, 2).starts_with(path + ": "));
+    CHECK(change([](MadeSky& one) { one.animations[0] = "cmab and no more"; }).starts_with(path + ": "));
 }
 
 // What does not look as in the game is named.
@@ -891,18 +1282,18 @@ static void All() {
     std::vector<std::pair<std::string, int>> places; // of the files of scenes and rooms
     for (int i = 0; i < GetImageFileCount(image); i++) {
         const std::string name = GetImageFilePath(image, i) + 1;
-        const bool isShader = name == "shaders/GzwShader.shbin";
+        const bool isForAll = name == "shaders/GzwShader.shbin" || name == "kankyo/sky.gar.lzs";
         const bool isArchive = name.ends_with("_info.gar"); // with a scene's animations
-        if (!isShader && (!name.starts_with("scenes/") || (!name.ends_with("_info.zsi") && !isArchive))) {
+        if (!isForAll && (!name.starts_with("scenes/") || (!name.ends_with("_info.zsi") && !isArchive))) {
             continue;
         }
-        if (isShader) {
+        if (isForAll) {
             WriteFile(files / name, ReadUnpacked(image, i));
         } else {
             places.emplace_back(name, i);
         }
     }
-    int shown = 0, empty = 0, rooms = 0, draws = 0, waiting = 0, missing = 0, animated = 0, animations = 0;
+    int shown = 0, empty = 0, rooms = 0, draws = 0, waiting = 0, missing = 0, animated = 0, animations = 0, skies = 0;
     for (const auto& [name, place] : places) {
         if (name.ends_with(".gar")) {
             continue;
@@ -936,6 +1327,7 @@ static void All() {
             }
             CHECK(!GetMissingFeature(0));
             shown++;
+            skies += viewer.HasSky();
         }
         for (const Scenes::Viewer::Room& room : viewer.GetRooms()) {
             rooms++;
@@ -953,16 +1345,18 @@ static void All() {
     CloseImage(image);
     std::printf("%d scenes shown and %d without a model, %d rooms, %d draws; %d rooms wait for an actor, %d need more\n",
                 shown, empty, rooms, draws, waiting, missing);
-    std::printf("%d rooms have animations, %d in all\n", animated, animations);
+    std::printf("%d rooms have animations, %d in all; %d scenes start under a sky\n", animated, animations, skies);
     std::fflush(stdout);
     CHECK(shown == 110 && empty == 1 && rooms == 313 && waiting == 10 && missing == 0);
-    CHECK(animated == 146 && animations == 155);
+    CHECK(animated == 146 && animations == 155 && skies == 59);
 }
 
 int main(int argc, char** argv) {
     const TestCase cases[] = {
         {"spans", Spans}, {"short", Short},   {"mixes", Mixes},     {"sun", Sun},     {"fixed", Fixed},
-        {"paces", Paces}, {"animates", Animates}, {"windows", Windows},
+        {"paces", Paces}, {"animates", Animates}, {"windows", Windows},   {"skies", Skies}, {"reloads", Reloads},
+        {"outside", Outside}, {"stars", Stars}, {"drift", Drift},   {"hides", Hides}, {"sky_rooms", SkyRooms},
+        {"foggy", Foggy}, {"upside_down", UpsideDown}, {"sky_refused", SkyRefused},
         {"around", Around}, {"lit", Lit},     {"rooms", Rooms},     {"order", Order}, {"further", Further},
         {"flies", Flies}, {"looks", Looks},   {"lights", Lights},   {"times", Times}, {"fog", Fog},
         {"starts", Starts}, {"says", Says},   {"refused", Refused}, {"make", MakeForProgram}, {"all", All},

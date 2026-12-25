@@ -10,6 +10,7 @@
 #include "models/picture.h"
 #include "scenes/animation.h"
 #include "scenes/light.h"
+#include "scenes/sky.h"
 
 namespace Scenes {
 
@@ -32,6 +33,8 @@ class Viewer {
         std::vector<RoomAnimation> animations;   // of the first one's materials
         std::string missing;  // what they need that can't be drawn, or empty
         bool waitsForActor;   // a texture on it gets its place from an actor
+        bool hidesSky;
+        bool hidesSun;        // and the stars
     };
 
     // Where the camera is, and what it shows
@@ -59,6 +62,7 @@ class Viewer {
     const std::vector<Room>& GetRooms() const { return rooms; }
     const State& GetState() const { return state; }
     bool GoesByTime() const { return scene.goesByTime; } // its light
+    bool HasSky() const { return HasSky(GetSkyRoom()); } // that can be seen from the rooms that are shown
 
     // The light, fog and distance the scene has now
     LightSetting GetSetting() const;
@@ -71,6 +75,9 @@ class Viewer {
     std::string LoadRoom(const std::filesystem::path& files, const std::string& file);
     std::string LoadAnimations(const std::filesystem::path& files);
     bool HasPace(Pace pace) const;
+    bool HasTime() const; // something in it goes by the time of day
+    const Room& GetSkyRoom() const;
+    bool HasSky(const Room& room) const { return scene.sky != Assets::Scene::Sky::kNone && !room.hidesSky; }
     bool IsShown(std::size_t room) const;
     void GoToEntrance();
     void ReadInput();
@@ -84,6 +91,8 @@ class Viewer {
     std::vector<Room> rooms;
     std::vector<Models::PlacedModel> shown;
     Models::Picture picture;
+    Sky sky;
+    std::size_t entranceRoom = 0; // where the scene starts
     std::vector<unsigned char> touch;
     State first{}; // what Start goes back to
     State state{};

@@ -25,10 +25,13 @@ class Picture {
     // Puts the file of a model into the graphics memory, behind those that are there. Its address, or 0 when it is full
     unsigned AddFile(std::string_view data);
 
+    // Writes over a part of a file that is there.
+    void Change(unsigned address, std::string_view data);
+
     // The background has red in the highest byte. False, with the reason on the error output, when the picture can't be
     // drawn. What the library does not have is left out; Imamura::GetMissingFeature names it.
     bool Draw(std::span<const PlacedModel> models, const Camera& camera, const Surroundings& surroundings,
-              unsigned background);
+              unsigned background, const Backdrop& backdrop = {});
 
     // 4 bytes a pixel
     const std::vector<unsigned char>& GetPixels() const { return pixels; }

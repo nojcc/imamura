@@ -53,7 +53,7 @@ endif()
 # What reads the game's own formats, and the programs that read the player's copy and show its textures and its logo.
 add_library(assets STATIC src/assets/archive.cpp src/assets/compression.cpp src/assets/extract.cpp
     src/assets/material_animation.cpp src/assets/model.cpp src/assets/scene.cpp src/assets/textures.cpp
-    src/assets/version.cpp)
+    src/assets/version.cpp src/assets/vertex_colors.cpp)
 target_include_directories(assets PUBLIC src)
 target_link_libraries(assets PUBLIC libimamura)
 add_executable(imamura_extract src/extract/main.cpp)
@@ -70,7 +70,7 @@ add_library(models STATIC src/models/animation.cpp src/models/commands.cpp src/m
 target_link_libraries(models PUBLIC assets)
 add_executable(imamura_models src/models/main.cpp)
 target_link_libraries(imamura_models PRIVATE models)
-add_library(scenes STATIC src/scenes/animation.cpp src/scenes/light.cpp src/scenes/viewer.cpp)
+add_library(scenes STATIC src/scenes/animation.cpp src/scenes/light.cpp src/scenes/sky.cpp src/scenes/viewer.cpp)
 target_link_libraries(scenes PUBLIC models drawing)
 add_executable(imamura_scenes src/scenes/main.cpp)
 target_link_libraries(imamura_scenes PRIVATE scenes)

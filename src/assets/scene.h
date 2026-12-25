@@ -39,6 +39,12 @@ struct Scene {
         float farthest; // how far one can see. 0 in nine empty settings that one scene has
     };
 
+    enum class Sky {
+        kNone,
+        kClear, // with stars, clouds and a sun. The colours have a number and go by the time of day
+        kFoggy  // the colour of the fog
+    };
+
     // What one list of commands says
     struct Header {
         std::vector<std::string> rooms; // the files, from the game's top folder
@@ -47,6 +53,10 @@ struct Scene {
         std::vector<RoomModel> models;
         std::vector<LightSetting> lights;
         bool goesByTime; // the time of day chooses the light setting
+        Sky sky;
+        int skyNumber;
+        bool hidesSky; // a room says these two
+        bool hidesSun; // and the stars
     };
 
     std::vector<Header> headers; // the first, then the further ones it names. There is at least one

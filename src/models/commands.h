@@ -69,10 +69,17 @@ struct PlacedModel {
     float position[3];
 };
 
+// What is behind everything, such as the sky. It is drawn first: one model after the other, each with all its shapes in
+// their order, without light or fog, and seen up to a distance of its own.
+struct Backdrop {
+    std::span<const PlacedModel> models;
+    float farthest;
+};
+
 // Writes everything a picture of the models needs but clearing the picture. The solid shapes come first, from the last
 // model to the first, and then the others from the first model to the last, as in the game. False when the shader file,
 // the game's GzwShader.shbin, can't be read.
 bool WriteModels(Imamura::CommandWriter& writer, std::span<const PlacedModel> models, std::string_view shaders,
-                 const Camera& camera, const Surroundings& surroundings);
+                 const Camera& camera, const Surroundings& surroundings, const Backdrop& backdrop = {});
 
 } // namespace Models

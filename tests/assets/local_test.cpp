@@ -15,6 +15,7 @@
 #include "assets/model.h"
 #include "assets/scene.h"
 #include "assets/textures.h"
+#include "assets/vertex_colors.h"
 #include "imamura/file.h"
 #include "test.h"
 
@@ -235,6 +236,7 @@ static void Models() {
 // Every scene and room is read, and the scenes name the rooms there are. The counts are those of docs/scenes.md.
 static void Scenes() {
     int scenes = 0, rooms = 0, headers = 0, lights = 0, byTime = 0, fixed = 0, named = 0, models = 0;
+    int clear = 0, foggy = 0, withoutSky = 0, withoutSun = 0;
     std::set<std::string> paths, roomNames;
     Image* image = Open();
     std::string data, unpacked;
@@ -257,17 +259,22 @@ static void Scenes() {
         }
         CHECK(error.empty());
         headers += static_cast<int>(scene.headers.size());
-        const auto& first = *std::ranges::find_if(scene.headers, [&](const Assets::Scene::Header& header) {
-            return !header.lights.empty() || !header.models.empty() || &header == &scene.headers.back();
+        const auto used = std::ranges::find_if(scene.headers, [](const Assets::Scene::Header& header) {
+            return !header.lights.empty() || !header.models.empty();
         });
+        const Assets::Scene::Header& first = used == scene.headers.end() ? scene.headers.front() : *used;
         lights += static_cast<int>(first.lights.size());
         if (!first.lights.empty()) {
             scenes++;
             (first.goesByTime ? byTime : fixed)++;
+            clear += first.sky == Assets::Scene::Sky::kClear;
+            foggy += first.sky == Assets::Scene::Sky::kFoggy;
             CHECK(!first.places.empty() && !first.entrances.empty() && !first.rooms.empty());
         } else {
             rooms++;
             models += static_cast<int>(first.models.size());
+            withoutSky += first.hidesSky;
+            withoutSun += first.hidesSun;
         }
         named += static_cast<int>(first.rooms.size());
         roomNames.insert(first.rooms.begin(), first.rooms.end());
@@ -276,17 +283,20 @@ static void Scenes() {
     std::printf("%d scenes, %d rooms, %d lists of commands\n", scenes, rooms, headers);
     std::printf("%d light settings, %d scenes by the time of day, %d with a fixed one\n", lights, byTime, fixed);
     std::printf("%d rooms named, %d models\n", named, models);
+    std::printf("%d scenes with a clear sky, %d with a foggy one\n", clear, foggy);
+    std::printf("%d rooms hide the sky, %d the sun\n", withoutSky, withoutSun);
     std::fflush(stdout);
     CHECK(scenes == 111 && rooms == 313 && headers == 636);
     CHECK(lights == 1621 && byTime == 56 && fixed == 55 && named == 313 && models == 311);
+    CHECK(clear == 55 && foggy == 11 && withoutSky == 217 && withoutSun == 223);
     for (const std::string& room : roomNames) {
         CHECK(paths.contains(room));
     }
 }
 
-// Every animation of materials is read. The counts are those of docs/scenes.md.
+// Every animation of materials and every file of vertex colours is read. The counts are those of docs/scenes.md.
 static void Animations() {
-    int animations = 0, curves = 0, repeating = 0, ofRooms = 0, forWater = 0;
+    int animations = 0, curves = 0, repeating = 0, ofRooms = 0, forWater = 0, colors = 0;
     int kinds[11] = {}, kindsOfRooms[11] = {}, curveKinds[4] = {};
     std::set<std::string> scenes;
     Image* image = Open();
@@ -304,6 +314,10 @@ static void Animations() {
         Assets::Archive archive;
         CHECK(Assets::ReadArchive(data, archive) == "");
         for (const Assets::Archive::File& file : archive.files) {
+            if (std::string_view read; file.path.ends_with(".colb")) {
+                CHECK(Assets::ReadVertexColors(file.data, read) == "");
+                colors++;
+            }
             if (!file.path.ends_with(".cmab")) {
                 continue;
             }
@@ -339,7 +353,9 @@ static void Animations() {
         std::printf("kind %2d: %4d changes, %3d of them in rooms\n", i, kinds[i], kindsOfRooms[i]);
     }
     std::printf("curves: %d straight, %d smooth, %d with jumps\n", curveKinds[1], curveKinds[2], curveKinds[3]);
+    std::printf("%d files of vertex colours\n", colors);
     std::fflush(stdout);
+    CHECK(colors == 632);
     CHECK(animations == 629 && repeating == 242 && curves == 3475);
     CHECK(ofRooms == 168 && scenes.size() == 68 && forWater == 13);
     constexpr int kKinds[11] = {0, 1773, 150, 4, 345, 54, 29, 2, 5, 4, 0};

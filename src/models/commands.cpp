@@ -418,10 +418,16 @@ Matrix GetMove(const Model::Part& part, const Bones& bones, std::size_t number) 
 }
 
 bool WriteModels(CommandWriter& writer, std::span<const PlacedModel> models, std::string_view shaders,
-                 const Camera& camera, const Surroundings& surroundings) {
+                 const Camera& camera, const Surroundings& surroundings, const Backdrop& backdrop) {
     WritePicture(writer);
     if (!writer.LoadVertexProgram(shaders.data(), shaders.size(), 0)) {
         return false;
+    }
+    if (!backdrop.models.empty()) {
+        WriteCamera(writer, {camera.view, camera.height, camera.nearest, backdrop.farthest});
+        for (const PlacedModel& placed : backdrop.models) {
+            WriteMeshes(writer, placed, 0, placed.model->meshes.size(), {});
+        }
     }
     WriteCamera(writer, camera);
     if (surroundings.hasFog) {

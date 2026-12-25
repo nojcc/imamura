@@ -99,6 +99,32 @@ static void OfRoom() {
     CHECK(Read(SceneBuilder{}.Build()).headers[0].models.empty());
 }
 
+// A scene says which sky it has, and a room whether it can be seen.
+static void Skies() {
+    MadeHeader made = MakeSceneHeader();
+    CHECK(Read(SceneBuilder{{made}}.Build()).headers[0].sky == Scene::Sky::kNone);
+    made.sky = 1;
+    made.skyNumber = 10;
+    const Scene::Header clear = Read(SceneBuilder{{made}}.Build()).headers[0];
+    CHECK(clear.sky == Scene::Sky::kClear && clear.skyNumber == 10 && clear.goesByTime);
+    made.sky = 2;
+    CHECK(Read(SceneBuilder{{made}}.Build()).headers[0].sky == Scene::Sky::kFoggy);
+    made.sky = 29; // only the two lowest bits count
+    CHECK(Read(SceneBuilder{{made}}.Build()).headers[0].sky == Scene::Sky::kClear);
+    made.sky = 3;
+    CHECK(Fails(SceneBuilder{{made}}.Build(), "sky"));
+
+    MadeHeader room;
+    room.models = {{"cmb "}};
+    for (int i = 0; i < 4; i++) {
+        room.hidesSky = i & 1;
+        room.hidesSun = i & 2;
+        const Scene::Header header = Read(SceneBuilder{{room}}.Build()).headers[0];
+        CHECK(header.hidesSky == room.hidesSky && header.hidesSun == room.hidesSun);
+        CHECK(header.models.size() == 1 && header.sky == Scene::Sky::kNone);
+    }
+}
+
 // The first list may have nothing but the offsets of the others, and one of these may lead back to it.
 static void FurtherHeaders() {
     MadeHeader room;
@@ -193,7 +219,7 @@ static void Damaged() {
 int main(int argc, char** argv) {
     const TestCase cases[] = {
         {"scene", OfScene},     {"room", OfRoom},       {"further_headers", FurtherHeaders},
-        {"refused", Refused},   {"damaged", Damaged},
+        {"skies", Skies},       {"refused", Refused},   {"damaged", Damaged},
     };
     return RunCase(cases, argc, argv);
 }

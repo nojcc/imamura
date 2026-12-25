@@ -25,6 +25,7 @@ enum Command {
     kModels = 0x0A,
     kLights = 0x0F,
     kSky = 0x11,
+    kRoomSky = 0x12,
     kEnd = 0x14,
     kFurtherHeaders = 0x18
 };
@@ -67,7 +68,13 @@ class Reader : CheckedBytes {
                 ReadLights(list, count, header);
                 break;
             case kSky:
+                header.sky = ReadSky(Get8(command + 4));
+                header.skyNumber = static_cast<int>(Get8(command + 5));
                 header.goesByTime = Get8(command + 6) == 0;
+                break;
+            case kRoomSky:
+                header.hidesSky = Get8(command + 4) != 0;
+                header.hidesSun = Get8(command + 5) != 0;
                 break;
             case kFurtherHeaders:
                 for (std::size_t i = 0; i < count; i++) {
@@ -78,6 +85,12 @@ class Reader : CheckedBytes {
                 return header;
             }
         }
+    }
+
+    // The game's function at 0x4ECCB8 only takes the two lowest bits. One scene has others, too.
+    static Scene::Sky ReadSky(unsigned kind) {
+        Require((kind & 3) != 3, "it has a sky that is not known");
+        return static_cast<Scene::Sky>(kind & 3);
     }
 
     // An offset of 0 stands for the first list.

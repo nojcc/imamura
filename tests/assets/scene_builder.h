@@ -37,6 +37,10 @@ struct MadeHeader {
     std::vector<MadeLight> lights;
     bool goesByTime = false;
     bool hasFlatModels = false; // the kind of list without positions
+    int sky = 0;                // written with the lights
+    int skyNumber = 0;
+    bool hidesSky = false; // what a room says about it
+    bool hidesSun = false;
 };
 
 struct SceneBuilder {
@@ -112,7 +116,15 @@ struct SceneBuilder {
                 AddLight(file, light);
             }
             file.Put(command, 0x11, 1);
+            file.Put(command + 4, header.sky, 1);
+            file.Put(command + 5, header.skyNumber, 1);
             file.Put(command + 6, !header.goesByTime, 1);
+            command += 8;
+        }
+        if (header.hidesSky || header.hidesSun) {
+            file.Put(command, 0x12, 1);
+            file.Put(command + 4, header.hidesSky, 1);
+            file.Put(command + 5, header.hidesSun, 1);
             command += 8;
         }
         if (!header.models.empty()) {

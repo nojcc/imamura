@@ -40,21 +40,25 @@ std::string Picture::Load(const std::filesystem::path& files) {
 
 unsigned Picture::AddFile(std::string_view data) {
     const unsigned size = static_cast<unsigned>(data.size());
-    void* memory = GetGraphicsMemory(next, size);
-    if (!memory) {
+    if (!GetGraphicsMemory(next, size)) {
         return 0;
     }
-    std::memcpy(memory, data.data(), size);
-    FlushGraphicsMemory(next, size);
     const unsigned address = next;
+    Change(address, data);
     next += (size + kFileAlignment - 1) / kFileAlignment * kFileAlignment;
     return address;
 }
 
+void Picture::Change(unsigned address, std::string_view data) {
+    const unsigned size = static_cast<unsigned>(data.size());
+    std::memcpy(GetGraphicsMemory(address, size), data.data(), size);
+    FlushGraphicsMemory(address, size);
+}
+
 bool Picture::Draw(std::span<const PlacedModel> models, const Camera& camera, const Surroundings& surroundings,
-                   unsigned background) {
+                   unsigned background, const Backdrop& backdrop) {
     CommandWriter writer(kList, kListSize);
-    if (!WriteModels(writer, models, shaders, camera, surroundings)) {
+    if (!WriteModels(writer, models, shaders, camera, surroundings, backdrop)) {
         std::fprintf(stderr, "%s has no vertex program.\n", kShaderPath);
         return false;
     }
