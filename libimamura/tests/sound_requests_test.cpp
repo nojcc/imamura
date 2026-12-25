@@ -374,6 +374,26 @@ static void Effects() {
     CHECK(driver->Hear(9) == -2000 && driver->Hear(9, 1) == 0);
 }
 
+// The program may write to all of the shared memory until it says that it is done. The thread sanitizer sees it if the
+// chip reads or writes any of it before.
+static void Untouched() {
+    const auto driver = StartByHand();
+    driver->Make();
+    std::thread chip([&] { driver->Make(); });
+    // One at a time, because the sanitizer does not see memset on every system
+    for (Region* region : driver->regions) {
+        volatile unsigned short* numbers = reinterpret_cast<unsigned short*>(region);
+        for (std::size_t i = 0; i < sizeof(Region) / 2; i++) {
+            numbers[i] = 0x101;
+        }
+    }
+    chip.join();
+    for (const Region* region : driver->regions) {
+        const unsigned char* bytes = reinterpret_cast<const unsigned char*>(region);
+        CHECK(std::count(bytes, bytes + sizeof(Region), 1) == sizeof(Region));
+    }
+}
+
 static void ReverbOfChip() {
     const auto driver = StartByHand();
     std::fill_n(Fill(kPlace, 1000, 0) + 10, 1, static_cast<short>(16000));
@@ -710,6 +730,7 @@ static void Device() {
 int main(int argc, char** argv) {
     const TestCase cases[] = {
         {"start", Start},     {"records", Records}, {"volumes", Volumes}, {"buffers", Buffers}, {"effects", Effects},
+        {"untouched", Untouched},
         {"reverb", ReverbOfChip},
         {"late", Late},       {"stop", Stop},       {"sleep", Sleep},     {"curves", Curves},   {"handles", Handles},
         {"wrap", Wrap},       {"thread", Thread},   {"device", Device},

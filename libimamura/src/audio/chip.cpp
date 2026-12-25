@@ -285,11 +285,18 @@ Chip::Made Chip::MakeBlock(bool isMemoryReady, short* samples) {
     std::fill_n(samples, kSoundBlockLength * 2, static_cast<short>(0));
     Made made = {IsOn(), blocksToReply > 0 && --blocksToReply == 0};
     if (IsOn()) {
-        // After 65535 the count begins again.
-        Region* regions[] = {&memory->first, &memory->second};
-        const unsigned short counts[] = {memory->first.count, memory->second.count};
-        const int latest = isMemoryReady && static_cast<short>(counts[1] - counts[0]) > 0 ? 1 : 0;
-        Play(isMemoryReady ? regions[latest] : nullptr, isMemoryReady ? regions[1 - latest] : nullptr, samples);
+        Region* read = nullptr;
+        Region* write = nullptr;
+        // Until it is ready, the program may be writing to any part of it, and that includes the counts.
+        if (isMemoryReady) {
+            read = &memory->first;
+            write = &memory->second;
+            // After 65535 the count begins again.
+            if (static_cast<short>(write->count - read->count) > 0) {
+                std::swap(read, write);
+            }
+        }
+        Play(read, write, samples);
     }
     if (next) {
         blocksToReply = *next == State::kOff ? 2 : 3;

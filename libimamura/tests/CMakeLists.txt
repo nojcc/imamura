@@ -22,7 +22,8 @@ add_cases(audio_test blocks silence tone limit replace rate missing)
 add_cases(voice_test pcm adpcm rates resampling curves low_pass two_pole positions queue loops histories changes
     volumes filters_of_voices memory)
 add_cases(mixer_test volumes buses rear mono clipping many echoes loops low_pass reverb_settings reverb_buses)
-add_cases(sound_requests_test start records volumes buffers effects reverb late stop sleep curves handles wrap thread device)
+add_cases(sound_requests_test start records volumes buffers effects reverb untouched late stop sleep curves
+    handles wrap thread device)
 add_cases(device_test clear triangle)
 add_cases(list_test memory registers long_commands numbers tables jumps damaged shader_files)
 add_cases(draw_state_test pictures textures lighting fog tests missing vertex_kinds indices vertex_memory
