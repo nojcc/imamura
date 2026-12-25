@@ -43,6 +43,19 @@ std::string ToUtf8(const fs::path& path) {
     return std::string(text.begin(), text.end());
 }
 
+// Whether a link has led back to one of the folders on the way, so that following it would never end. The systems
+// differ in what they do then: some report an error, and others leave the rest out.
+bool IsCircle(const fs::path& folder, const fs::path& start) {
+    std::error_code error;
+    for (fs::path parent = folder; parent != start;) {
+        parent = parent.parent_path();
+        if (fs::equivalent(folder, parent, error)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 bool MountFolder(const char* place, const char* folder) {
@@ -51,12 +64,17 @@ bool MountFolder(const char* place, const char* folder) {
         return false;
     }
     Place mounted{ToPath(folder) / "", {{"/", true}}};
+    const fs::path first = mounted.folder.parent_path();
     const std::size_t start = ToUtf8(mounted.folder).size() - 1;
     std::error_code error;
     fs::recursive_directory_iterator entry(mounted.folder, fs::directory_options::follow_directory_symlink, error);
     for (; !error && entry != end(entry); entry.increment(error)) {
         std::error_code isGone; // a link to nothing, which is listed like a file and cannot be opened
-        mounted.names.emplace(ToUtf8(entry->path()).substr(start), entry->is_directory(isGone));
+        const bool isFolder = entry->is_directory(isGone);
+        if (isFolder && IsCircle(entry->path(), first)) {
+            return false;
+        }
+        mounted.names.emplace(ToUtf8(entry->path()).substr(start), isFolder);
     }
     if (error) {
         return false;

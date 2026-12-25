@@ -193,9 +193,25 @@ static void Links() {
     CHECK(ReadAll("rom:/scenes/a") == "a" && ReadAll("rom:/file") == "a");
     CHECK(TryOpen("rom:/scenes") == kIsFolder && TryOpen("rom:/broken") == kNotFound);
 
-    // One that leads round in a circle has no end.
+    // Two that lead to the same folder are two folders.
+    fs::create_directories(folder / "game" / "deep");
+    fs::create_directory_symlink(fs::absolute(folder / "elsewhere"), folder / "game" / "deep" / "again");
+    CHECK(Mount("rom", folder / "game") && ReadAll("rom:/deep/again/a") == "a" && ReadAll("rom:/scenes/a") == "a");
+
+    // One that leads round in a circle has no end, whether it goes straight back or by way of a folder elsewhere.
     fs::create_directory_symlink(fs::absolute(folder / "game"), folder / "game" / "circle");
     CHECK(!Mount("rom", folder / "game") && ReadAll("rom:/file") == "a");
+    fs::remove(folder / "game" / "circle");
+    CHECK(Mount("rom", folder / "game"));
+    fs::create_directory_symlink(fs::absolute(folder / "game"), folder / "elsewhere" / "back");
+    CHECK(!Mount("rom", folder / "game") && ReadAll("rom:/file") == "a");
+    fs::remove(folder / "elsewhere" / "back");
+
+    // So does one to a folder the game's is in. The name of the folder may end with a separator or be relative.
+    fs::create_directory_symlink(fs::absolute(folder), folder / "game" / "deep" / "up");
+    CHECK(!Mount("rom", folder / "game" / "") && !Mount("rom", fs::relative(folder / "game")));
+    fs::remove(folder / "game" / "deep" / "up");
+    CHECK(Mount("rom", folder / "game" / "") && Mount("rom", fs::relative(folder / "game")));
 }
 
 static void Utf8() {
