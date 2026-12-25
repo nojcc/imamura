@@ -7,6 +7,7 @@
 
 #include "assets/model.h"
 #include "models/commands.h"
+#include "models/picture.h"
 
 namespace Models {
 
@@ -31,7 +32,7 @@ class Viewer {
     const std::vector<std::string>& GetNames() const { return names; }
 
     // The picture of the top screen, 4 bytes a pixel
-    const std::vector<unsigned char>& GetPixels() const { return pixels; }
+    const std::vector<unsigned char>& GetPixels() const { return picture.GetPixels(); }
 
   private:
     void FindSize(std::string_view data);
@@ -42,8 +43,8 @@ class Viewer {
 
     Assets::Model model;
     std::vector<std::string> names;
-    std::string shaders;
-    std::vector<unsigned char> pixels;
+    Picture picture;
+    unsigned address = 0; // of the model's file in the graphics memory
 
     float center[3] = {};
     float radius = 1; // of a ball that everything fits in, however it is turned

@@ -1,0 +1,136 @@
+#include "scenes/light.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace Scenes {
+namespace {
+
+constexpr float kPi = 3.14159265f;
+
+// The camera starts with these in the game's function at 0x1393E0. The last is only used when a setting has no
+// distance.
+constexpr float kHeight = 1.15470054f; // 60 degrees at a distance of 1
+constexpr float kNearest = 5;
+constexpr float kFarthest = 12800;
+
+constexpr float kLeastFog = 800; // by the time of day, fog is never thickest nearer than this
+
+// Between two whole numbers, without what is behind the point
+int Mix(int first, int second, float share) {
+    return static_cast<int>(static_cast<float>(first) + static_cast<float>(second - first) * share);
+}
+
+float Mix(float first, float second, float share) {
+    return first + (second - first) * share;
+}
+
+// A light without a direction gets one, whichever way its setting was chosen. A third of those in the files have none.
+void Complete(LightSetting& setting) {
+    for (Assets::Scene::Light& light : setting.lights) {
+        if (std::ranges::all_of(light.direction, [](int number) { return number == 0; })) {
+            light.direction[0] = 1;
+        }
+    }
+}
+
+} // namespace
+
+// Each day has four settings: morning, day, evening and night. In between, one becomes the next.
+Choice ChooseSettings(int day, int time, int count) {
+    constexpr int kFirst[kDayCount] = {0, 12, 16};
+    const int morning = kFirst[day - 1];
+    const int noon = morning + 1;
+    const int evening = morning + 2;
+    const int night = morning + 3;
+    const int next = day < kDayCount ? kFirst[day] : night; // there is no fourth morning
+    const struct {
+        int end;
+        int first;
+        int second;
+    } spans[] = {
+        {GetTime(4), night, night},
+        {kMorning, night, next},
+        {GetTime(day == 2 ? 8 : 7), morning, morning},
+        {GetTime(9), morning, noon},
+        {GetTime(15), noon, noon},
+        {GetTime(17), noon, evening},
+        {GetTime(18), evening, evening},
+        {GetTime(20), evening, night},
+        {kWholeDay, night, night},
+    };
+    int start = 0;
+    for (const auto& span : spans) {
+        if (time < span.end) {
+            if (std::max(span.first, span.second) >= count) {
+                return {0, 0, 0};
+            }
+            const float share = static_cast<float>(time - start) / static_cast<float>(span.end - start);
+            return {span.first, span.second, span.first == span.second ? 0 : share};
+        }
+        start = span.end;
+    }
+    return {0, 0, 0};
+}
+
+// As the game's function at 0x189698 has it
+LightSetting GetLight(const Assets::Scene::Header& scene, int day, int time) {
+    const Choice choice = ChooseSettings(day, time, static_cast<int>(scene.lights.size()));
+    const LightSetting& first = scene.lights[choice.first];
+    const LightSetting& second = scene.lights[choice.second];
+    LightSetting light;
+    for (int i = 0; i < 3; i++) {
+        light.actorsLight[i] = Mix(first.actorsLight[i], second.actorsLight[i], choice.share);
+        light.roomsLight[i] = Mix(first.roomsLight[i], second.roomsLight[i], choice.share);
+        light.fogColor[i] = Mix(first.fogColor[i], second.fogColor[i], choice.share);
+        for (int j = 0; j < 2; j++) {
+            light.lights[j].color[i] = Mix(first.lights[j].color[i], second.lights[j].color[i], choice.share);
+        }
+    }
+    light.fogNearest = static_cast<float>(
+        Mix(static_cast<int>(first.fogNearest), static_cast<int>(second.fogNearest), choice.share));
+    light.fogFarthest = std::max(Mix(first.fogFarthest, second.fogFarthest, choice.share), kLeastFog);
+    light.farthest = Mix(first.farthest, second.farthest, choice.share);
+
+    // One light goes around the scene once a day and is highest at noon. The other one is on the opposite side.
+    const float angle = static_cast<float>(time - kWholeDay / 2) * 2 * kPi / kWholeDay;
+    const float direction[3] = {-120 * std::sin(angle), 120 * std::cos(angle), 20 * std::cos(angle)};
+    for (int i = 0; i < 3; i++) {
+        light.lights[0].direction[i] = static_cast<int>(direction[i]);
+        light.lights[1].direction[i] = -light.lights[0].direction[i];
+    }
+    Complete(light);
+    return light;
+}
+
+LightSetting GetLight(const Assets::Scene::Header& scene, int number) {
+    LightSetting light = scene.lights[number];
+    Complete(light);
+    return light;
+}
+
+Models::Camera GetCamera(const LightSetting& setting, const Models::Matrix& view) {
+    return {view, kHeight, kNearest, setting.farthest > kNearest ? setting.farthest : kFarthest};
+}
+
+Models::Surroundings GetSurroundings(const LightSetting& setting, const Models::Matrix& view) {
+    Models::Surroundings surroundings{};
+    for (const Assets::Scene::Light& light : setting.lights) {
+        Models::Light& added = surroundings.lights.emplace_back();
+        for (int row = 0; row < 3; row++) {
+            for (int i = 0; i < 3; i++) {
+                added.direction[row] += view.rows[row][i] * static_cast<float>(light.direction[i]) / 127;
+            }
+        }
+        std::ranges::copy(light.color, added.diffuse);
+        std::ranges::copy(light.color, added.highlights);
+    }
+    std::ranges::copy(setting.roomsLight, surroundings.ambient);
+    std::ranges::copy(setting.fogColor, surroundings.fogColor);
+    surroundings.fogNearest = setting.fogNearest;
+    surroundings.fogFarthest = setting.fogFarthest;
+    surroundings.hasFog = setting.fogNearest != setting.fogFarthest;
+    return surroundings;
+}
+
+} // namespace Scenes

@@ -47,7 +47,7 @@ struct Surroundings {
 };
 
 // Names something the model needs that WriteModels does not have, or is empty. The model would not look right without
-// it.
+// it: shapes that move with several bones are left out.
 std::string GetMissing(const Assets::Model& model);
 
 // Where each bone is.

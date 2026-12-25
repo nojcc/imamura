@@ -111,6 +111,9 @@ prints how many functions are provided.
 | `src/assets/` | reads the game's own file formats |
 | `src/extract/` | the program that reads your copy of the game |
 | `src/viewer/` | the program that shows the textures in it |
+| `src/models/` | writes the command lists for the game's models, and the program that shows one |
+| `src/scenes/` | chooses the light of the game's scenes |
+| `src/drawing/` | text and frames for the programs' lower screen |
 | `src/bindings/` | joins the game's functions to libimamura |
 | `src/compat/` | what the decompilation needs from its original compiler, for clang and GCC |
 | `src/platform/` | the platform interface, with one directory per platform; the only place for platform-specific code |

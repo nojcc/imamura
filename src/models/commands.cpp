@@ -336,6 +336,10 @@ void WriteDraw(CommandWriter& writer, const Model::Part& part, unsigned address)
     writer.Write(kDrawingMode, 1, 1);
 }
 
+bool HasSeveralBones(const Model::Part& part) {
+    return part.skinning != 0 || part.bones.size() != 1;
+}
+
 // The meshes of a model from one number up to another
 void WriteMeshes(CommandWriter& writer, const PlacedModel& placed, const std::vector<Matrix>& bones, std::size_t first,
                  std::size_t end, const Surroundings& surroundings) {
@@ -345,6 +349,9 @@ void WriteMeshes(CommandWriter& writer, const PlacedModel& placed, const std::ve
     for (std::size_t i = first; i < end; i++) {
         const Model::Material& material = model.materials[model.meshes[i].material];
         const Model::Shape& shape = model.shapes[model.meshes[i].shape];
+        if (std::ranges::any_of(shape.parts, HasSeveralBones)) {
+            continue;
+        }
         WriteMaterial(writer, model, material, placed.address, surroundings);
         WriteLighting(writer, model, material, surroundings, curves);
         WriteShape(writer, shape, placed.address);
@@ -367,7 +374,7 @@ std::string GetMissing(const Model& model) {
             }
         }
         for (const Model::Part& part : model.shapes[mesh.shape].parts) {
-            if (part.skinning != 0 || part.bones.size() != 1) {
+            if (HasSeveralBones(part)) {
                 return "shapes that move with several bones";
             }
         }

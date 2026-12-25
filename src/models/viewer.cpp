@@ -4,8 +4,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <fstream>
-#include <iterator>
 #include <utility>
 
 #include "assets/archive.h"
@@ -19,34 +17,20 @@ namespace {
 
 using namespace Imamura;
 
-constexpr const char* kShaderPath = "shaders/GzwShader.shbin";
-
-// Where things are in the graphics memory
-constexpr unsigned kList = kMainMemory;
-constexpr unsigned kListSize = 0x100000;
-constexpr unsigned kModel = kMainMemory + kListSize;
-
 constexpr unsigned kBackground = 0x3A4256FF; // red in the highest byte
-constexpr unsigned kFarthestDepth = 0x00FFFFFF;
 
 constexpr float kSpeed = 0.03f; // how far a frame turns the model with the Circle Pad pushed all the way
 constexpr float kZoomSpeed = 1.02f;
 constexpr float kDistance = 4; // of the camera, in radii of the model
 constexpr float kMargin = 1.1f;
 
-bool ReadFile(const std::filesystem::path& path, std::string& data) {
-    std::ifstream file(path, std::ios::binary);
-    data.assign(std::istreambuf_iterator<char>(file), {});
-    return file.good() || (file.eof() && !data.empty());
-}
-
 } // namespace
 
 std::string Viewer::Load(const std::filesystem::path& files, const std::string& file, const std::string& name) {
     names.clear();
     std::string data;
-    if (!ReadFile(files / kShaderPath, shaders)) {
-        return std::string(kShaderPath) + " can't be read";
+    if (const std::string error = picture.Load(files); !error.empty()) {
+        return error;
     }
     if (!ReadFile(files / file, data)) {
         return file + " can't be read";
@@ -79,15 +63,11 @@ std::string Viewer::Load(const std::filesystem::path& files, const std::string& 
         return "the model needs " + missing + ", which this program does not have";
     }
 
-    const unsigned size = static_cast<unsigned>(found->data.size());
-    void* memory = GetGraphicsMemory(kModel, size);
-    if (!memory) {
+    address = picture.AddFile(found->data);
+    if (address == 0) {
         return "the model is too large";
     }
-    std::memcpy(memory, found->data.data(), size);
-    FlushGraphicsMemory(kModel, size);
     FindSize(found->data);
-    pixels.resize(kTopWidth * kTopHeight * 4);
     if (!Draw()) {
         return "the model can't be drawn";
     }
@@ -184,26 +164,15 @@ Surroundings Viewer::GetSurroundings() const {
 }
 
 bool Viewer::Draw() {
-    CommandWriter writer(kList, kListSize);
-    const PlacedModel placed{&model, kModel, {}};
-    if (!WriteModels(writer, {&placed, 1}, shaders, GetCamera(), GetSurroundings())) {
-        return false;
-    }
-    const unsigned size = writer.Finish();
-    if (size == 0) {
-        std::fprintf(stderr, "The command list is too long.\n");
-        return false;
-    }
-    if (!FillGraphicsMemory(kColorAddress, kColorAddress + kPictureSize, kBackground, 4) ||
-        !FillGraphicsMemory(kDepthAddress, kDepthAddress + kPictureSize, kFarthestDepth, 4) ||
-        !RunCommandList(kList, size)) {
+    const PlacedModel placed{&model, address, {}};
+    if (!picture.Draw({&placed, 1}, GetCamera(), GetSurroundings(), kBackground)) {
         return false;
     }
     if (const char* missing = GetMissingFeature(0)) {
         std::fprintf(stderr, "A part of the model needs %s, which the library does not have.\n", missing);
         return false;
     }
-    return TransferPicture(kColorAddress, kPictureWidth, kPictureHeight, true, pixels.data());
+    return true;
 }
 
 bool Viewer::RunFrame() {
@@ -211,7 +180,7 @@ bool Viewer::RunFrame() {
     if (!Draw()) {
         return false;
     }
-    ShowImages(pixels.data(), nullptr);
+    ShowImages(GetPixels().data(), nullptr);
     return true;
 }
 

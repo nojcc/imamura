@@ -1,7 +1,7 @@
 # Rooms and scenes
 
 What the game needs to draw a room and a scene of several rooms, and a design for showing them from the player's copy.
-The files are read and the models drawn; choosing the light and the program that shows a scene are not built. The counts
+The files are read, the light is chosen and the models are drawn; the program that shows a scene is not built. The counts
 are of the USA 1.1 version. The addresses are of the game's own functions.
 
 ## In short
@@ -60,8 +60,13 @@ Nine more, in a further list of `z2_11goronnosato2`, are empty, with a distance 
   places and events.
 - To the settings 4 to 7, those of the second group, `0x1ADA64` adds a correction of the colours, the fog and the
   distance on the second and third day.
+- By the time of day, fog is never thickest nearer than 800. Colours and the fog's start are cut to whole numbers.
 - In those scenes the directions in the file are not used. With *t* the time of day less half a day, the first light
   comes from (−120 sin *t*, 120 cos *t*, 20 cos *t*), and the second from the opposite side.
+- In the others a light whose direction is 0, 0, 0 gets 1, 0, 0. A third of the lights in the files are like that.
+
+**The camera** (`0x1393E0`, `0x1B63A8`) sees 60 degrees from top to bottom and nothing nearer than 5. The setting says
+how far.
 
 **From there to the models:**
 
@@ -120,11 +125,11 @@ distance alone. Six bones hang from a bone with a size that way, none of them in
 |---|---|---|
 | Reader | `src/assets/scene.h` | reads a scene or room: its headers, rooms, light settings, starting places and where the model is. It reads the file as it is, changes nothing, and refuses offsets outside it. The textures of rooms are found with it too. A later converter can use the same reader |
 | Model settings | `src/models/commands.cpp` | the first five rows of the table above, for every model, and the order of the shapes of several |
-| Surroundings | `src/scenes/light.h` | chooses and blends a light setting for a time of day, without drawing, so that numbers can test it |
+| Surroundings | `src/scenes/light.h` | chooses and blends a light setting for a time of day, and gives the camera and the models what they need of it, without drawing, so that numbers can test it |
 | `imamura_scenes` | `src/scenes/` | shows a scene |
 
-`imamura_models` keeps its own light and stays as it is. What both programs need to draw a model moves to a shared
-place.
+`imamura_models` keeps its own light. What both programs need to draw models is in `src/models/picture.h`, and what
+writes on the lower screen is in `src/drawing/`, which `imamura_textures` uses too.
 
 ### The program
 

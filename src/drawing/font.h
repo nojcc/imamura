@@ -1,8 +1,7 @@
-// A font of 5 by 7 pixels, with 2 more below for tails, for the names of files and textures and what the viewer says
-// about them.
+// A font of 5 by 7 pixels, with 2 more below for tails, for what the viewers say.
 #pragma once
 
-namespace Textures {
+namespace Drawing {
 
 struct Glyph {
     char character;
@@ -50,4 +49,4 @@ constexpr Glyph kGlyphs[] = {
     {'+', {0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00}},
 };
 
-} // namespace Textures
+} // namespace Drawing
