@@ -4,6 +4,7 @@
 #include "imamura/audio.h"
 #include "imamura/image.h"
 #include "imamura/input.h"
+#include "imamura/memory.h"
 #include "imamura/os.h"
 #include "imamura/record.h"
 #include "imamura/sound_memory.h"

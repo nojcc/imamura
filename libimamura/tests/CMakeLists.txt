@@ -25,6 +25,7 @@ add_cases(mixer_test volumes buses rear mono clipping many echoes loops low_pass
 add_cases(sound_requests_test start records volumes buffers effects reverb untouched late stop sleep curves
     handles wrap thread device)
 add_cases(device_test clear triangle)
+add_cases(memory_test areas pointers shared)
 add_cases(list_test memory registers long_commands numbers tables jumps damaged shader_files)
 add_cases(draw_state_test pictures textures lighting fog tests missing vertex_kinds indices vertex_memory
     described_vertices separate_vertices vertices_outside)

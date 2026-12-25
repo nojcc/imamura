@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include "imamura/commands.h"
+#include "imamura/memory.h"
 
 namespace Imamura::Sound {
 

@@ -9,7 +9,8 @@ A library that stands in for the Nintendo 3DS, so that code written for it can r
 | `imamura/time.h` | the 3DS's tick counter and screen frames, on the host's clock or on one moved by hand |
 | `imamura/video.h` | the two screens, in one window at a whole-number scale |
 | `imamura/graphics.h` | the graphics chip: runs command lists, with vertex programs translated for the graphics card, on macOS only. Shadows and geometry programs are missing |
-| `imamura/commands.h` | the memory the graphics chip reads, its registers, and a writer of command lists for it |
+| `imamura/memory.h` | the memory a program shares with the graphics and sound chips, and the 32-bit addresses both sides have for it |
+| `imamura/commands.h` | the registers of the graphics chip, and a writer of command lists for it |
 | `imamura/texture.h` | turns textures from the forms the 3DS's graphics chip takes into plain pixels |
 | `imamura/input.h` | the buttons, Circle Pad, touch screen and motion sensors, from a keyboard, a mouse and controllers, by a table the user can change |
 | `imamura/file.h` | files found by the 3DS's names, such as `rom:/a.bin`, in folders of this system |

@@ -8,8 +8,8 @@
 #include <SDL3/SDL.h>
 
 #include "graphics/device.h"
-#include "imamura/commands.h"
 #include "imamura/graphics.h"
+#include "imamura/memory.h"
 #include "imamura/texture.h"
 
 namespace Imamura {

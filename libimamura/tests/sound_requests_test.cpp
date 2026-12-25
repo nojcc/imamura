@@ -12,7 +12,7 @@
 #include "audio/chip.h"
 #include "audio/requests.h"
 #include "imamura/audio.h"
-#include "imamura/commands.h"
+#include "imamura/memory.h"
 #include "imamura/sound_memory.h"
 #include "imamura/time.h"
 #include "test.h"

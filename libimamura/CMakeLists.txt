@@ -35,7 +35,6 @@ add_library(libimamura STATIC
     src/graphics/device.cpp
     src/graphics/draw.cpp
     src/graphics/list.cpp
-    src/graphics/memory.cpp
     src/graphics/metal.cpp
     src/graphics/pictures.cpp
     src/graphics/program.cpp
@@ -47,6 +46,7 @@ add_library(libimamura STATIC
     src/input/input.cpp
     src/input/map.cpp
     src/input/motion.cpp
+    src/memory/memory.cpp
     src/os/handles.cpp
     src/os/light.cpp
     src/os/scheduler.cpp

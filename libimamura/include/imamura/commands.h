@@ -2,16 +2,9 @@
 #ifndef IMAMURA_COMMANDS_H
 #define IMAMURA_COMMANDS_H
 
+#include "imamura/memory.h"
+
 namespace Imamura {
-
-// The chip reads two areas of memory, by addresses of its own. Everything a list names is in one of them.
-const unsigned kVideoMemory = 0x18000000;
-const unsigned kVideoMemorySize = 0x600000;
-const unsigned kMainMemory = 0x20000000;
-const unsigned kMainMemorySize = 0x8000000;
-
-// The memory at one of the chip's addresses. Null when not all of the bytes are in one area. It starts as zeros.
-void* GetGraphicsMemory(unsigned address, unsigned size);
 
 // The registers the library knows, by their numbers in the chip.
 enum Register {

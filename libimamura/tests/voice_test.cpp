@@ -7,7 +7,7 @@
 #include "audio/resampler.h"
 #include "audio/samples.h"
 #include "audio/voice.h"
-#include "imamura/commands.h"
+#include "imamura/memory.h"
 #include "test.h"
 
 using namespace Imamura;

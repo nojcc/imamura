@@ -6,7 +6,7 @@
 #include <utility>
 
 #include "imamura/audio.h"
-#include "imamura/commands.h"
+#include "imamura/memory.h"
 #include "imamura/sound_requests.h"
 
 namespace Sounds {
