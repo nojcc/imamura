@@ -21,6 +21,9 @@ int GSPGPU_ReleaseRight();
 // Signals the event whenever there is a new interrupt for the program, and gives it the shared memory, whose content is
 // in graphics_queues.h, and its place there. GetSharedMemory has the pointer. The library keeps a handle of its own for
 // the event, and the caller closes the one of the memory.
+//
+// Until the program unregisters, each screen is refreshed 59.83 times a second, on a thread of the host. That sends an
+// interrupt, and shows the picture the program has left for the screen, if it has the right to use the chip.
 int GSPGPU_RegisterInterruptRelayQueue(Handle event, unsigned int flags, Handle* memory, unsigned char* place);
 int GSPGPU_UnregisterInterruptRelayQueue();
 

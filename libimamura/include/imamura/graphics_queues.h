@@ -1,5 +1,5 @@
-// The memory a 3DS program shares with the graphics service. The program leaves work and new pictures for the screens in
-// it, and finds there what has happened. Both sides may change it at the same moment, so a head is only ever read and
+// The memory a 3DS program shares with the graphics service. The program leaves work and new pictures for the screens
+// in it, and finds there what has happened. Both sides may change it at the same moment, so a head is only ever read and
 // replaced whole, with the processor's exclusive or atomic operations. All addresses are the program's, as in memory.h.
 #ifndef IMAMURA_GRAPHICS_QUEUES_H
 #define IMAMURA_GRAPHICS_QUEUES_H
@@ -22,8 +22,8 @@ enum GraphicsInterrupt {
 };
 
 struct InterruptQueue {
-    // From the lowest byte: the slot of the oldest, how many there are, 1 after one was lost because the queue was full,
-    // and 1 to leave out the refreshes.
+    // From the lowest byte: the slot of the oldest, how many there are, 1 after one was lost because the queue was
+    // full, and 1 to leave out the refreshes.
     unsigned head;
     unsigned missedTop; // refreshes that were not put in, because there were many others
     unsigned missedTouch;

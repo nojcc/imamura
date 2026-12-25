@@ -1,13 +1,18 @@
 #include "imamura/graphics_requests.h"
 
+#include <algorithm>
+#include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <map>
 #include <mutex>
+#include <thread>
 #include <utility>
 
 #include "graphics/service.h"
 #include "imamura/graphics.h"
 #include "imamura/memory.h"
+#include "imamura/time.h"
 #include "imamura/video.h"
 
 namespace Imamura {
@@ -40,6 +45,10 @@ struct Service {
     Handle event = 0;
     std::map<unsigned, unsigned> registers; // those that were written
     alignas(8) GraphicsQueues queues{};
+
+    std::thread refresher; // runs while the program is registered
+    std::condition_variable wake;
+    bool stops = false;
 };
 
 // Never destroyed, because other threads may still run when the program ends.
@@ -90,10 +99,110 @@ void SetEvent(Handle event) {
     }
 }
 
+// Refreshes the screens at the start of every frame. One whose time has passed is left out, as when the computer slept.
+void RunRefresher() {
+    Service& service = GetService();
+    std::unique_lock lock(service.mutex);
+    unsigned long long frame = GetFrame();
+    while (true) {
+        frame = std::max(frame + 1, GetFrame());
+        const Nanoseconds due = GetFrameTime(frame);
+        const Nanoseconds now = GetTime();
+        const std::chrono::nanoseconds rest(due > now ? due - now : 0);
+        if (service.wake.wait_for(lock, rest, [&] { return service.stops; })) {
+            return;
+        }
+        lock.unlock();
+        RefreshScreens();
+        lock.lock();
+    }
+}
+
+void StopRefresher() {
+    Service& service = GetService();
+    {
+        const std::lock_guard lock(service.mutex);
+        service.stops = true;
+    }
+    service.wake.notify_one();
+    if (service.refresher.joinable()) {
+        service.refresher.join();
+    }
+    service.stops = false;
+}
+
+// False when it has no place in the queue.
+bool PutInterrupt(InterruptQueue& queue, GraphicsInterrupt interrupt) {
+    constexpr unsigned kMostWithRefresh = 32;
+    constexpr unsigned kFull = 1 << 16;
+    const bool isRefresh = interrupt == kTopRefreshInterrupt || interrupt == kTouchRefreshInterrupt;
+    std::atomic<unsigned>& head = GetHead(queue.head);
+    unsigned old = head;
+    while (true) {
+        const unsigned count = GetByte(old, 1);
+        if (isRefresh && GetByte(old, 3) & 1) {
+            return false;
+        }
+        if (isRefresh && count >= kMostWithRefresh) {
+            GetHead(interrupt == kTopRefreshInterrupt ? queue.missedTop : queue.missedTouch)++;
+            return false;
+        }
+        const bool isFull = count >= kInterruptSlots;
+        if (!isFull) {
+            // The program does not read it before it is counted.
+            queue.slots[(GetByte(old, 0) + count) % kInterruptSlots] = static_cast<unsigned char>(interrupt);
+        }
+        if (head.compare_exchange_weak(old, isFull ? old | kFull : old + (1 << 8))) {
+            return !isFull;
+        }
+    }
+}
+
+// Takes the picture the program has given a screen since the last time, if there is one.
+bool TakePicture(ScreenPictures& pictures, ScreenPicture* picture) {
+    std::atomic<unsigned>& head = GetHead(pictures.head);
+    unsigned old = head;
+    do {
+        if (GetByte(old, 1) == 0) {
+            return false;
+        }
+        *picture = pictures.pictures[GetByte(old, 0) & 1];
+    } while (!head.compare_exchange_weak(old, old & ~0xFF00u));
+    return true;
+}
+
 } // namespace
 
 GraphicsQueues& Graphics::GetQueues() {
     return GetService().queues;
+}
+
+void Graphics::SendInterrupt(GraphicsInterrupt interrupt) {
+    Service& service = GetService();
+    Handle event = 0;
+    {
+        const std::lock_guard lock(service.mutex);
+        if (service.event && PutInterrupt(service.queues.interrupts[0], interrupt)) {
+            event = service.event;
+        }
+    }
+    if (event) {
+        SignalEvent(event);
+    }
+}
+
+void Graphics::RefreshScreens() {
+    Service& service = GetService();
+    for (int screen = 0; screen < 2; screen++) {
+        ScreenPicture picture;
+        std::unique_lock lock(service.mutex);
+        const bool isNew = service.hasRight && TakePicture(service.queues.screens[0][screen], &picture);
+        lock.unlock();
+        if (isNew) {
+            ShowPicture(screen, picture);
+        }
+        SendInterrupt(screen == 0 ? kTopRefreshInterrupt : kTouchRefreshInterrupt);
+    }
 }
 
 int gspInit() {
@@ -121,10 +230,14 @@ int GSPGPU_RegisterInterruptRelayQueue(Handle event, unsigned, Handle* memory, u
     SetEvent(CopyHandle(event));
     *memory = NewSharedMemory(&service.queues, sizeof(service.queues));
     *place = 0;
+    if (!service.refresher.joinable() && !IsClockManual()) {
+        service.refresher = std::thread(RunRefresher);
+    }
     return std::exchange(service.wasRegistered, true) ? Answer(kSuccess) : kFirstRegistration;
 }
 
 int GSPGPU_UnregisterInterruptRelayQueue() {
+    StopRefresher();
     SetEvent(0);
     return Answer(kSuccess);
 }

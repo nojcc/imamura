@@ -19,4 +19,13 @@ inline unsigned GetByte(unsigned head, int number) {
     return head >> (8 * number) & 0xFF;
 }
 
+// Tells the program, if it is registered.
+void SendInterrupt(GraphicsInterrupt interrupt);
+
+// What happens at the start of a frame. It is called for the program, except when the clock is moved by hand.
+void RefreshScreens();
+
+// Shows a picture that is in memory on a screen: 0 the top one, 1 the touch screen.
+void ShowPicture(int screen, const ScreenPicture& picture);
+
 } // namespace Imamura::Graphics

@@ -11,7 +11,7 @@ A library that stands in for the Nintendo 3DS, so that code written for it can r
 | `imamura/graphics.h` | the graphics chip: runs command lists, with vertex programs translated for the graphics card, on macOS only. Shadows and geometry programs are missing |
 | `imamura/memory.h` | the memory a program shares with the graphics and sound chips, and the 32-bit addresses both sides have for it |
 | `imamura/commands.h` | the registers of the graphics chip, and a writer of command lists for it |
-| `imamura/graphics_requests.h` | the requests to the 3DS's graphics service: registration, the right to use the chip, registers |
+| `imamura/graphics_requests.h` | the requests to the 3DS's graphics service: registration, the right to use the chip, registers. Refreshes the screens |
 | `imamura/graphics_queues.h` | the memory the graphics service shares with a program: interrupts, pictures for the screens and work |
 | `imamura/texture.h` | turns textures from the forms the 3DS's graphics chip takes into plain pixels |
 | `imamura/input.h` | the buttons, Circle Pad, touch screen and motion sensors, from a keyboard, a mouse and controllers, by a table the user can change |

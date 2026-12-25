@@ -1,6 +1,6 @@
 // The port's docs/textures.md lists where each format is documented. ETC1 follows the Khronos specification
 // OES_compressed_ETC1_RGB8_texture and uses its names.
-#include "imamura/texture.h"
+#include "video/texture.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -208,6 +208,10 @@ bool IsFormat(TextureFormat format) {
 }
 
 } // namespace
+
+void Video::DecodePixel(TextureFormat format, const unsigned char* data, unsigned char* pixel) {
+    Tile(pixel, 1).Set(0, 0, ConvertPixel(format, ReadPixel(data, 0, kFormats[format].bits)));
+}
 
 const char* GetTextureFormatName(TextureFormat format) {
     return IsFormat(format) ? kFormats[format].name : "?";

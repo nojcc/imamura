@@ -39,6 +39,7 @@ add_library(libimamura STATIC
     src/graphics/pictures.cpp
     src/graphics/program.cpp
     src/graphics/requests.cpp
+    src/graphics/screens.cpp
     src/graphics/settings.cpp
     src/graphics/shader_file.cpp
     src/graphics/vertices.cpp
