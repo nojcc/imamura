@@ -148,6 +148,12 @@ static void Refused() {
     room.Put(0x10 + Assets::Read32(room.data, 0x14), 1, 1);
     CHECK(Fails(room.data, "kind"));
 
+    // Cut off in the middle of a place, before its direction
+    made = {};
+    made.places = {{{1, 2, 3}, 90}};
+    const std::string places = SceneBuilder{{made}}.Build();
+    CHECK(Fails(places.substr(0, places.size() - 6), "outside"));
+
     const std::size_t rooms = data.find("rom:/");
     std::string changed = data;
     changed[rooms] = 'R';
