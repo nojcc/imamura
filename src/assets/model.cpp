@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <bit>
 #include <iterator>
+#include <utility>
 
 #include "assets/bytes.h"
 
@@ -16,6 +17,7 @@ constexpr std::size_t kMaterialSize = 0x16C;
 constexpr std::size_t kStageSize = 0x28;
 constexpr std::size_t kMeshSize = 0x0C;
 constexpr std::size_t kAttributeSize = 0x1C;
+constexpr std::size_t kKeySize = 0x10;
 constexpr std::uint32_t kNoBufferChange = 0x8579;
 
 struct Number {
@@ -42,6 +44,12 @@ constexpr Number kEquations[] = {{0x8006, 0}, {0x800A, 1}, {0x800B, 2}, {0x8007,
 constexpr Number kFactors[] = {{0, 0},      {1, 1},      {0x300, 2},   {0x301, 3},   {0x306, 4},
                                {0x307, 5},  {0x302, 6},  {0x303, 7},   {0x304, 8},   {0x305, 9},
                                {0x8001, 10}, {0x8002, 11}, {0x8003, 12}, {0x8004, 13}, {0x308, 14}};
+constexpr Number kBumpTextures[] = {{0x84C0, 0}, {0x84C1, 1}, {0x84C2, 2}, {0x84C3, 3}};
+constexpr Number kBumpKinds[] = {{0x62C8, 0}, {0x62C9, 1}, {0x62CA, 2}};
+constexpr Number kLightings[] = {{0x62B0, 0}, {0x62B1, 1}, {0x62B2, 2}, {0x62B3, 3},
+                                 {0x62B4, 4}, {0x62B5, 5}, {0x62B6, 6}, {0x62B7, 8}};
+constexpr Number kFresnels[] = {{0x62C0, 0}, {0x62C1, 1}, {0x62C2, 2}, {0x62C3, 3}};
+constexpr Number kLightInputs[] = {{0x62A0, 0}, {0x62A1, 1}, {0x62A2, 2}, {0x62A3, 3}, {0x62A4, 4}, {0x62A5, 5}};
 constexpr Number kTypes[] = {{0x1400, 0}, {0x1401, 1}, {0x1402, 2}, {0x1406, 3}};
 constexpr unsigned kTypeSizes[] = {1, 1, 2, 4};
 
@@ -67,6 +75,7 @@ class Reader {
         if (const std::string error = ListTextures(data, model.textures); !error.empty()) {
             throw "its textures are damaged";
         }
+        ReadCurves(GetBlock(0x38, "luts"sv));
         ReadMaterials(GetBlock(0x2C, "mats"sv));
         const std::size_t meshes = GetBlock(0x34, "sklm"sv);
         ReadShapes(meshes + Get32(meshes + 0x0C));
@@ -132,6 +141,44 @@ class Reader {
         }
     }
 
+    // The curves for the tables of the lighting, as the game's function at 0x1DFAC4 follows them
+    void ReadCurves(std::size_t block) {
+        model.curves.resize(GetCount(block + 8, block + 0x10, 4));
+        for (std::size_t i = 0; i < model.curves.size(); i++) {
+            const std::size_t curve = block + Get32(block + 0x10 + 4 * i);
+            const std::uint32_t count = Get16(curve + 2);
+            Require(Get8(curve) == 2 && count != 0, "a curve of its lighting is not known");
+            const std::size_t keys = curve + 0x10;
+            Get(keys, count * kKeySize);
+            for (int place = 0; place < 256; place++) {
+                const float value = GetCurveValue(keys, count, static_cast<float>(place));
+                model.curves[i][place] = value >= 0 ? std::min(value, 1.f) : 0; // 0 when it is no number
+            }
+            model.curves[i][256] = model.curves[i][255];
+        }
+    }
+
+    // A key has its place, the value there, and how steep the curve comes and goes.
+    float GetCurveValue(std::size_t keys, std::uint32_t count, float place) const {
+        const auto getPlace = [&](std::uint32_t key) {
+            return static_cast<float>(static_cast<std::int32_t>(Get32(keys + key * kKeySize)));
+        };
+        std::uint32_t next = 0;
+        while (next < count && getPlace(next) <= place) {
+            next++;
+        }
+        if (next == 0 || next == count) {
+            return GetFloat(keys + (next == 0 ? 0 : count - 1) * kKeySize + 4);
+        }
+        const std::size_t second = keys + next * kKeySize;
+        const std::size_t first = second - kKeySize;
+        const float start = getPlace(next - 1);
+        const float share = (place - start) / (getPlace(next) - start);
+        const float value = GetFloat(first + 4);
+        return value + (value - GetFloat(second + 4)) * (2 * share - 3) * share * share +
+               (place - start) * (share - 1) * ((share - 1) * GetFloat(first + 12) + share * GetFloat(second + 8));
+    }
+
     void ReadMaterials(std::size_t block) {
         const std::size_t entries = block + 0x0C;
         model.materials.resize(GetCount(block + 8, entries, kMaterialSize));
@@ -173,6 +220,7 @@ class Reader {
             coordinates.rotation = GetFloat(use + 0x14);
             material.coordinates.push_back(coordinates);
         }
+        ReadLighting(entry, material.lighting);
         GetColor(entry + 0xA4, material.ambient);
         GetColor(entry + 0xA8, material.diffuse);
         for (int i = 0; i < 6; i++) {
@@ -203,6 +251,44 @@ class Reader {
             const float part = blendColor[i] >= 0 ? std::min(blendColor[i], 1.f) : 0; // 0 when it is no number
             material.blendColor |= static_cast<unsigned>(part * 255 + 0.5f) << (8 * i);
         }
+    }
+
+    // What the game's functions at 0x136010, 0x60AFB4 and 0x60B224 make of it
+    void ReadLighting(std::size_t entry, Model::Lighting& lighting) const {
+        const auto isOn = [&](std::size_t offset) { return Get8(entry + offset) != 0; };
+        GetColor(entry + 0xA0, lighting.emission);
+        GetColor(entry + 0xAC, lighting.highlights[0]);
+        GetColor(entry + 0xB0, lighting.highlights[1]);
+        const unsigned bumps = GetNumber16(kBumpKinds, entry + 0xDE);
+        const unsigned fresnel = GetNumber16(kFresnels, entry + 0xE8);
+        lighting.kinds = 0x80000400 | fresnel << 2 | GetNumber16(kLightings, entry + 0xE4) << 4 |
+                         GetNumber16(kBumpTextures, entry + 0xDC) << 22 | (isOn(0xEA) ? 1u << 27 : 0) | bumps << 28 |
+                         (bumps != 0 && !isOn(0xE0) ? 1u << 30 : 0);
+        lighting.off = 0xFF04FFFF | (isOn(0xEB) ? 0 : 1u << 16) | (isOn(0xEC) ? 0 : 1u << 17) |
+                       (fresnel == 0 ? 1u << 19 : 0) | (isOn(0xEF) ? 0 : 7u << 20);
+        lighting.narrowing = (isOn(0xED) ? 1u << 2 : 0) | (isOn(0xEE) ? 1u << 3 : 0);
+        lighting.reflects = isOn(0xEF);
+        lighting.signs = lighting.inputs = lighting.scales = 0;
+        for (int i = 0; i < Model::kLightCurveCount; i++) {
+            constexpr int kShifts[Model::kLightCurveCount] = {0, 4, 24, 20, 16, 12};
+            const std::size_t use = entry + 0xF0 + 8 * static_cast<std::size_t>(i);
+            lighting.signs |= Get8(use) == 0 ? 2u << kShifts[i] : 0;
+            lighting.inputs |= GetNumber16(kLightInputs, use + 2) << kShifts[i];
+            lighting.scales |= GetLightScale(GetFloat(use + 4)) << kShifts[i];
+            lighting.curves[i] = static_cast<std::int8_t>(Get8(use + 1));
+            Require(lighting.curves[i] >= -1 && lighting.curves[i] < static_cast<int>(model.curves.size()),
+                    "a curve of its lighting is not there");
+        }
+    }
+
+    static unsigned GetLightScale(float scale) {
+        constexpr std::pair<float, unsigned> kLightScales[] = {{1, 0}, {2, 1}, {4, 2}, {8, 3}, {0.25f, 6}, {0.5f, 7}};
+        for (const auto& [inFile, inChip] : kLightScales) {
+            if (scale == inFile) {
+                return inChip;
+            }
+        }
+        throw "a setting is not known";
     }
 
     void ReadStage(std::size_t entry, Model::Material& material) const {

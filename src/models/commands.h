@@ -4,6 +4,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "assets/model.h"
 #include "imamura/commands.h"
@@ -26,6 +27,24 @@ struct Camera {
     float farthest;
 };
 
+// A light so far away that it comes from the same side everywhere. The colours are bytes, as in the game.
+struct Light {
+    float direction[3]; // to the light, as the camera sees it
+    int ambient[3];
+    int diffuse[3];
+    int highlights[3];
+};
+
+// What there is around a model. In the game it comes from the scene.
+struct Surroundings {
+    std::vector<Light> lights; // up to 8
+    int ambient[3];
+    bool hasFog;
+    int fogColor[3];
+    float fogNearest; // the distances where it starts, and where nothing else is left
+    float fogFarthest;
+};
+
 // Names something the model needs that WriteModel does not have, or is empty. The model would not look right without
 // it.
 std::string GetMissing(const Assets::Model& model);
@@ -36,6 +55,6 @@ std::vector<Matrix> GetBones(const Assets::Model& model);
 // Writes everything a picture of the model needs but clearing the picture. The model's file is in the graphics memory
 // at the address, which is a multiple of 128. False when the shader file, the game's GzwShader.shbin, can't be read.
 bool WriteModel(Imamura::CommandWriter& writer, const Assets::Model& model, unsigned address, std::string_view shaders,
-                const Camera& camera);
+                const Camera& camera, const Surroundings& surroundings);
 
 } // namespace Models

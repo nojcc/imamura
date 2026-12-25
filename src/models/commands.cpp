@@ -125,7 +125,76 @@ void WriteCoordinates(CommandWriter& writer, const Model::Material& material) {
     writer.WriteConstants(kKinds, kinds, 1);
 }
 
-void WriteStages(CommandWriter& writer, const Model::Material& material) {
+// The chip has a table for the depths it counts, which are close together far away. This works back to the distances, as
+// the game's function at 0x5ECF30 does.
+void WriteFog(CommandWriter& writer, const Camera& camera, const Surroundings& surroundings) {
+    const float depth = camera.farthest / (camera.farthest - camera.nearest);
+    float left[kFogTableSize + 1];
+    for (int i = 0; i <= kFogTableSize; i++) {
+        const float distance = depth * camera.nearest / (depth - static_cast<float>(i) / kFogTableSize);
+        left[i] = std::clamp((surroundings.fogFarthest - distance) /
+                                 (surroundings.fogFarthest - surroundings.fogNearest), 0.f, 1.f);
+    }
+    const int(&color)[3] = surroundings.fogColor;
+    writer.Write(kFogColor, static_cast<unsigned>(color[0] | color[1] << 8 | color[2] << 16));
+    writer.WriteFogTable(left);
+}
+
+// The product of a light's colour and a material's, as the game's function at 0x5E6EE4 works it out
+unsigned PackLight(const int (&light)[3], const float (&material)[4], const float (&more)[4] = {0, 0, 0, 0}) {
+    unsigned packed = 0;
+    for (int i = 0; i < 3; i++) {
+        const auto toByte = [](float part) { return static_cast<int>(part * 255 + 0.5f); };
+        const int product = (light[i] * toByte(material[i]) >> 8) + toByte(more[i]);
+        packed |= static_cast<unsigned>(std::min(product, 255)) << (20 - 10 * i);
+    }
+    return packed;
+}
+
+// The curves say what the tables have now.
+void WriteLighting(CommandWriter& writer, const Model& model, const Model::Material& material,
+                   const Surroundings& surroundings, int (&curves)[Model::kLightCurveCount]) {
+    const bool isLit = material.hasPixelLighting && !surroundings.lights.empty();
+    writer.Write(kPixelLighting, isLit ? 1 : 0);
+    writer.Write(kPixelLightingOff, isLit ? 0 : 1);
+    if (!isLit) {
+        return;
+    }
+    const Model::Lighting& lighting = material.lighting;
+    writer.Write(kAmbientLight, PackLight(surroundings.ambient, material.ambient, lighting.emission));
+    writer.Write(kLightCount, static_cast<unsigned>(surroundings.lights.size()) - 1);
+    writer.Write(kLighting, lighting.kinds);
+    writer.Write(kLightingOff, lighting.off);
+    writer.Write(kLightTableSigns, lighting.signs);
+    writer.Write(kLightTableInputs, lighting.inputs);
+    writer.Write(kLightTableScales, lighting.scales);
+    writer.Write(kLightOrder, 0x76543210);
+    for (std::size_t i = 0; i < surroundings.lights.size(); i++) {
+        const Light& light = surroundings.lights[i];
+        constexpr float kWhite[4] = {1, 1, 1, 1};
+        const unsigned values[] = {
+            PackLight(light.highlights, lighting.highlights[0]),
+            PackLight(light.highlights, lighting.reflects ? kWhite : lighting.highlights[1]),
+            PackLight(light.diffuse, material.diffuse),
+            PackLight(light.ambient, material.ambient),
+            GetFloat16(light.direction[0]) | GetFloat16(light.direction[1]) << 16,
+            GetFloat16(light.direction[2]),
+            0, 0, 0,
+            1 | lighting.narrowing}; // it has a direction and no place
+        writer.WriteFollowing(kLight0 + 0x10 * static_cast<unsigned>(i), values, static_cast<int>(std::size(values)));
+    }
+    for (int i = 0; i < Model::kLightCurveCount; i++) {
+        const int curve = lighting.curves[i];
+        if (curve >= 0 && curve != curves[i]) {
+            curves[i] = curve;
+            float values[kLightTableSize + 1];
+            std::ranges::copy(model.curves[static_cast<std::size_t>(curve)], values);
+            writer.WriteLightTable(Model::kLightCurveTables[i], values);
+        }
+    }
+}
+
+void WriteStages(CommandWriter& writer, const Model::Material& material, bool hasFog) {
     for (std::size_t i = 0; i < std::size(kStages); i++) {
         // A stage that is off passes on what the one before it made. The first has none before it.
         unsigned values[] = {i == 0 ? 0 : 0x0FFF0FFFu, 0, 0, 0xFFFFFFFF, 0};
@@ -139,7 +208,7 @@ void WriteStages(CommandWriter& writer, const Model::Material& material) {
         }
         writer.WriteFollowing(kStages[i], values, 5);
     }
-    writer.Write(kStageBuffer, 0);
+    writer.Write(kStageBuffer, hasFog ? 5 : 0);
 }
 
 void WriteTests(CommandWriter& writer, const Model::Material& material) {
@@ -159,13 +228,12 @@ void WriteTests(CommandWriter& writer, const Model::Material& material) {
     writer.WriteFollowing(kColorRead, access, 4);
 }
 
-void WriteMaterial(CommandWriter& writer, const Model& model, const Model::Material& material, unsigned address) {
+void WriteMaterial(CommandWriter& writer, const Model& model, const Model::Material& material, unsigned address,
+                   const Surroundings& surroundings) {
     WriteTextures(writer, model, material, address);
     WriteCoordinates(writer, material);
-    WriteStages(writer, material);
+    WriteStages(writer, material, material.hasFog && surroundings.hasFog);
     WriteTests(writer, material);
-    writer.Write(kPixelLighting, material.hasPixelLighting ? 1 : 0);
-    writer.Write(kPixelLightingOff, material.hasPixelLighting ? 0 : 1);
     writer.WriteConstants(kDiffuse, material.diffuse, 1);
     writer.WriteConstants(kAmbient, material.ambient, 1);
 }
@@ -241,9 +309,6 @@ void WriteDraw(CommandWriter& writer, const Model::Part& part, unsigned address)
 std::string GetMissing(const Model& model) {
     for (const Model::Mesh& mesh : model.meshes) {
         const Model::Material& material = model.materials[mesh.material];
-        if (material.hasFog) {
-            return "fog";
-        }
         if (material.hasVertexLighting) {
             return "lighting at the vertices";
         }
@@ -283,17 +348,23 @@ std::vector<Matrix> GetBones(const Model& model) {
 }
 
 bool WriteModel(CommandWriter& writer, const Model& model, unsigned address, std::string_view shaders,
-                const Camera& camera) {
+                const Camera& camera, const Surroundings& surroundings) {
     const std::vector<Matrix> bones = GetBones(model);
     WritePicture(writer);
     if (!writer.LoadVertexProgram(shaders.data(), shaders.size(), 0)) {
         return false;
     }
     WriteCamera(writer, camera);
+    if (surroundings.hasFog) {
+        WriteFog(writer, camera, surroundings);
+    }
+    int curves[Model::kLightCurveCount];
+    std::ranges::fill(curves, -1);
     for (const Model::Mesh& mesh : model.meshes) {
         const Model::Material& material = model.materials[mesh.material];
         const Model::Shape& shape = model.shapes[mesh.shape];
-        WriteMaterial(writer, model, material, address);
+        WriteMaterial(writer, model, material, address, surroundings);
+        WriteLighting(writer, model, material, surroundings, curves);
         WriteShape(writer, shape, address);
         writer.Write(kSwitches, 0x7FFF0000 | GetSwitches(shape, material));
         for (const Model::Part& part : shape.parts) {

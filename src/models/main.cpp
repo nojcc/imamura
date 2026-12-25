@@ -1,4 +1,4 @@
-// imamura_models: shows the logo of the title screen, from the folder imamura_extract made.
+// imamura_models: shows one of the game's models, from the folder imamura_extract made.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -15,6 +15,8 @@
 namespace {
 
 int frameLimit = 0;
+std::string file = Models::kLogoFile;
+std::string name = Models::kLogoName;
 
 void Run(void* viewer) {
     for (int count = 0; frameLimit == 0 || count < frameLimit; count++) {
@@ -32,7 +34,10 @@ void UpdateHost() {
 }
 
 int Usage() {
-    std::fputs("usage: imamura_models [--game FOLDER] [--frames COUNT]\n"
+    std::fputs("usage: imamura_models [--game FOLDER] [--frames COUNT] [FILE [MODEL]]\n"
+               "  FILE            the archive with the model, such as actors/zelda2_mag.gar.lzs. Without one, the logo of\n"
+               "                  the title screen is shown\n"
+               "  MODEL           the name of a model in it, if not the first one\n"
                "  --game FOLDER   the folder imamura_extract made, if not the usual one or the one IMAMURA_GAME names\n"
                "  --frames COUNT  end after so many frames\n", stderr);
     return 2;
@@ -40,13 +45,22 @@ int Usage() {
 
 int Show(const std::filesystem::path& folder) {
     Models::Viewer viewer;
-    if (const std::string error = viewer.Load(Assets::GetFilesFolder(folder)); !error.empty()) {
-        std::fprintf(stderr, "The logo cannot be shown: %s.\n", error.c_str());
+    const std::string error = viewer.Load(Assets::GetFilesFolder(folder), file, name);
+    if (viewer.GetNames().size() > 1) {
+        std::printf("The models in %s:", file.c_str());
+        for (const std::string& other : viewer.GetNames()) {
+            std::printf(" %s", other.c_str());
+        }
+        std::printf("\n");
+    }
+    if (!error.empty()) {
+        std::fflush(stdout);
+        std::fprintf(stderr, "The model cannot be shown: %s.\n", error.c_str());
         return 1;
     }
     const Assets::Model& model = viewer.GetModel();
-    std::printf("%zu draws, %zu materials, %zu textures, %zu bones\n", model.meshes.size(), model.materials.size(),
-                model.textures.size(), model.bones.size());
+    std::printf("%s: %zu draws, %zu materials, %zu textures, %zu bones\n", model.name.c_str(), model.meshes.size(),
+                model.materials.size(), model.textures.size(), model.bones.size());
     if (!Imamura::OpenWindow("Imamura models")) {
         return 1;
     }
@@ -61,11 +75,17 @@ int Show(const std::filesystem::path& folder) {
 
 int main(int argc, char** argv) {
     const char* folderName = std::getenv("IMAMURA_GAME");
+    int nameCount = 0;
     for (int i = 1; i < argc; i++) {
         if (std::strcmp(argv[i], "--game") == 0 && i + 1 < argc) {
             folderName = argv[++i];
         } else if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc && std::atoi(argv[i + 1]) > 0) {
             frameLimit = std::atoi(argv[++i]);
+        } else if (argv[i][0] != '-' && nameCount < 2) {
+            (nameCount == 0 ? file : name) = argv[i];
+            if (nameCount++ == 0) {
+                name.clear();
+            }
         } else {
             return Usage();
         }

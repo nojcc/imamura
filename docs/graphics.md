@@ -138,6 +138,30 @@ These functions turn a material into commands:
 The files number the settings in another way than the chip. Tables at `0x6308A0`-`0x630A24` say which number of the chip
 each one is.
 
+### Lighting and fog
+
+The chip can light every pixel with up to eight lights. The game sets up to four. A colour stage takes the result as one
+of its sources: the diffuse light, or the highlights.
+
+| Function | What it writes |
+|---|---|
+| `0x136010`, `0x60AFB4`, `0x60B224` | what the material asks for: the kind of lighting, which tables it uses, with which input and scale, the bump map |
+| `0x5E6EE4` | the colours: a light's times the material's, in whole bytes |
+| `0x60B364`, `0x60B3AC` | a light: its colours, place or direction, spot and kind |
+| `0x1DFAC4`, `0x1212F8` | a table of 256 values from a curve of the model (`luts`), and how it is packed |
+| `0x157860` | no lighting |
+| `0x5E6948`, `0x5ECE98`, `0x5ECF30` | the fog's colour, and its table of 128 values over the depth |
+
+- **What the models use.** Of the 7,895 lit materials, 7,550 have the simplest of the chip's kinds of lighting, and 345
+  have one of the next three. 43 have a bump map. 7,008 use the diffuse light alone, 608 both, 26 the highlights alone,
+  and 253 turn the lighting on and use neither.
+- **Tables.** 799 materials turn tables on. Eight of them name no curve for one, so the chip uses what an earlier
+  material left there.
+- **Lights and fog come from the scene**, not from the model. The game puts a light's place into the camera's space
+  first. The values a light has before a scene sets them were not found, nor what makes a light shine on both sides.
+- **Fog** gets less or more by distance in one of three ways: evenly, or by one of two exponential curves. The table
+  goes by depth, which is close together far away, so the game works back from it to the distance.
+
 ### Screens
 
 | | Size | Format |
@@ -178,7 +202,7 @@ All of them belong in libimamura, because they are about the 3DS and not about t
 | List writer | The library's 78 functions. They write the same commands into the same list, so the order between them and the game's own is kept | no |
 | List reader | Follows a list and its jumps, keeps the registers, and gives a description of each draw. It checks every address and number | yes |
 | Vertex programs | Reads a `DVLB` and decodes its instructions. Writing them for a graphics card is a part of its own, one for each language | yes, for Metal |
-| Pixel program | One program for all materials. It gets the stages, the lighting and the fog as data | without lighting and fog |
+| Pixel program | One program for all materials. It gets the stages, the lighting and the fog as data | yes, without shadows and a few settings that no model uses |
 | Drawing | Pipelines, buffers and textures of SDL's GPU API, the display transfers and the window | yes, but the window shows pictures that were read back |
 
 - **One pixel program, not 1,421.** Making a program while the game runs stops the picture for a moment. With one, only
@@ -191,8 +215,14 @@ All of them belong in libimamura, because they are about the 3DS and not about t
 - **Pictures drawn earlier** can be textures later, as in `0x125A74`. A texture whose address is that of a drawn picture
   uses the picture. This is not built.
 - **The window** draws with SDL's simpler renderer now. It has to use the GPU API for both screens instead.
-- **What is missing is named.** A draw that needs something that does not exist, such as fog, is left out, and the
+- **What is missing is named.** A draw that needs something that does not exist, such as shadows, is left out, and the
   library says what it needed. It is not drawn wrongly.
+- **Light and fog tables** of all draws of a list are in one buffer for the pixel program. A table that did not change
+  between two draws is there once.
+- **Rotations that point opposite ways.** The lighting needs to know how each pixel is turned, which the vertex program
+  gives as four numbers. The same turn can be written with all four signs changed, and blending one with the other gives
+  nonsense. The chip compares each corner of a triangle with the first one and changes the signs. A graphics card can't,
+  so a lit draw gets three vertices of its own for each triangle, and each vertex also works out the first one's.
 - **Depth** has 32 bits as a floating-point number where the card has no 24-bit format, as on Apple's. Two surfaces that
   are almost in the same place can come out in another order than on the 3DS.
 
@@ -234,15 +264,17 @@ What nihstro leaves out or says differently:
 | The lowest bit of the count of `jmpu` | not mentioned | turns the condition round, as in Azahar. It is 0 in all four jumps of the game |
 | An output's meaning 4 | not mentioned | the third part of the first texture coordinate, as in libctru |
 
-## The first part: a model on the screen
+## Looking at a model
 
-`imamura_models` shows the logo of the title screen on the upper screen. It is for macOS only. **It runs no code of the
-game.** It uses files of the game, read from the player's copy, and commands that the port's code writes.
+`imamura_models` shows the logo of the title screen, or another model, on the upper screen. It is for macOS only. **It
+runs no code of the game.** It uses files of the game, read from the player's copy, and commands that the port's code
+writes.
 
 | From the game | Made by the port's code |
 |---|---|
-| The model, its materials, textures and bones: `/actors/zelda2_mag.gar.lzs` | **The command list.** The port writes it (`src/models/commands.cpp`), because the game's code that does is not matched. It sets the registers that the game's functions above set, to the values they would give them for this model |
+| The model, its materials, textures, bones and curves, for the logo `/actors/zelda2_mag.gar.lzs` | **The command list.** The port writes it (`src/models/commands.cpp`), because the game's code that does is not matched. It sets the registers that the game's functions above set, to the values they would give them for this model |
 | The vertex program: `GzwShader` in `/shaders/`, translated, and not written again | The program that colours pixels. The chip has none, so there is nothing of the game's to translate |
+| | **The light and the fog**, because the game takes them from the scene: one white light from the upper left that stays with the camera, an even light on all sides, and a fog in the colour of the background |
 | | The camera, the background, and the turning by hand |
 | | Reading the files, following the list, decoding textures, halving and turning the picture, the window |
 
@@ -252,10 +284,18 @@ It shows the folder `imamura_extract` made:
 ./build/imamura_models
 ```
 
+Another model is named by its file in the folder's `romfs` and, if it is not the first in there, by its own name. The
+program lists the names it finds:
+
+```bash
+./build/imamura_models actors/zelda2_gi_shield_01.gar.lzs
+```
+
 | Key | Button | Does |
 |---|---|---|
-| W, A, S, D | Circle Pad | turns the logo |
+| W, A, S, D | Circle Pad | turns the model |
 | I, U | X, Y | larger, smaller |
+| K | A | fog on or off, for the materials that take it |
 | Return | Start | puts it back |
 
 - What the code of the port does was learned from the game's code, as described above. None of it is copied from there.
@@ -266,10 +306,11 @@ It shows the folder `imamura_extract` made:
 - The logo has 8 materials, 9 textures, up to four stages, blending and 13 bones. Its materials turn lighting on, but
   **no stage uses the result**, so the picture is complete without it.
 - Where the logo stands, how large it is and what moves is up to the game's code, and is not shown.
-- Lighting, fog, animation, other models, layouts and the touch screen are left out. 237 of the 1,788 models need
-  neither lighting nor fog. The model reader (`src/assets/model.h`) reads all 1,788, but the list is only written for a
-  model that needs nothing else that is missing: several bones for a shape, bones that are turned, lighting at the
-  vertices, an offset to the depth, coordinates made from the position, or a stage that keeps a colour.
+- **1,155 of the 1,788 models can be shown.** The model reader (`src/assets/model.h`) reads all of them, but the list is
+  only written for a model that needs none of these: several bones for a shape, bones that are turned, lighting at the
+  vertices, an offset to the depth, coordinates made from the position, or a stage that keeps a colour. The program says
+  which one it is.
+- Animation, layouts, rooms and the touch screen are left out.
 
 ### Tests
 
@@ -277,10 +318,11 @@ It shows the folder `imamura_extract` made:
 |---|---|
 | Everywhere, without a graphics card | Lists built by the tests: registers, bytes left alone, repeated and following values, jumps, draws. Damaged ones: addresses outside the memory, lists that never end |
 | the same | Shader files built by the tests, read and translated. Damaged ones are refused |
-| the same | Models built by the tests, whole and damaged, and the registers that the list for one of them sets |
-| macOS, with a graphics card | The tests' own shaders, triangles and textures, drawn into a picture without a window and compared with known pixels: instructions, each kind of stage, blending, alpha and depth tests |
-| the same | The tests' own models in `imamura_models`: where bones put them, order, sides, textures and turning |
-| Local only | All models of the player's copy are read, and the logo is drawn. Prints counts only |
+| the same | Models built by the tests, whole and damaged, with light settings and curves, and the registers that the list for one of them sets |
+| the same | What the registers say about lights, tables and fog |
+| macOS, with a graphics card | The tests' own shaders, triangles and textures, drawn into a picture without a window and compared with known pixels: instructions, each kind of stage, blending, alpha and depth tests, lights, highlights, bump maps and fog |
+| the same | The tests' own models in `imamura_models`: where bones put them, order, sides, textures, turning, light and fog |
+| Local only | All models of the player's copy are read, and the 1,155 that need nothing that is missing are drawn, without comparing the pictures. Prints counts only |
 
 SDL's Metal driver needs the normal video driver; there is no graphics card with the `dummy` or `offscreen` ones. It
 draws without opening a window. A test that finds no graphics card is reported as skipped, not as passed. On Linux that
@@ -288,7 +330,7 @@ is every drawing test.
 
 ## What depends on unmatched code
 
-The first part depends on none. The game's own frames depend on nearly all of it: of the functions below, few are
+Looking at a model depends on none. The game's own frames depend on nearly all of it: of the functions below, few are
 matched.
 
 | Area, most important first | Functions | Bytes | Matched bytes |
@@ -328,6 +370,8 @@ These are on top of the cases in [64bit_layouts.md](64bit_layouts.md):
 | What an instruction does | nihstro; Azahar for its edges, such as 0 times infinity |
 | A material's fields and what they become | the game's code |
 | Depth range, rounding of the colour stages | Azahar |
+| What the chip does with lights, tables and fog | Azahar. Colours are rounded here where Azahar cuts them off |
+| What the game writes for them | the game's code |
 | Metal's language | Apple's Metal Shading Language specification |
 | What SDL's GPU API can do | SDL 3.4.22's headers and source |
 

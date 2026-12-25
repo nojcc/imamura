@@ -1,6 +1,7 @@
 // Reads the game's models, which start with "cmb ".
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -12,6 +13,9 @@ namespace Assets {
 
 // The settings are the numbers the graphics chip has for them, not the file's own.
 struct Model {
+    static constexpr int kLightCurveCount = 6;
+    static constexpr int kLightCurveTables[kLightCurveCount] = {0, 1, 6, 5, 4, 3};
+
     struct Bone {
         int parent; // one before it, or -1
         float scale[3];
@@ -47,6 +51,20 @@ struct Model {
         int constant;
     };
 
+    // How a material takes the light of each pixel
+    struct Lighting {
+        float emission[4];
+        float highlights[2][4];
+        unsigned kinds; // these five are registers of the chip
+        unsigned off;   // without the bits of the lights
+        unsigned signs;
+        unsigned inputs;
+        unsigned scales;
+        unsigned narrowing; // the bits a light's register gets for the material's highlights
+        bool reflects;      // the second highlight has the light's colour alone
+        int curves[kLightCurveCount]; // for the chip's tables in kLightCurveTables, or -1
+    };
+
     struct Material {
         bool hasPixelLighting;
         bool hasVertexLighting;
@@ -56,6 +74,7 @@ struct Model {
         unsigned culling;
         std::vector<TextureUse> textures;
         std::vector<Coordinates> coordinates;
+        Lighting lighting;
         float ambient[4];
         float diffuse[4];
         unsigned constants[6]; // red in the lowest byte
@@ -104,6 +123,7 @@ struct Model {
 
     std::string name;
     std::vector<Bone> bones;
+    std::vector<std::array<float, 257>> curves; // from 0 to 1, for the chip's tables. The last one is there twice
     std::vector<Material> materials;
     std::vector<Texture> textures;
     std::vector<Shape> shapes;

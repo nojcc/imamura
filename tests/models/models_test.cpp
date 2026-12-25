@@ -1,10 +1,12 @@
 // Reads models made here, checks the commands written for them, and draws them. Only drawing needs a graphics card.
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <map>
 #include <string>
+#include <tuple>
 
 #include <SDL3/SDL.h>
 
@@ -18,6 +20,7 @@
 #include "imamura/video.h"
 #include "model_builder.h"
 #include "models/commands.h"
+#include "models/matrix.h"
 #include "models/viewer.h"
 
 using namespace Imamura;
@@ -40,6 +43,13 @@ static ModelBuilder MakeFull() {
     full.sides = 3;
     full.isBlended = true;
     full.isDepthWritten = true;
+    full.lighting = {.isOn = true, .emission = 0x00000005, .highlights = {0xFF0000FF, 0xFF00FF00},
+                     .bumpTexture = 0x84C1, .bumpKind = 0x62C9, .kind = 0x62B7, .fresnel = 0x62C3,
+                     .switches = {true, true, false, false, true, false}};
+    full.lighting.tables[0] = {1, 0x62A3, 0.5f};
+    full.lighting.tables[4] = {0, 0x62A1, 8, false};
+    // A straight line and a curve that starts and ends level
+    builder.curves = {{{0, 0, 0, 1 / 256.f}, {256, 1, 1 / 256.f, 0}}, {{64, 0.25f, 0, 0}, {128, 0.75f, 0, 0}}};
     builder.materials = {plain, full};
     MadeShape colored = MakeRectangle(-1, -1, 1, 1, 0, 2);
     colored.hasColors = true;
@@ -71,6 +81,24 @@ static void Reads() {
     CHECK(material.isDepthTested && material.isDepthWritten && material.depthFunction == 4);
     CHECK(std::abs(model.materials[0].diffuse[1] - 32 / 255.f) < 1e-6f);
 
+    const Model::Lighting& lighting = material.lighting;
+    CHECK(material.hasPixelLighting && !model.materials[0].hasPixelLighting);
+    CHECK(lighting.emission[0] == 5 / 255.f && lighting.highlights[0][0] == 1 && lighting.highlights[0][1] == 0);
+    CHECK(lighting.highlights[1][1] == 1);
+    CHECK(lighting.kinds == (0x80000400 | 3 << 2 | 8 << 4 | 1 << 22 | 1 << 27 | 1 << 28));
+    CHECK(lighting.off == (0xFF04FFFF | 1 << 17 | 7 << 20) && lighting.narrowing == 1 << 3 && !lighting.reflects);
+    CHECK(lighting.signs == 1 << 17 && lighting.inputs == (3 | 1 << 16) && lighting.scales == (7 | 3 << 16));
+    CHECK(lighting.curves[0] == 1 && lighting.curves[1] == -1 && lighting.curves[4] == 0);
+    const Model::Lighting& none = model.materials[0].lighting;
+    CHECK(none.kinds == 0x80000400 && none.off == (0xFF04FFFF | 3 << 16 | 1 << 19 | 7 << 20) && none.signs == 0);
+    CHECK(model.curves.size() == 2);
+    const auto& [line, curve] = std::tie(model.curves[0], model.curves[1]);
+    for (int i = 0; i < 256; i++) {
+        CHECK(std::abs(line[i] - static_cast<float>(i) / 256) < 1e-5f);
+    }
+    CHECK(line[256] == line[255] && curve[0] == 0.25f && curve[64] == 0.25f && curve[128] == 0.75f);
+    CHECK(curve[96] == 0.5f && curve[80] == 0.328125f && curve[255] == 0.75f);
+
     CHECK(model.shapes.size() == 2 && model.meshes.size() == 2 && model.meshes[0].shape == 1);
     const Model::Shape& shape = model.shapes[1];
     CHECK(shape.parts.size() == 1 && shape.parts[0].bones == std::vector{2} && shape.parts[0].vertexCount == 4);
@@ -81,6 +109,19 @@ static void Reads() {
 }
 
 // Whatever is wrong with a file, reading it ends, and what it gives can be used.
+static Models::Surroundings MakeSurroundings() {
+    Models::Surroundings surroundings{};
+    surroundings.lights = {{{0, 0, 1}, {10, 20, 30}, {100, 200, 255}, {255, 255, 255}},
+                           {{-0.5f, 0.25f, 2}, {0, 0, 0}, {0, 0, 0}, {64, 128, 32}}};
+    std::ranges::fill(surroundings.ambient, 128);
+    surroundings.hasFog = true;
+    surroundings.fogColor[0] = 1;
+    surroundings.fogColor[2] = 3;
+    surroundings.fogNearest = 1;
+    surroundings.fogFarthest = 2;
+    return surroundings;
+}
+
 static void Damaged() {
     const std::string data = MakeFull().Build();
     Model model;
@@ -101,7 +142,8 @@ static void Damaged() {
             }
             Models::GetMissing(model);
             CommandWriter writer(kMainMemory, 0x40000);
-            CHECK(Models::WriteModel(writer, model, kMainMemory + 0x100000, shaders, {{}, 1, 1, 2}));
+            CHECK(Models::WriteModel(writer, model, kMainMemory + 0x100000, shaders, {{}, 1, 1, 2},
+                                     MakeSurroundings()));
         }
     }
     CHECK(refused > 100);
@@ -117,6 +159,8 @@ static void Damaged() {
     check(bones + 0x10 + 0x2C + 2, 1, "a bone is not where it should be");
     const std::size_t materials = Assets::Read32(data, 0x2C);
     check(materials + 12 + 0x16C + 0x10, 2, "a texture is not there");
+    check(materials + 12 + 0x16C + 0xF1, 2, "a curve of its lighting is not there");
+    check(Assets::Read32(data, 0x38) + 0x18 + 2, 0, "a curve of its lighting is not known");
 }
 
 // Goes through a list and keeps what each register was last set to.
@@ -141,17 +185,21 @@ static std::map<unsigned, unsigned> ReadCommands(const unsigned* words, unsigned
 // The registers for a material and a shape have what the game's functions would put there.
 static void Commands() {
     ModelBuilder builder = MakeFull();
+    builder.materials[1].hasFog = true;
     builder.meshes = {{1, 1}};
     const std::string data = builder.Build();
     Model model;
     CHECK(Assets::ReadModel(data, model) == "" && Models::GetMissing(model) == "");
     const unsigned address = kMainMemory + 0x100000;
     const std::string shaders = BuildModelShader();
-    CommandWriter writer(kMainMemory, 0x40000);
-    CHECK(Models::WriteModel(writer, model, address, shaders, {{}, 1, 1, 2}));
-    const unsigned size = writer.Finish();
-    CHECK(size != 0);
-    auto registers = ReadCommands(static_cast<unsigned*>(GetGraphicsMemory(kMainMemory, size)), size);
+    const auto write = [&](const Models::Surroundings& surroundings) {
+        CommandWriter writer(kMainMemory, 0x40000);
+        CHECK(Models::WriteModel(writer, model, address, shaders, {{}, 1, 1, 2}, surroundings));
+        const unsigned size = writer.Finish();
+        CHECK(size != 0);
+        return ReadCommands(static_cast<unsigned*>(GetGraphicsMemory(kMainMemory, size)), size);
+    };
+    auto registers = write({});
     CHECK(registers[kCulling] == 0 && registers[kDepthTest] == (1 | 4 << 4 | 0xF00 | 1 << 12));
     CHECK(registers[kColorOperation] == 0x00E40100 && registers[kBlending] == 0x01760000);
     CHECK(registers[kColorRead] == 0xF && registers[kDepthRead] == 2 && registers[kDepthWrite] == 2);
@@ -161,19 +209,38 @@ static void Commands() {
     CHECK(registers[kTexture1 + 4] == (address + model.textures[0].offset) / 8 && registers[kTexture1Format] == 7);
     CHECK(registers[kStage0] == model.materials[1].stages[0].sources && registers[kStage0 + 3] == 0x04030201);
     CHECK(registers[kStage2] == 0x0FFF0FFF && registers[kStage5 + 3] == 0xFFFFFFFF);
-    CHECK(registers[kPixelLighting] == 0 && registers[kPixelLightingOff] == 1);
-    // The switches: textures, colours and the first coordinates
-    CHECK((registers[kSwitches] & 0xFFFF) == (1 << 1 | 1 << 5 | 1 << 6));
+    // The switches: textures, colours, the first coordinates and the lighting of each pixel
+    CHECK((registers[kSwitches] & 0xFFFF) == (1 << 1 | 1 << 5 | 1 << 6 | 1 << 10));
     CHECK(registers[kVertexBase + 1] == (0xB | 0xD << 12 | 0x6 << 16));
     CHECK(registers[kVertexBase + 2] == (0x1E6u << 16 | 8u << 28));
     CHECK(registers[kIndices] == ((0x100000 + model.shapes[1].parts[0].indexOffset) | 1u << 31));
     CHECK(registers[kVertexCount] == 6 && registers[kGeometryStage] == 0x100);
 
+    // Without lights and fog around it, a model has none.
+    CHECK(registers[kPixelLighting] == 0 && registers[kPixelLightingOff] == 1 && registers[kStageBuffer] == 0);
+    registers = write(MakeSurroundings());
+    CHECK(registers[kPixelLighting] == 1 && registers[kPixelLightingOff] == 0);
+    CHECK(registers[kStageBuffer] == 5 && registers[kFogColor] == (1 | 3 << 16));
+    const Model::Lighting& lighting = model.materials[1].lighting;
+    CHECK(registers[kLighting] == lighting.kinds && registers[kLightingOff] == lighting.off);
+    CHECK(registers[kLightTableSigns] == lighting.signs && registers[kLightTableInputs] == lighting.inputs);
+    CHECK(registers[kLightTableScales] == lighting.scales);
+    CHECK(registers[kLightCount] == 1 && (registers[kLightOrder] & 0xFF) == 0x10);
+    // Half of the white of the material, less what is lost to whole numbers, and the red it has of its own
+    CHECK(registers[kAmbientLight] == (132 << 20 | 127 << 10 | 127));
+    CHECK(registers[kLight0] == 254 << 20 && registers[kLight0 + 1] == 254 << 10);
+    CHECK(registers[kLight0 + 2] == (99 << 20 | 199 << 10 | 254));
+    CHECK(registers[kLight0 + 3] == (9 << 20 | 19 << 10 | 29));
+    CHECK(registers[kLight0 + 4] == 0 && registers[kLight0 + 5] == GetFloat16(1) && registers[kLight0 + 9] == 0b1001);
+    CHECK(registers[kLight0 + 0x10] == 63 << 20 && registers[kLight0 + 0x11] == 127 << 10);
+    CHECK(registers[kLight0 + 0x14] == (GetFloat16(-0.5f) | GetFloat16(0.25f) << 16));
+    CHECK(registers[kLightTableIndex] == 4 << 8 && registers[kLightTable] == (0xFF0 | 0 << 12)); // the last one written
+
     // Without enough room there is no list, and without a program nothing is written.
     CommandWriter small(kMainMemory, 0x100);
-    CHECK(Models::WriteModel(small, model, address, shaders, {{}, 1, 1, 2}) && small.Finish() == 0);
+    CHECK(Models::WriteModel(small, model, address, shaders, {{}, 1, 1, 2}, {}) && small.Finish() == 0);
     CommandWriter other(kMainMemory, 0x40000);
-    CHECK(!Models::WriteModel(other, model, address, "no program", {{}, 1, 1, 2}));
+    CHECK(!Models::WriteModel(other, model, address, "no program", {{}, 1, 1, 2}, {}));
 }
 
 // What can't be drawn right is named.
@@ -191,7 +258,10 @@ static void Missing() {
         CHECK(Models::GetMissing(model) == expected);
     };
     check([](ModelBuilder&) {}, "");
-    check([](ModelBuilder& builder) { builder.materials[0].hasFog = true; }, "fog");
+    check([](ModelBuilder& builder) {
+        builder.materials[0].hasFog = true;
+        builder.materials[0].lighting.isOn = true;
+    }, "");
     check([](ModelBuilder& builder) { builder.materials[0].hasVertexLighting = true; }, "lighting at the vertices");
     check([](ModelBuilder& builder) { builder.materials[0].stages[0].buffer = 0x8578; },
           "colour stages that keep a colour for later ones");
@@ -203,7 +273,7 @@ static void Missing() {
     // A material that nothing is drawn with does not matter.
     check([](ModelBuilder& builder) {
         builder.materials.push_back({});
-        builder.materials[1].hasFog = true;
+        builder.materials[1].hasVertexLighting = true;
     }, "");
 }
 
@@ -415,6 +485,74 @@ static void VertexColors() {
     CHECK(shown.Has(-3.9f, 0, {40, 101, 255}, 2) && shown.Has(0, 0, {40, 150, 255}, 2));
 }
 
+// The surface faces the viewer, and the light is 0.7 / root of 1.01 towards it.
+static void Lights() {
+    ModelBuilder builder;
+    builder.curves = {{{0, 0, 0, 1 / 256.f}, {256, 1, 1 / 256.f, 0}}, {{0, 0.25f, 0, 0}}};
+    const auto takes = [](unsigned source) {
+        return MadeStage{0x1E01, {source, 0x8577, 0x8577}, 0x1E01, {source, 0x8577, 0x8577}};
+    };
+    MadeMaterial diffuse = MakePlain({255, 128, 0});
+    diffuse.lighting = {.isOn = true, .emission = 0x140000};
+    diffuse.stages = {takes(0x6210)};
+    MadeMaterial highlight = MakePlain(kRed);
+    highlight.lighting = {.isOn = true, .highlights = {0xFF00FFFF, 0}};
+    highlight.stages = {takes(0x6211)};
+    MadeMaterial curved = highlight;
+    curved.lighting.switches[1] = true; // the first table
+    curved.lighting.tables[0] = {0, 0x62A3};
+    MadeMaterial other = curved;
+    other.lighting.tables[0].curve = 1;
+    builder.materials = {diffuse, highlight, curved, other};
+    for (int i = 0; i < 4; i++) {
+        const float left = -16 + 8.f * static_cast<float>(i);
+        builder.shapes.push_back(MakeRectangle(left, -4, left + 6, 4));
+        builder.meshes.push_back({i, i});
+    }
+    const Shown shown("lights", builder);
+    CHECK(shown.Has(-13, 0, {127 + 111, 127 + 56, 127 + 20}, 2));
+    CHECK(shown.Has(-5, 0, {254, 254, 0}, 2) && shown.Has(3, 0, {177, 177, 0}, 2));
+    CHECK(shown.Has(11, 0, {64, 64, 0}, 2));
+}
+
+// A turns the fog on. In the middle of the model half of the colour is left.
+static void Fog() {
+    ModelBuilder builder;
+    builder.materials = {MakePlain(kRed), MakePlain(kRed)};
+    builder.materials[1].hasFog = true;
+    builder.shapes = {MakeRectangle(-8, -4, -2, 4), MakeRectangle(2, -4, 8, 4)};
+    builder.meshes = {{0, 0}, {1, 1}};
+    Shown shown("fog", builder);
+    CHECK(shown.Has(-5, 0, kRed) && shown.Has(5, 0, kRed));
+    shown.Hold(SDL_SCANCODE_K, 2);
+    CHECK(shown.Has(-5, 0, kRed) && shown.Has(5, 0, {157, 33, 43}, 2));
+    shown.Hold(SDL_SCANCODE_K, 2);
+    CHECK(shown.Has(5, 0, kRed));
+}
+
+// Another file and another model than the logo
+static void Chooses() {
+    OpenDevice();
+    ModelBuilder builder;
+    builder.materials = {MakePlain(kRed)};
+    builder.shapes = {MakeRectangle(-1, -1, 1, 1)};
+    builder.meshes = {{0, 0}};
+    const fs::path files = MakeFolder("chooses", builder) / "romfs";
+    Models::Viewer viewer;
+    const std::string archive = Models::kLogoFile;
+    CHECK(viewer.Load(files, archive, "other") == "" && viewer.GetModel().name == "other");
+    CHECK(viewer.Load(files, archive, "") == "" && viewer.GetModel().name == "other"); // the first one
+    CHECK((viewer.GetNames() == std::vector<std::string>{"other", "title_logo"}));
+    CHECK(viewer.Load(files, archive, "third") == archive + " has no model with the name third");
+    CHECK(viewer.GetNames().size() == 2);
+    builder.name = "alone";
+    WriteFile(files / "alone.cmb", builder.Build());
+    CHECK(viewer.Load(files, "alone.cmb", "") == "" && viewer.GetModel().name == "alone");
+    WriteFile(files / "empty.gar", Assets::WriteArchive({}));
+    CHECK(viewer.Load(files, "empty.gar", "") == "empty.gar has no models");
+    CHECK(viewer.Load(files, "none.gar", "") == "none.gar can't be read");
+}
+
 // The Circle Pad turns the model, X and Y change its size, and Start puts it back.
 static void Turns() {
     ModelBuilder builder;
@@ -448,40 +586,49 @@ static void Refused() {
     CHECK(viewer.Load("no_such_folder") == "shaders/GzwShader.shbin can't be read");
     ModelBuilder other = builder;
     other.name = "not_the_logo";
-    CHECK(viewer.Load(MakeFolder("refused", other) / "romfs") == "actors/zelda2_mag.gar.lzs has no model of the logo");
+    CHECK(viewer.Load(MakeFolder("refused", other) / "romfs") == "actors/zelda2_mag.gar.lzs has no model with the name title_logo");
     other = builder;
-    other.materials[0].hasFog = true;
+    other.materials[0].hasDepthOffset = true;
     CHECK(viewer.Load(MakeFolder("refused", other) / "romfs") ==
-          "the model needs fog, which this program does not have");
+          "the model needs an offset to the depth, which this program does not have");
     // What the library does not have is left to it to name.
     other = builder;
     other.materials[0].stages[0].sources[0] = 0x84C3; // a procedural texture
     CHECK(viewer.Load(MakeFolder("refused", other) / "romfs") == "the model can't be drawn");
 }
 
-// The logo in the player's own copy, which IMAMURA_IMAGE names. Prints counts only.
-static void Logo() {
+// The player's own copy, which IMAMURA_IMAGE names. The checks of it print counts only.
+static Image* OpenCopy() {
     const char* path = std::getenv("IMAMURA_IMAGE");
     if (!path || !*path) {
         Skip("IMAMURA_IMAGE is not set");
     }
-    OpenDevice();
     const char* error = nullptr;
     Image* image = OpenImage(path, &error);
     CHECK(image && Assets::CheckVersion(image, Assets::kUsa11) == "");
+    return image;
+}
+
+static std::string ReadUnpacked(Image* image, int index) {
+    std::string data(GetImageFileSize(image, index), '\0'), unpacked;
+    CHECK(ReadImageFile(image, index, 0, data.data(), data.size()));
+    if (!Assets::IsPacked(data)) {
+        return data;
+    }
+    CHECK(Assets::Unpack(data, unpacked) == "");
+    return unpacked;
+}
+
+static void Logo() {
+    Image* image = OpenCopy();
+    OpenDevice();
     const fs::path folder = "local_test_logo";
     for (int i = 0; i < GetImageFileCount(image); i++) {
         const std::string name = GetImageFilePath(image, i);
         if (name != "/actors/zelda2_mag.gar.lzs" && name != "/shaders/GzwShader.shbin") {
             continue;
         }
-        std::string data(GetImageFileSize(image, i), '\0'), unpacked;
-        CHECK(ReadImageFile(image, i, 0, data.data(), data.size()));
-        if (Assets::IsPacked(data)) {
-            CHECK(Assets::Unpack(data, unpacked) == "");
-            data.swap(unpacked);
-        }
-        WriteFile(folder / name.substr(1), data);
+        WriteFile(folder / name.substr(1), ReadUnpacked(image, i));
     }
     CloseImage(image);
     Models::Viewer viewer;
@@ -511,13 +658,69 @@ static void MakeForProgram() {
     MakeFolder("program", builder);
 }
 
+// Draws every model that needs nothing that is missing, with lights and fog around it. The library has all it needs.
+static void All() {
+    Image* image = OpenCopy();
+    OpenDevice();
+    std::string shaders;
+    for (int i = 0; i < GetImageFileCount(image); i++) {
+        if (std::string_view(GetImageFilePath(image, i)) == "/shaders/GzwShader.shbin") {
+            shaders = ReadUnpacked(image, i);
+        }
+    }
+    const unsigned address = kMainMemory + 0x400000;
+    const Models::Camera camera = {Models::Move(0, 0, -200), 1, 1, 400};
+    Models::Surroundings surroundings = MakeSurroundings();
+    surroundings.fogFarthest = 400;
+    int drawn = 0, others = 0;
+    for (int i = 0; i < GetImageFileCount(image); i++) {
+        char start[4];
+        CHECK(ReadImageFile(image, i, 0, start, 4));
+        if (!Assets::IsPacked({start, 4}) && !Assets::CanHoldTextures({start, 4})) {
+            continue;
+        }
+        const std::string data = ReadUnpacked(image, i);
+        for (std::size_t at = data.find("cmb "); at != std::string::npos; at = data.find("cmb ", at + 4)) {
+            if (!Assets::Contains(data, at, 0x48) || Assets::Read32(data, at + 8) != 10) {
+                continue; // these letters are in names, too
+            }
+            const std::string_view file = std::string_view(data).substr(at, Assets::Read32(data, at + 4));
+            Model model;
+            CHECK(Assets::ReadModel(file, model) == "");
+            if (!Models::GetMissing(model).empty()) {
+                others++;
+                continue;
+            }
+            const unsigned size = static_cast<unsigned>(file.size());
+            void* memory = GetGraphicsMemory(address, size);
+            CHECK(memory);
+            std::memcpy(memory, file.data(), size);
+            FlushGraphicsMemory(address, size);
+            CommandWriter writer(kMainMemory, 0x400000);
+            CHECK(Models::WriteModel(writer, model, address, shaders, camera, surroundings));
+            const unsigned listSize = writer.Finish();
+            if (!listSize || !RunCommandList(kMainMemory, listSize) || GetMissingFeature(0)) {
+                std::fprintf(stderr, "file %d, %s: %s\n", i, model.name.c_str(),
+                             GetMissingFeature(0) ? GetMissingFeature(0) : "not drawn");
+                CHECK(false);
+            }
+            drawn++;
+        }
+    }
+    CloseImage(image);
+    std::printf("%d models drawn, %d that need more\n", drawn, others);
+    std::fflush(stdout);
+    CHECK(drawn == 1155 && others == 633);
+}
+
 int main(int argc, char** argv) {
     const TestCase cases[] = {
         {"reads", Reads},       {"damaged", Damaged},   {"commands", Commands},
         {"missing", Missing},   {"places", Places},     {"order", Order},
         {"blending", Blending}, {"sides", Sides},       {"textures", Textures},
-        {"vertex_colors", VertexColors}, {"turns", Turns}, {"refused", Refused},
-        {"make", MakeForProgram}, {"logo", Logo},
+        {"vertex_colors", VertexColors}, {"turns", Turns}, {"lights", Lights}, {"fog", Fog},
+        {"chooses", Chooses}, {"refused", Refused},
+        {"make", MakeForProgram}, {"logo", Logo}, {"all", All},
     };
     return RunCase(cases, argc, argv);
 }

@@ -176,7 +176,7 @@ static void Textures() {
 
 // Every model is read. The counts are those of docs/graphics.md.
 static void Models() {
-    int models = 0, materials = 0, shapes = 0, draws = 0, narrow = 0, moving = 0;
+    int models = 0, materials = 0, shapes = 0, draws = 0, narrow = 0, moving = 0, lit = 0, inFog = 0, curves = 0;
     Image* image = Open();
     std::string data, unpacked;
     for (int i = 0; i < GetImageFileCount(image); i++) {
@@ -205,6 +205,11 @@ static void Models() {
             models++;
             materials += static_cast<int>(model.materials.size());
             shapes += static_cast<int>(model.shapes.size());
+            curves += static_cast<int>(model.curves.size());
+            for (const Assets::Model::Material& material : model.materials) {
+                lit += material.hasPixelLighting;
+                inFog += material.hasFog;
+            }
             for (const Assets::Model::Shape& shape : model.shapes) {
                 for (const Assets::Model::Part& part : shape.parts) {
                     draws++;
@@ -217,9 +222,11 @@ static void Models() {
     CloseImage(image);
     std::printf("%d models, %d materials, %d shapes, %d draws: %d with indices of 8 bits, %d with several bones\n",
                 models, materials, shapes, draws, narrow, moving);
+    std::printf("%d materials with lighting, %d with fog, %d curves\n", lit, inFog, curves);
     std::fflush(stdout);
     CHECK(models == 1788 && materials == 8278 && shapes == 10027 && draws == 10475);
     CHECK(narrow == 8065 && moving == 1205);
+    CHECK(lit == 7895 && inFog == 6528 && curves == 753);
 }
 
 // Extracts the game, checks the folder and removes it again.

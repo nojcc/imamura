@@ -57,7 +57,38 @@ struct MadeStage {
     unsigned constant = 0;
 };
 
+// What a table of the lighting has for a material
+struct MadeTable {
+    int curve = -1;
+    unsigned input = 0x62A0;
+    float scale = 1;
+    bool isOneSided = true;
+};
+
+struct MadeLighting {
+    bool isOn = false;
+    unsigned emission = 0; // colours with red in the lowest byte
+    unsigned highlights[2] = {0xFFFFFFFF, 0xFFFFFFFF};
+    unsigned bumpTexture = 0x84C0;
+    unsigned bumpKind = 0x62C8;
+    bool findsBumpDepth = false;
+    unsigned kind = 0x62B0;
+    unsigned fresnel = 0x62C0;
+    // Hides highlights from behind, the first two tables, narrows each highlight, and the tables of the reflection
+    bool switches[6] = {};
+    MadeTable tables[6];
+};
+
+// A point of a curve, and how steep it is on both sides
+struct MadeKey {
+    int place;
+    float value;
+    float before;
+    float after;
+};
+
 struct MadeMaterial {
+    MadeLighting lighting;
     unsigned diffuse = 0xFFFFFFFF; // red in the lowest byte
     std::vector<MadeTextureUse> textures;
     std::vector<MadeStage> stages = {{}};
@@ -81,6 +112,7 @@ struct ModelBuilder {
     std::string name = "title_logo";
     std::vector<MadeBone> bones = {{}};
     std::vector<MadeTexture> textures;
+    std::vector<std::vector<MadeKey>> curves;
     std::vector<MadeMaterial> materials;
     std::vector<MadeShape> shapes;
     std::vector<MadeMesh> meshes;
@@ -93,6 +125,7 @@ struct ModelBuilder {
         file.Put32(0x44, 0);
         AddBones(file);
         AddMaterials(file);
+        AddCurves(file);
         AddTextures(file);
         AddMeshes(file);
         file.Align(0x80);
@@ -135,6 +168,47 @@ private:
         }
     }
 
+    void AddCurves(Bytes& file) const {
+        const std::size_t block = Start(file, 0x38, "luts");
+        file.Put32(block + 8, curves.size());
+        file.Put32(block + 12 + 4 * curves.size(), 0);
+        for (std::size_t i = 0; i < curves.size(); i++) {
+            const std::size_t curve = file.Size();
+            file.Put32(block + 0x10 + 4 * i, curve - block);
+            file.Put16(curve, 2);
+            file.Put16(curve + 2, static_cast<unsigned>(curves[i].size()));
+            file.Put32(curve + 12, 0);
+            for (const MadeKey& key : curves[i]) {
+                const std::size_t entry = file.Size();
+                file.Put32(entry, static_cast<unsigned>(key.place));
+                PutFloat(file, entry + 4, key.value);
+                PutFloat(file, entry + 8, key.before);
+                PutFloat(file, entry + 12, key.after);
+            }
+        }
+    }
+
+    static void AddLighting(Bytes& file, std::size_t entry, const MadeLighting& lighting) {
+        file.Put(entry, lighting.isOn, 1);
+        file.Put32(entry + 0xA0, lighting.emission);
+        file.Put32(entry + 0xAC, lighting.highlights[0]);
+        file.Put32(entry + 0xB0, lighting.highlights[1]);
+        file.Put16(entry + 0xDC, lighting.bumpTexture);
+        file.Put16(entry + 0xDE, lighting.bumpKind);
+        file.Put(entry + 0xE0, !lighting.findsBumpDepth, 1);
+        file.Put16(entry + 0xE4, lighting.kind);
+        file.Put16(entry + 0xE8, lighting.fresnel);
+        for (int i = 0; i < 6; i++) {
+            file.Put(entry + 0xEA + i, lighting.switches[i], 1);
+            const MadeTable& table = lighting.tables[i];
+            const std::size_t use = entry + 0xF0 + 8 * i;
+            file.Put(use, table.isOneSided, 1);
+            file.Put(use + 1, table.curve & 0xFF, 1);
+            file.Put16(use + 2, table.input);
+            PutFloat(file, use + 4, table.scale);
+        }
+    }
+
     void AddMaterials(Bytes& file) const {
         const std::size_t block = Start(file, 0x2C, "mats");
         file.Put32(block + 8, materials.size());
@@ -143,6 +217,7 @@ private:
             const MadeMaterial& material = materials[i];
             const std::size_t entry = block + 12 + 0x16C * i;
             file.Put32(entry + 0x168, 0);
+            AddLighting(file, entry, material.lighting);
             file.Put(entry + 1, material.hasVertexLighting, 1);
             file.Put(entry + 2, material.hasFog, 1);
             file.Put(entry + 4, material.sides, 1);
@@ -321,12 +396,14 @@ private:
 };
 
 // A vertex program that takes what the game's one takes from the same registers, but only what the tests need: a bone,
-// the camera, a colour and the coordinates of the first texture.
+// the camera, a colour and the coordinates of the first texture. Everything faces the viewer.
 inline std::string BuildModelShader() {
     ShaderBuilder builder;
     builder.AddOutput(0, 0, 0xF);
     builder.AddOutput(2, 1, 0xF);
     builder.AddOutput(3, 2, 0x3);
+    builder.AddOutput(1, 3, 0xF);
+    builder.AddOutput(8, 4, 0x7);
     builder.SetConstant(93, 0, 0x3F0000, 0x400000, 0x408000); // 0, 1, 2, 3
     const auto transform = [&](int target, int first, int source) {
         const char* parts[] = {"x", "y", "z"};
@@ -343,6 +420,8 @@ inline std::string BuildModelShader() {
     for (int i = 0; i < 4; i++) {
         builder.Add(kDot4, Output(0, parts[i]), Constant(i), Temporary(2));
     }
+    builder.Add(kMove, Output(3), Constant(93, "xxxy"));
+    builder.Add(kMove, Output(4), -Temporary(2));
     const int branch = builder.GetPosition();
     builder.AddFlowNumber(kIfSwitch, 5, 0);
     builder.Add(kMultiply, Output(1), Constant(90, "z"), Input(3));

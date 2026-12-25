@@ -1,4 +1,4 @@
-// Shows the logo of the title screen on the top screen, turned with the Circle Pad.
+// Shows one of the game's models on the top screen, turned with the Circle Pad.
 #pragma once
 
 #include <filesystem>
@@ -10,17 +10,25 @@
 
 namespace Models {
 
+inline constexpr char kLogoFile[] = "actors/zelda2_mag.gar.lzs";
+inline constexpr char kLogoName[] = "title_logo";
+
 class Viewer {
   public:
-    // Reads the model and the vertex program from the folder with the game's files, and draws the first picture. Needs
+    // Reads a model and the vertex program from the folder with the game's files, and draws the first picture. The file
+    // is an archive with the model or the model itself, and without a name its first one is taken. Needs
     // Imamura::OpenGraphics. Returns why it failed, or an empty string.
-    std::string Load(const std::filesystem::path& files);
+    std::string Load(const std::filesystem::path& files, const std::string& file = kLogoFile,
+                     const std::string& name = kLogoName);
 
     // Does what the buttons ask for, and shows the model. False, with the reason on the error output, when it can't be
     // drawn. Meant to be called once a frame.
     bool RunFrame();
 
     const Assets::Model& GetModel() const { return model; }
+
+    // The names of all models in the file, also when Load did not find the one it was to show
+    const std::vector<std::string>& GetNames() const { return names; }
 
     // The picture of the top screen, 4 bytes a pixel
     const std::vector<unsigned char>& GetPixels() const { return pixels; }
@@ -29,9 +37,11 @@ class Viewer {
     void FindSize(std::string_view data);
     void ReadInput();
     Camera GetCamera() const;
+    Surroundings GetSurroundings() const;
     bool Draw();
 
     Assets::Model model;
+    std::vector<std::string> names;
     std::string shaders;
     std::vector<unsigned char> pixels;
 
@@ -42,6 +52,7 @@ class Viewer {
     float turnRight = 0;
     float turnUp = 0;
     float zoom = 1;
+    bool hasFog = false;
 };
 
 } // namespace Models
