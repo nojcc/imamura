@@ -113,6 +113,10 @@ game calls, the part of the library it belongs to, the library function that pro
 it does. A function that has nothing to do on a computer has an answer there instead, which it always gives. One that
 nothing provides yet gets a stand-in, which records the call. The build fails when a function is missing from the table.
 
+Some of them are not the library's to provide. The parts of Nintendo's library that play sound and open files are above
+the requests libimamura answers, so their code is to come from mm3d-decomp. The `owner` column marks them, and the build
+fails when one of them is given a provider, an answer or a function here.
+
 The game's code reaches the library through `src/bindings/game_calls.cpp`, which has a function for each 3DS function
 that is provided or answered, under its address. A few need nothing of the 3DS, and the game's own code for them in
 mm3d-decomp is used. The build takes the names from mm3d-decomp, so they follow it when it renames one.
@@ -121,7 +125,7 @@ mm3d-decomp is used. The build takes the names from mm3d-decomp, so they follow 
 python3 tools/bindings.py
 ```
 
-prints how many functions are provided, answered or only recorded.
+prints how many functions are provided, answered, only recorded or left to mm3d-decomp.
 
 ## Layout
 

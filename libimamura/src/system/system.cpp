@@ -58,4 +58,8 @@ Language GetLanguage(const Language* choices, int count) {
     return result;
 }
 
+bool HasHeadphones() {
+    return false;
+}
+
 } // namespace Imamura

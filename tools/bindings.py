@@ -5,6 +5,9 @@ docs/3ds_functions.csv lists the functions. src/bindings/functions.csv says whic
 and which library function provides it. One that has nothing to do on this system has an answer there instead, which it
 always gives. Any other gets a stand-in that records the call, unless mm3d-decomp has code for it.
 
+One whose owner is mm3d-decomp is above the requests libimamura answers, so its code is to come from there. It cannot
+have a provider, an answer or a function in game_calls.cpp.
+
 src/bindings/game_calls.cpp has the functions the game's code is linked with, each under its address. The names come
 from mm3d-decomp when the program is built, so they follow it when it renames a function.
 """
@@ -24,6 +27,7 @@ GAME_CALLS = ROOT / "src/bindings/game_calls.cpp"
 DECOMP = ROOT / "mm3d-decomp/config/us/functions.csv"
 MATCHED = ROOT / "mm3d-decomp/config/us/matched.csv"
 SYMBOLS = ROOT / "mm3d-decomp/symbols/functions.csv"
+DECOMP_NAME = "mm3d-decomp"
 PIECES = {"os", "time", "video", "input", "audio", "system", "file", "graphics", "movie", "unassigned"}
 
 
@@ -62,6 +66,9 @@ def check_game_calls(bindings, game_calls, matched):
     """Returns the functions with a provider or an answer that game_calls.cpp should define and does not, and the other
     way round."""
     problems = [f"0x{a:06X} is defined twice" for a, n in collections.Counter(game_calls).items() if n > 1]
+    owned = {int(b["address"], 16) for b in bindings if b["owner"]}
+    problems += [f"0x{a:06X} is defined but comes from mm3d-decomp" for a in game_calls if a in owned]
+    game_calls = [a for a in game_calls if a not in owned]
     provided = {int(b["address"], 16): b for b in bindings if b["provider"] or b["answer"]}
     problems += [f"0x{a:06X} is defined but has no provider or answer" for a in game_calls if a not in provided]
     for address, binding in provided.items():
@@ -94,6 +101,10 @@ def check(called, bindings, functions):
             problems.append(f"{name} has a malformed provider: {binding['provider']}")
         if binding["provider"] and binding["answer"]:
             problems.append(f"{name} has both a provider and an answer")
+        if binding["owner"] not in ("", DECOMP_NAME):
+            problems.append(f"{name} has an unknown owner: {binding['owner']}")
+        if binding["owner"] and (binding["provider"] or binding["answer"]):
+            problems.append(f"{name} comes from {binding['owner']}, so it cannot have a provider or an answer")
         if bool(binding["provider"] or binding["answer"]) != bool(binding["source"]):
             problems.append(f"{name} needs both a provider or answer and the source of its behaviour, or neither")
     if [int(b["address"], 16) for b in bindings] != sorted(int(b["address"], 16) for b in bindings):
@@ -133,12 +144,13 @@ def generate_stand_ins(bindings, game_calls, matched, symbols):
 
 
 def summarise(called, bindings, game_calls):
-    kinds = ("Provided", "Answered", "Stand-in", "Total")
+    kinds = ("Provided", "Answered", "Stand-in", "Decomp", "Total")
     counts = collections.defaultdict(collections.Counter)
     calls = collections.Counter()
     for binding in bindings:
         function = called.get(int(binding["address"], 16))
-        kind = "Provided" if binding["provider"] else "Answered" if binding["answer"] else "Stand-in"
+        kind = ("Provided" if binding["provider"] else "Answered" if binding["answer"] else
+                "Decomp" if binding["owner"] else "Stand-in")
         calls[kind] += int(function["calls_from_game"]) if function else 0
         for piece in (binding["piece"], "All"):
             counts[piece].update((kind, "Total"))

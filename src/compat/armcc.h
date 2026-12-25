@@ -29,13 +29,15 @@ __attribute__((noinline, unused)) static unsigned int __current_pc(void) {
 
 // __svc(number) declares a function whose call is that 3DS system call. Here the declared function is another name for
 // the one in compat/system_calls.cpp that does the same with libimamura. Only the numbers the
-// game's code declares this way are here, so a new one is a compile error.
+// game's matched code declares this way and the two its sound driver needs are here, so a new one is a compile error.
 //
 // A reference made this way does not take a file out of a static library, so system_calls.cpp has to be linked as an
 // object file.
 #define __svc(number) IMAMURA_SYSTEM_CALL_##number
+#define IMAMURA_SYSTEM_CALL_0x18 static __attribute__((weakref("Imamura_SignalEvent")))
 #define IMAMURA_SYSTEM_CALL_0x19 static __attribute__((weakref("Imamura_ClearEvent")))
 #define IMAMURA_SYSTEM_CALL_0x23 static __attribute__((weakref("Imamura_CloseHandle")))
+#define IMAMURA_SYSTEM_CALL_0x24 static __attribute__((weakref("Imamura_WaitSynchronization")))
 #define IMAMURA_SYSTEM_CALL_0x32 static __attribute__((weakref("Imamura_SendSyncRequest")))
 
 #endif

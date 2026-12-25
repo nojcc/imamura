@@ -8,7 +8,8 @@ How libimamura takes the place of the 3DS's save memory and of its sound chip. T
 - On the 3DS, a program reaches both through **requests** to a service: small functions such as `FSFILE_Write` or
   `DSP_LoadComponent`, each of which sends one message. libimamura answers these requests.
 - Everything above them comes from mm3d-decomp: the game's own code and the parts of Nintendo's library in it. The port
-  does not write those again.
+  does not write those again. `src/bindings/functions.csv` marks the 26 functions for sound and the 4 for files that the
+  game calls there, and the build refuses a replacement for one.
 - One level lower is the system call that carries every message. It cannot be used, because a message holds addresses in
   32 bits and half of a 64-bit pointer would be lost before it arrives.
 
@@ -16,6 +17,9 @@ How libimamura takes the place of the 3DS's save memory and of its sound chip. T
 
 - The folder for save data, `imamura/save.h` in libimamura.
 - The requests for it, `imamura/file_requests.h`.
+- What the game's sound driver needs besides its requests: the system calls that signal an event (`0x18`) and wait for one
+  (`0x24`), in `src/compat`, and whether headphones are in use (`HasHeadphones`). The 3DS keeps that in memory all
+  programs can read. SDL cannot tell, so the answer is always no.
 
 Nothing of the game uses it yet, because the functions between are not matched. Nothing answers the requests to the sound
 chip yet: libimamura plays silence or a test tone.

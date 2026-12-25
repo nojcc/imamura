@@ -25,6 +25,10 @@ enum Language {
 // takes the place of the system's list.
 Language GetLanguage(const Language* choices, int count);
 
+// What the byte at 0x1FF810C0 of the 3DS's shared memory says. SDL cannot tell whether headphones are in use, so this is
+// always false. The sound chip only needs it for surround sound.
+bool HasHeadphones();
+
 } // namespace Imamura
 
 #endif

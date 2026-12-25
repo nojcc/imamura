@@ -15,8 +15,12 @@ const int kInvalidEnumValue = static_cast<int>(0xD8E007ED);
 } // namespace SystemCalls
 
 extern "C" {
+int Imamura_SignalEvent(unsigned int handle); // 0x18
 int Imamura_ClearEvent(unsigned int handle);  // 0x19
 int Imamura_CloseHandle(unsigned int handle); // 0x23
+// 0x24 waits until an event is signalled or a thread has ended. The time is in nanoseconds; -1 is for ever, and 0 only
+// looks.
+int Imamura_WaitSynchronization(unsigned int handle, long long timeout);
 // 0x32 sends a command to a 3DS service. There are none here, so no handle is a session with one.
 int Imamura_SendSyncRequest(unsigned int session);
 }

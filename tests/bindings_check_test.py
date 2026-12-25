@@ -12,7 +12,7 @@ import bindings
 
 
 def binding(address, **values):
-    row = dict.fromkeys(("provider", "answer", "source", "unlisted", "unbound"), "")
+    row = dict.fromkeys(("provider", "answer", "source", "unlisted", "unbound", "owner"), "")
     return {"address": f"{address:08x}", "piece": "os", **row, **values}
 
 
@@ -28,6 +28,7 @@ class Check(unittest.TestCase):
         self.assertEqual(self.problems(binding(0x100), binding(0x200), binding(0x300, unlisted="does something")), [])
         self.assertEqual(self.problems(binding(0x100, provider="Sleep", source="3dbrew"), binding(0x200)), [])
         self.assertEqual(self.problems(binding(0x100, answer="0", source="3dbrew"), binding(0x200)), [])
+        self.assertEqual(self.problems(binding(0x100), binding(0x200, owner="mm3d-decomp")), [])
 
     def test_mistakes(self):
         first, second = binding(0x100), binding(0x200)
@@ -42,6 +43,10 @@ class Check(unittest.TestCase):
             "needs both": [first, binding(0x200, provider="Sleep")],
             "answer and the source": [first, binding(0x200, answer="0")],
             "has both": [first, binding(0x200, provider="Sleep", answer="0", source="3dbrew")],
+            "unknown owner": [first, binding(0x200, owner="somebody")],
+            "cannot have a provider": [
+                first, binding(0x200, provider="Sleep", source="3dbrew", owner="mm3d-decomp")],
+            "or an answer": [first, binding(0x200, answer="0", source="3dbrew", owner="mm3d-decomp")],
             "not sorted": [second, first],
         }.items():
             with self.subTest(expected):
@@ -62,6 +67,7 @@ class Check(unittest.TestCase):
             "has no provider": ([binding(0x100)], [0x100], set()),
             "not defined": ([binding(0x100, answer="0", source="3dbrew")], [], set()),
             "must be empty": ([unbound], [0x100], set()),
+            "comes from mm3d-decomp": ([binding(0x100, owner="mm3d-decomp")], [0x100], set()),
             "say why not": ([provided], [], set()),
         }.items():
             with self.subTest(expected):
@@ -82,12 +88,13 @@ class Check(unittest.TestCase):
         rows = [
             binding(0x100, provider="Sleep"), binding(0x200, answer="0"), binding(0x300), binding(0x400, answer="0"),
             binding(0x500, provider="Sleep", unbound="a reason", unlisted="does something"),
+            binding(0x600, owner="mm3d-decomp", unlisted="does something"),
         ]
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             bindings.summarise(called, rows, [0x100, 0x200])
         lines = output.getvalue().splitlines()
-        self.assertEqual(lines[1].split(), ["os", "2", "2", "1", "5"])
+        self.assertEqual(lines[1].split(), ["os", "2", "2", "1", "1", "6"])
         self.assertIn("from 7 of 10 places", lines[-2])
         self.assertIn("can call 2 of them and has its own code for 1; 1 are not bound", lines[-1])
 
