@@ -245,15 +245,15 @@ in the history. The builders write their magics from code, so there is no except
 | shaders | libctru's `shbin.h` |
 | the game's formats | the game's code and mm3d-decomp |
 
-Three things to decide or to know:
+Three things to know:
 
 - **Compression.** mm3d-decomp's note on `LzS\1` credits an outside project, Scarlet, and says the game's own decoder
   was not found. It is at `0x5E2A18`, and it does what the note describes, so this design relies on the game's code
   alone.
 - **Models.** mm3d-decomp's notes on `cmb` take part of the layout from noclip.website. Nothing on this page needs it,
-  because models are copied whole. Reading them will, and those fields should then be confirmed in the game's code.
-- **Hint videos.** None of the sources above describes `.moflex`. The choices are to read the game's own decoder, or to
-  approve another source, FFmpeg for example. The videos can wait: only the hint movies use them.
+  because models are copied whole.
+- **Hint videos.** None of the sources above describes `.moflex`, so the videos are copied and not decoded. Only the
+  hint movies use them.
 
 ## Not covered
 
