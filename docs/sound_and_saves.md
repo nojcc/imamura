@@ -21,10 +21,11 @@ How libimamura takes the place of the 3DS's save memory and of its sound chip. T
   (`0x24`), in `src/compat`, and whether headphones are in use (`HasHeadphones`). The 3DS keeps that in memory all
   programs can read. SDL cannot tell, so the answer is always no.
 - What the sound chip does with sound, in `libimamura/src/audio`: the voices with their samples, speed and filters, and
-  the mixer. Nothing starts them yet.
+  the mixer.
+- The requests to the sound chip, `imamura/sound_requests.h`, and the memory it shares with the program.
 
-Nothing of the game uses any of this yet, because the functions between are not matched. Nothing answers the requests to the sound
-chip yet: libimamura plays silence or a test tone.
+Nothing of the game uses any of this yet, because the functions between are not matched. Until a program loads the sound
+chip, libimamura plays silence or a test tone.
 
 ## Sound
 
@@ -38,7 +39,8 @@ slower. Between two samples the chip can follow a curve through four, follow a l
 It is always two samples late, because the curve needs one sample ahead of the place it is at.
 
 The curve is made of 1,536 numbers that are in the chip's program. The program is part of the game, so they are not in
-this repository: libimamura is to read them from the program that the game loads. The tests use made-up ones.
+this repository: libimamura finds them in the program that the game loads, by what they look like, and follows lines if
+there are none. The tests use made-up ones.
 
 ### Voices
 
@@ -65,8 +67,44 @@ right ones instead, as the chip does in its stereo mode. The chip's own setting 
 the game turns on, presses loud sounds together where they would be cut off. It can differ from the chip in the last
 places of a number, because the order of the roundings is libimamura's own.
 
+### Requests to the chip
+
+The game's sound driver starts the chip like this, and libctru's does the same:
+
+1. `dspInit`, then `DSP_LoadComponent` with the chip's program. libimamura does not run it. It only takes the curves.
+2. `DSP_RegisterInterruptEvents` names an event the chip signals, and `DSP_GetSemaphoreHandle` gives one for the program to
+   signal.
+3. `DSP_WriteProcessPipe` sends the command to start. The answer, read with `DSP_ReadPipeIfPossible`, is where 15 blocks of
+   shared memory are, and `DSP_ConvertProcessAddressFromDspDram` turns each into a pointer.
+
+After that they take turns. There are two regions of shared memory. The program writes its settings to one, with a count
+that goes up by one, and signals. The chip makes a block, reads the region with the higher count, writes to the other what
+the voices are doing and what they sent to the effects, and signals. Every setting has a bit that says it changed, which
+the chip clears.
+
+| Request | What it does here |
+|---|---|
+| `DSP_LoadComponent`, `DSP_UnloadComponent` | starts and ends the chip's thread |
+| `DSP_WriteProcessPipe` | takes the commands to start, stop, sleep and wake |
+| `DSP_RecvDataIsReady`, `DSP_RecvData` | say when a command to stop or sleep is done: 2 or 3 blocks after its last one |
+| `DSP_SetSemaphoreMask`, `DSP_SetSemaphore`, `DSP_FlushDataCache`, `ForceHeadphoneOut` | nothing, and succeed |
+
+### Time
+
+The chip has a thread of the host. It keeps 8 blocks ready, about 39 ms, and makes the next one when the sound device has
+taken one and the program has signalled. Without a device it follows the clock, so that the program goes on as usual.
+
+A program can be late, because only one of its threads runs at a time. The chip then waits until 2 blocks are left. After
+that it goes on without the program: the voices play as they were set, and the effects the program makes are silent. The
+3DS's chip never waits, but it also does not need to keep blocks ready.
+
+A command to sleep keeps everything in the chip, so nothing is lost if a program does not put the memory back that it
+saved. The 3DS forgets some settings, which a program then sends again.
+
 ### Tests
 
+- **The requests:** a small driver starts the chip in the game's order, uses each setting, and stops it. Most of it runs
+  block by block. Two tests run the thread, with the clock and with SDL's device that plays nothing.
 - **Voices and the mixer:** looping, the queue, every setting at the moment it counts, the exact samples at the borders
   between buffers, both filters, loud sounds, and buffers that are not in memory.
 - **Samples** of each kind that were worked out by hand, with the largest and smallest numbers, and rates from 0 to not a
@@ -174,6 +212,7 @@ None of these needs a file of the game, and each works in a folder inside the bu
 | what the game does | the game's code and mm3d-decomp |
 | commits, flags and names of the requests | libctru |
 | the kinds of samples, and how they are decoded and played at another speed | libctru and the behaviour of Azahar |
+| the requests, the shared memory and the commands | the game's code, libctru and the behaviour of Azahar |
 | voices, volumes, filters and the mixer | libctru and the behaviour of Azahar |
 | which filters the game uses | the game's code and its sequences |
 | the files that hold them | the game's files |

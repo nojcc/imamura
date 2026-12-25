@@ -22,8 +22,10 @@ endif()
 
 add_library(libimamura STATIC
     src/audio/audio.cpp
+    src/audio/chip.cpp
     src/audio/filter.cpp
     src/audio/mixer.cpp
+    src/audio/requests.cpp
     src/audio/resampler.cpp
     src/audio/samples.cpp
     src/audio/voice.cpp

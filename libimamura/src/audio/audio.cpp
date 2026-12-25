@@ -24,6 +24,7 @@ constexpr SDL_AudioSpec kFormat{SDL_AUDIO_S16, 2, kSoundRate};
 
 SDL_AudioDeviceID device = 0;
 SDL_AudioStream* stream = nullptr;
+std::atomic<bool> isOpen{false}; // the same for other threads
 
 // Held while the source runs. It is never destroyed, because a program may end while the sound still plays.
 std::mutex& mutex = *new std::mutex;
@@ -79,6 +80,10 @@ SDL_AudioStream* Audio::CreateStream() {
     return created;
 }
 
+bool Audio::IsOpen() {
+    return isOpen;
+}
+
 bool OpenSound() {
     if (stream) {
         return true;
@@ -95,10 +100,12 @@ bool OpenSound() {
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
         return false;
     }
+    isOpen = true;
     return true;
 }
 
 void CloseSound() {
+    isOpen = false;
     const bool wasOpen = stream && SDL_GetAudioStreamDevice(stream);
     SDL_DestroyAudioStream(stream);
     SDL_CloseAudioDevice(device);

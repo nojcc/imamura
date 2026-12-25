@@ -20,6 +20,7 @@ A library that stands in for the Nintendo 3DS, so that code written for it can r
 | `imamura/save.h` | a program's save data in a folder, where a commit replaces a file in one go |
 | `imamura/file_requests.h` | the 3DS's requests for save data, answered with `imamura/save.h` |
 | `imamura/audio.h` | sound output, in blocks of the size and rate the 3DS's sound processor uses |
+| `imamura/sound_requests.h` | the requests to the 3DS's sound chip, which play voices |
 | `imamura/record.h` | stand-ins that record the calls to console functions nothing provides yet |
 
 The public headers use only the compiler's own types and include no system header, so they can be used next to code that

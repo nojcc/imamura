@@ -137,8 +137,8 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 0013c4bc,input,,the error for no connection: there is no Circle Pad Pro,the function's code,,,
 0013c6ac,os,InitLock,,mm3d-decomp docs/sdk.md,sets up a lock,,
 0013c784,system,GetLanguage,,the function's code,,,
-0013c860,audio,,,,,,
-0013c92c,audio,,,,,,
+0013c860,audio,dspInit,,libctru,,it keeps the session that the game's other requests use,
+0013c92c,audio,DSP_LoadComponent,,libctru,,it takes the program from a fixed place in the game,
 0013caf0,system,StopWithReport,,"the function's code and Azahar, for the levels of results",,,
 0013d340,audio,,,,,,mm3d-decomp
 0013d3f8,audio,,,,,,mm3d-decomp
@@ -235,7 +235,7 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 001938f0,audio,,,,,,mm3d-decomp
 00193954,system,,"0, for success: there are no services",the function's code and libctru srv.h,,,
 0019410c,os,,"its own code, which needs nothing of the 3DS",the function's code,,,
-001b4448,audio,,,,,,
+001b4448,audio,DSP_FlushDataCache,,libctru,,it takes the session that 0x13C860 keeps,
 001bde88,graphics,,,,,,
 001bed60,os,NewEvent,,3dbrew SVC,,,
 001c1254,os,,nothing: no memory is shared with another program,the function's code,,,

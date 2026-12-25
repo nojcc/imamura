@@ -8,4 +8,7 @@ namespace Imamura::Audio {
 // Makes blocks as they are asked for. The caller destroys it.
 SDL_AudioStream* CreateStream();
 
+// Whether a device takes the blocks.
+bool IsOpen();
+
 } // namespace Imamura::Audio

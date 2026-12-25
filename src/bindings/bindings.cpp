@@ -8,6 +8,7 @@
 #include "imamura/input.h"
 #include "imamura/os.h"
 #include "imamura/record.h"
+#include "imamura/sound_requests.h"
 #include "imamura/system.h"
 #include "imamura/video.h"
 
