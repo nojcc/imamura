@@ -50,10 +50,10 @@ if(IMAMURA_PROGRAM)
         "does not hold the game's files.*imamura_extract --output \"no_such_folder\" IMAGE")
 endif()
 
-# What reads the game's own formats, and the programs that read the player's copy and show its textures and its logo.
+# What reads the game's own formats, and the programs that read the player's copy, show it and play it.
 add_library(assets STATIC src/assets/archive.cpp src/assets/compression.cpp src/assets/extract.cpp
-    src/assets/material_animation.cpp src/assets/model.cpp src/assets/scene.cpp src/assets/textures.cpp
-    src/assets/version.cpp src/assets/vertex_colors.cpp)
+    src/assets/material_animation.cpp src/assets/model.cpp src/assets/scene.cpp src/assets/stream.cpp
+    src/assets/textures.cpp src/assets/version.cpp src/assets/vertex_colors.cpp)
 target_include_directories(assets PUBLIC src)
 target_link_libraries(assets PUBLIC libimamura)
 add_executable(imamura_extract src/extract/main.cpp)
@@ -75,7 +75,12 @@ add_library(scenes STATIC src/scenes/animation.cpp src/scenes/light.cpp src/scen
 target_link_libraries(scenes PUBLIC models drawing)
 add_executable(imamura_scenes src/scenes/main.cpp)
 target_link_libraries(imamura_scenes PRIVATE scenes)
-foreach(target assets drawing viewer models scenes imamura_extract imamura_textures imamura_models imamura_scenes)
+add_library(sounds STATIC src/sounds/player.cpp src/sounds/playlist.cpp src/sounds/viewer.cpp)
+target_link_libraries(sounds PUBLIC assets drawing)
+add_executable(imamura_sounds src/sounds/main.cpp)
+target_link_libraries(imamura_sounds PRIVATE sounds)
+foreach(target assets drawing viewer models scenes sounds imamura_extract imamura_textures imamura_models
+        imamura_scenes imamura_sounds)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4)
     else()
@@ -140,6 +145,7 @@ add_subdirectory(tests/assets)
 add_subdirectory(tests/game)
 add_subdirectory(tests/models)
 add_subdirectory(tests/scenes)
+add_subdirectory(tests/sounds)
 add_subdirectory(tests/viewer)
 
 add_test(NAME bindings_check

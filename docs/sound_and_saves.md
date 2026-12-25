@@ -22,7 +22,9 @@ How libimamura takes the place of the 3DS's save memory and of its sound chip. T
   programs can read. SDL cannot tell, so the answer is always no.
 - What the sound chip does with sound, in `libimamura/src/audio`: the voices with their samples, speed and filters, and
   the mixer.
-- The requests to the sound chip, `imamura/sound_requests.h`, and the memory it shares with the program.
+- The requests to the sound chip, `imamura/sound_requests.h`, and the memory it shares with the program,
+  `imamura/sound_memory.h`.
+- `imamura_sounds`, a program that plays the game's recorded music with those requests.
 
 Nothing of the game uses any of this yet, because the functions between are not matched. Until a program loads the sound
 chip, libimamura plays silence or a test tone.
@@ -109,8 +111,55 @@ that it goes on without the program: the voices play as they were set, and the e
 A command to sleep keeps everything in the chip, so nothing is lost if a program does not put the memory back that it
 saved. The 3DS forgets some settings, which a program then sends again.
 
+### The recorded music
+
+The 137 streams are CSTM files in `/sound/streaming/stream`. `src/assets/stream.h` reads them. A stream is cut into blocks
+of 8,192 bytes for each channel, which are 14,336 samples or a little less than half a second at 32,000 a second. In the
+file, a block of every channel comes after the other. 74 of the streams loop, always to the start of a block.
+
+The game's own code for streams (`0x5D6350`, `0x5D6BF8`, `0x1CC588`) loads one block of all channels at a time and puts it
+in the queues of its voices, one voice for each channel. After the last block, which is shorter, comes the one the loop
+starts with. Only the first buffer and the first of the loop bring the decoder's state with them; the others go on with the
+one the voice has.
+
+`imamura_sounds` does the same with the same requests. Like the game's code it reads a stream block by block while it
+plays. Only what it says to the chip is its own, in `src/sounds/player.h`:
+
+```bash
+./build/imamura_sounds clock_tower
+```
+
+| Key | What it does |
+|---|---|
+| Up, Down | the stream before or after |
+| Left, Right | 10 streams back or further |
+| Touch (the mouse) | the stream in the list |
+| K | pauses and goes on; plays a stream that is at its end again |
+| J | goes to four seconds before the end, where a stream that loops goes back |
+| U | goes to the start |
+
+J goes to the start of the block that place is in, so it is up to half a second earlier. The upper screen shows the name,
+the time, the sample rate, where the stream loops to and how often it has. A **gap** is counted when a voice had no next
+buffer in time. `--list` prints all streams, `--game FOLDER` names another folder, and `--frames COUNT` ends the program
+after so many frames.
+
+What differs from the game:
+
+- **Between two samples** the chip follows lines and not the curve. The curve is in the game's program, which is not
+  among the files `imamura_extract` copies.
+- **How loud** each stream is, and on which side its channels are, stands in the archive `JokerStreaming.bcsar`, which the
+  program does not read. It plays all of them equally loud, and takes the channels as pairs of left and right. If their
+  number is odd, the first is in the middle. The archive says the same of the two streams with more than two channels, but
+  gives their parts different volumes. Those two play at half the volume, so that their parts together are not too loud.
+- **How many blocks are loaded ahead** was not found in the game's code. Here it is four, which is the whole queue.
+- **Soft clipping and the reverb** are off.
+
 ### Tests
 
+- **Streams:** made-up ones with 1, 2, 3, 7 and 8 channels, whose samples are known. Each is played through the requests and
+  compared with what is heard, sample by sample, across every buffer and loop. Others pause, jump, change to another stream,
+  have too short blocks, become shorter while they play, or are damaged: cut off at every length, and with every byte before
+  the samples changed.
 - **The requests:** a small driver starts the chip in the game's order, uses each setting, and stops it. Most of it runs
   block by block. Two tests run the thread, with the clock and with SDL's device that plays nothing.
 - **The reverb:** a single sample, whose echoes were worked out by hand for each part.
@@ -120,7 +169,9 @@ saved. The 3DS forgets some settings, which a program then sends again.
   number.
 - **On a machine with the game,** a test labelled `local` decodes every sound. Sounds that loop keep the decoder's state
   at the place they loop to: all 305 of these are the same as here, to the last bit. A stream also keeps two samples of
-  every block. They are of the recording from before it was packed, so those are only compared roughly.
+  every block. They are of the recording from before it was packed, so those are only compared roughly. Another plays all
+  137 streams through the requests, without a sound device and much faster than they last: 2 hours and 15 minutes with
+  18,133 changes of the buffer, and no gap.
 
 ## Save data
 

@@ -94,6 +94,19 @@ The names are those of the files in `scenes`. Many scenes look different by the 
 The sky, the sun and the moon go by the day and the time, and water flows as in the game, but nobody is there.
 [docs/scenes.md](docs/scenes.md) says what else is missing and how the game chooses the light.
 
+## Listening to the recorded music
+
+`imamura_sounds` plays the game's recorded music through libimamura's sound chip. The arrow keys go to other streams, K
+pauses, and J goes to four seconds before the end, to hear how a stream loops. A name, or part of one, starts at the
+first stream that has it:
+
+```bash
+./build/imamura_sounds clock_tower
+```
+
+`--list` prints the streams. The program has no way to save a sound. [docs/sound_and_saves.md](docs/sound_and_saves.md)
+says how it plays them and what differs from the 3DS.
+
 ## How much of the decompilation compiles
 
 `tools/compile_report.py` compiles the decompilation's matched code for 64-bit ARM and prints how much of it compiles,
@@ -139,6 +152,7 @@ prints how many functions are provided, answered, only recorded or left to mm3d-
 | `src/viewer/` | the program that shows the textures in it |
 | `src/models/` | writes the command lists for the game's models, and the program that shows one |
 | `src/scenes/` | chooses the light of the game's scenes and what moves in them, and the program that shows one |
+| `src/sounds/` | plays the game's recorded music on the sound chip, and the program for it |
 | `src/drawing/` | text and frames for the programs' lower screen |
 | `src/bindings/` | joins the game's functions to libimamura |
 | `src/compat/` | what the decompilation needs from its original compiler, for clang and GCC |

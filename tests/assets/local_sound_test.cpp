@@ -7,9 +7,11 @@
 #include <cstdlib>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "assets/bytes.h"
 #include "assets/extract.h"
+#include "assets/stream.h"
 #include "assets/version.h"
 #include "audio/samples.h"
 #include "imamura/file.h"
@@ -33,23 +35,8 @@ static const unsigned char* AsBytes(std::string_view data) {
     return reinterpret_cast<const unsigned char*>(data.data());
 }
 
-struct Adpcm {
-    short coefficients[16];
-    AdpcmState start;
-    AdpcmState loop;
-};
-
-// Both kinds of file keep a channel's numbers in the same form: the coefficients, then the state at the start and at
-// the loop, each after the first byte of its group.
-static Adpcm ReadAdpcmInfo(const CheckedBytes& file, std::size_t offset) {
-    const auto get = [&](std::size_t index) { return static_cast<short>(file.GetSigned16(offset + index * 2)); };
-    Adpcm info;
-    for (std::size_t i = 0; i < 16; i++) {
-        info.coefficients[i] = get(i);
-    }
-    info.start = {get(17), get(18)};
-    info.loop = {get(20), get(21)};
-    return info;
+static AdpcmState Start(const Assets::AdpcmState& state) {
+    return {state.last, state.beforeLast};
 }
 
 static void DecodeWave(std::string_view data, Counts& counts) {
@@ -72,56 +59,50 @@ static void DecodeWave(std::string_view data, Counts& counts) {
         if (encoding != Sound::Encoding::kAdpcm) {
             continue;
         }
-        const Adpcm adpcm = ReadAdpcmInfo(file, entry + file.Get32(entry + 12));
-        AdpcmState state = adpcm.start;
+        const Assets::AdpcmInfo adpcm = Assets::ReadAdpcmInfo(file, entry + file.Get32(entry + 12));
+        AdpcmState state = Start(adpcm.start);
         for (unsigned i = 0; i < length; i++) {
             if (loops && i == loopStart) {
                 counts.loops++;
-                counts.differentLoops += state != adpcm.loop;
+                counts.differentLoops += state != Start(adpcm.loop);
             }
             Sound::ReadAdpcm(adpcm.coefficients, AsBytes(bytes), i, state);
         }
     }
 }
 
-static void DecodeStream(std::string_view data, Counts& counts) {
-    const CheckedBytes file(data);
-    const std::size_t info = file.Get32(0x18) + 8;
-    const std::size_t blockStates = file.Get32(0x24) + 8;
-    const std::size_t samples = file.Get32(0x30) + 0x20;
-    const std::size_t stream = info + file.Get32(info + 4);
-    const std::size_t table = info + file.Get32(info + 0x14);
-    const bool loops = file.Get8(stream + 1);
-    const unsigned channels = file.Get8(stream + 2);
-    const unsigned loopStart = file.Get32(stream + 8);
-    const unsigned length = file.Get32(stream + 12);
-    const unsigned blockCount = file.Get32(stream + 16);
-    const unsigned blockSize = file.Get32(stream + 20);
-    const unsigned blockLength = file.Get32(stream + 24);
-    const unsigned lastSize = file.Get32(stream + 36); // with what fills it up
-    CHECK(file.Get8(stream) == 2 && blockLength == blockSize / 8 * 14);
+static void DecodeStream(const Assets::StreamSource& source, Counts& counts) {
+    Assets::Stream stream;
+    const std::string error = Assets::ReadStream(source, stream);
+    if (!error.empty()) {
+        std::fprintf(stderr, "%s\n", error.c_str());
+        CHECK(false);
+    }
     counts.files++;
-    for (unsigned channel = 0; channel < channels; channel++) {
-        const std::size_t entry = table + file.Get32(table + 8 + channel * 8);
-        const Adpcm adpcm = ReadAdpcmInfo(file, entry + file.Get32(entry + 4));
-        AdpcmState state = adpcm.start;
-        counts.channels++;
-        counts.samples += length;
-        for (unsigned block = 0; block < blockCount; block++) {
-            const unsigned size = block + 1 < blockCount ? blockSize : lastSize;
-            const std::string_view bytes =
-                file.Get(samples + static_cast<std::size_t>(block) * blockSize * channels + channel * size, size);
-            const std::size_t stored = blockStates + (block * channels + channel) * 4;
+    const unsigned channels = stream.GetChannelCount();
+    counts.channels += static_cast<int>(channels);
+    std::vector<AdpcmState> states;
+    for (const Assets::AdpcmInfo& adpcm : stream.channels) {
+        states.push_back(Start(adpcm.start));
+        counts.samples += stream.length;
+    }
+    std::string bytes;
+    for (unsigned block = 0; block < stream.blockCount; block++) {
+        CHECK(Assets::ReadBlock(source, stream, block, bytes));
+        for (unsigned channel = 0; channel < channels; channel++) {
+            AdpcmState& state = states[channel];
+            const Assets::AdpcmInfo& adpcm = stream.channels[channel];
+            const Assets::AdpcmState& stored = stream.blockStates[std::size_t{block} * channels + channel];
             counts.blocks++;
-            counts.farBlocks += std::abs(state.last - file.GetSigned16(stored)) > 1024 ||
-                                std::abs(state.beforeLast - file.GetSigned16(stored + 2)) > 1024;
-            const unsigned first = block * blockLength;
-            for (unsigned i = 0; i < blockLength && first + i < length; i++) {
-                if (loops && first + i == loopStart) {
-                    counts.loops++;
-                    counts.differentLoops += state != adpcm.loop;
-                }
-                Sound::ReadAdpcm(adpcm.coefficients, AsBytes(bytes), i, state);
+            counts.farBlocks +=
+                std::abs(state.last - stored.last) > 1024 || std::abs(state.beforeLast - stored.beforeLast) > 1024;
+            if (stream.loops && block * stream.blockLength == stream.loopStart) {
+                counts.loops++;
+                counts.differentLoops += state != Start(adpcm.loop);
+            }
+            const unsigned char* samples = AsBytes(bytes) + std::size_t{channel} * stream.GetBlockSize(block);
+            for (unsigned i = 0; i < stream.GetBlockLength(block); i++) {
+                Sound::ReadAdpcm(adpcm.coefficients, samples, i, state);
             }
         }
     }
@@ -151,12 +132,14 @@ int main() {
             if (kind != "CSAR" && kind != "CSTM") {
                 continue;
             }
-            data.resize(GetImageFileSize(image, i));
-            CHECK(ReadImageFile(image, i, 0, data.data(), data.size()));
             if (kind == "CSTM") {
-                DecodeStream(data, streams);
+                DecodeStream({GetImageFileSize(image, i), [&](std::uint64_t offset, void* buffer, std::size_t size) {
+                                  return ReadImageFile(image, i, offset, buffer, size);
+                              }}, streams);
                 continue;
             }
+            data.resize(GetImageFileSize(image, i));
+            CHECK(ReadImageFile(image, i, 0, data.data(), data.size()));
             // The archive's waves are whole files inside it.
             constexpr std::string_view kWave = "CWAV\xFF\xFE";
             for (std::size_t at = data.find(kWave); at != data.npos; at = data.find(kWave, at + 1)) {
