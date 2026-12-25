@@ -1,6 +1,7 @@
 #include "scenes/light.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace Scenes {
@@ -18,6 +19,12 @@ constexpr float kLeastFog = 800; // by the time of day, fog is never thickest ne
 
 float Mix(float first, float second, float share) {
     return first + (second - first) * share;
+}
+
+// Where the sun is by the time of day. It is highest at noon, or at midnight when the scene is upside down.
+std::array<float, 3> GetSunDirection(int time, bool isUpsideDown) {
+    const float angle = static_cast<float>(time - (isUpsideDown ? 0 : kWholeDay / 2)) * 2 * kPi / kWholeDay;
+    return {-120 * std::sin(angle), 120 * std::cos(angle), 20 * std::cos(angle)};
 }
 
 // A light without a direction gets one, whichever way its setting was chosen. A third of those in the files have none.
@@ -83,6 +90,22 @@ bool IsUpsideDown(std::string_view scene) {
     return scene == "z2_inisie_r" || scene == "z2_f41";
 }
 
+// As the game's functions at 0x1726C0 and 0x172D18 have it
+Sun GetSun(int time, bool isUpsideDown) {
+    constexpr float kDistance = 25;
+    constexpr float kLowest = -1212;
+    const std::array<float, 3> direction = GetSunDirection(time, isUpsideDown);
+    Sun sun;
+    std::ranges::transform(direction, sun.place, [](float part) { return part * kDistance; });
+    const float height = isUpsideDown ? -direction[1] : direction[1];
+    sun.strength = std::clamp((height + 50) / 75, 0.f, 1.f);
+    sun.size = 0.6f + 0.4f * sun.strength;
+    if (!isUpsideDown && sun.place[1] <= kLowest) {
+        sun.strength = 0;
+    }
+    return sun;
+}
+
 // As the game's function at 0x189698 has it
 LightSetting GetLight(const Assets::Scene::Header& scene, int day, int time, bool isUpsideDown) {
     const Choice choice = ChooseSettings(day, time, static_cast<int>(scene.lights.size()));
@@ -102,10 +125,8 @@ LightSetting GetLight(const Assets::Scene::Header& scene, int day, int time, boo
     light.fogFarthest = std::max(Mix(first.fogFarthest, second.fogFarthest, choice.share), kLeastFog);
     light.farthest = Mix(first.farthest, second.farthest, choice.share);
 
-    // One light goes around the scene once a day and is highest at noon, or at midnight when the scene is upside down.
-    // The other one is on the opposite side.
-    const float angle = static_cast<float>(time - (isUpsideDown ? 0 : kWholeDay / 2)) * 2 * kPi / kWholeDay;
-    const float direction[3] = {-120 * std::sin(angle), 120 * std::cos(angle), 20 * std::cos(angle)};
+    // One light is the sun's, and the other one is on the opposite side.
+    const std::array<float, 3> direction = GetSunDirection(time, isUpsideDown);
     for (int i = 0; i < 3; i++) {
         light.lights[0].direction[i] = static_cast<int>(direction[i]);
         light.lights[1].direction[i] = -light.lights[0].direction[i];

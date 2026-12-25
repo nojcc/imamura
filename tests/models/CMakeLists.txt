@@ -3,8 +3,8 @@ add_executable(models_test models_test.cpp)
 target_include_directories(models_test PRIVATE "${CMAKE_SOURCE_DIR}/libimamura/tests")
 target_link_libraries(models_test PRIVATE models SDL3::SDL3-static)
 foreach(case reads damaged commands several angles missing animates places order blending sides textures vertex_colors
-        turns lights fog turned_bones depth_offsets kept_colors vertex_lights projected chooses refused ways_back moves
-        several_bones make)
+        turns lights fog turned_bones depth_offsets kept_colors vertex_lights projected chooses refused ways_back
+        turns_down moves several_bones make)
     add_test(NAME models.${case} COMMAND models_test ${case})
     set_tests_properties(models.${case} PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
 endforeach()

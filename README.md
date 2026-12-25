@@ -91,7 +91,7 @@ The names are those of the files in `scenes`. Many scenes look different by the 
 ./build/imamura_scenes z2_clocktower --day 2 --time 18:30
 ```
 
-The sky goes by the time of day and water flows as in the game, but there is no sun, and nobody is there.
+The sky and the sun go by the time of day and water flows as in the game, but there is no moon, and nobody is there.
 [docs/scenes.md](docs/scenes.md) says what else is missing and how the game chooses the light.
 
 ## How much of the decompilation compiles

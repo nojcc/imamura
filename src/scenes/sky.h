@@ -27,10 +27,13 @@ float GetStarlight(const Choice& sky);
 class Sky {
   public:
     struct Look {
-        float eye[3];  // where the camera is, because the sky goes with it
-        Choice colors; // from ChooseSky, for a clear sky
-        bool hasStars;
-        int fogColor[3];          // for a foggy one
+        float eye[3]; // where the camera is, because the sky goes with it
+        Models::Matrix view;
+        int fogColor[3]; // for a foggy sky
+        // For a clear one
+        Choice colors; // from ChooseSky
+        Sun sun;
+        bool hasSun;              // and the stars
         unsigned long long frame; // of the clouds, 30 a second
     };
 
@@ -51,14 +54,18 @@ class Sky {
         std::vector<std::string> colors; // that the vertices can have, in the order ChooseSky counts them
     };
 
+    static void Place(Part& part, const Models::Matrix& place);
     static void SetStrength(Part& part, float strength);
     void SetColors(const Part& part, const Choice& choice, Models::Picture& picture);
+    void SetSun(const Look& look);
     void AddPart(const Part& part, const Look& look);
 
     Assets::Scene::Sky kind = Assets::Scene::Sky::kNone;
     Part dome;
     Part clouds;
     Part stars;
+    Part sun;
+    Part glow; // around the sun
     Assets::MaterialAnimation drift; // of the clouds
     std::minstd_rand random;
     float twinkle = 1; // of the stars, new with every frame

@@ -64,6 +64,16 @@ inline Matrix Invert(const Matrix& matrix) {
     return result;
 }
 
+// Turns what is below to the side the direction leads to, the short way around. That must not be straight up.
+inline Matrix TurnDownTo(const float (&direction)[3]) {
+    const float length = std::hypot(direction[0], direction[1], direction[2]);
+    const float x = direction[0] / length;
+    const float y = direction[1] / length;
+    const float z = direction[2] / length;
+    const float share = 1 / (1 - y);
+    return {{{1 - share * x * x, -x, -share * x * z, 0}, {x, -y, z, 0}, {-share * x * z, -z, 1 - share * z * z, 0}}};
+}
+
 // Turns what is at the front, which is toward the viewer, to the right.
 inline Matrix TurnRight(float angle) {
     return {{{std::cos(angle), 0, std::sin(angle), 0}, {0, 1, 0, 0}, {-std::sin(angle), 0, std::cos(angle), 0}}};

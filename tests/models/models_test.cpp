@@ -437,6 +437,25 @@ static void WaysBack() {
     CHECK(IsNear(Models::Invert(Models::Move(1, 2, 3) * Models::Scale(1, 0, 1)), {})); // there is none
 }
 
+// What was below is on the side it was turned to, and what is at right angles to the way there stays where it is.
+static void TurnsDown() {
+    CHECK(IsNear(Models::TurnDownTo({0, -2, 0}), {}));
+    CHECK(IsNear(Models::TurnDownTo({3, 0, 0}), {{{0, -1, 0, 0}, {1, 0, 0, 0}, {0, 0, 1, 0}}}));
+    CHECK(IsNear(Models::TurnDownTo({0, 0, 4}), {{{1, 0, 0, 0}, {0, 0, 1, 0}, {0, -1, 0, 0}}}));
+    const Models::Matrix turned = Models::TurnDownTo({-2, 3, 6});
+    const float direction[] = {-2, 3, 6}; // 7 long
+    const float side[] = {6, 0, 2};
+    Models::Matrix back;
+    for (int i = 0; i < 3; i++) {
+        CHECK(std::abs(-7 * turned.rows[i][1] - direction[i]) < 1e-5f);
+        CHECK(std::abs(6 * turned.rows[i][0] + 2 * turned.rows[i][2] - side[i]) < 1e-5f);
+        for (int j = 0; j < 3; j++) {
+            back.rows[i][j] = turned.rows[j][i];
+        }
+    }
+    CHECK(IsNear(Models::Invert(turned), back)); // it keeps the size and the shape
+}
+
 // Vertices of a shape with weights are where the bones at rest have them, and the others as their bone sees them.
 static void Moves() {
     ModelBuilder builder;
@@ -1230,7 +1249,7 @@ int main(int argc, char** argv) {
     const TestCase cases[] = {
         {"reads", Reads},       {"damaged", Damaged},   {"commands", Writes},
         {"several", Several},   {"angles", Angles},     {"missing", Missing},   {"animates", Animates},
-        {"ways_back", WaysBack}, {"moves", Moves}, {"several_bones", SeveralBones},
+        {"ways_back", WaysBack}, {"turns_down", TurnsDown}, {"moves", Moves}, {"several_bones", SeveralBones},
         {"places", Places},     {"order", Order},
         {"blending", Blending}, {"sides", Sides},       {"textures", Textures},
         {"vertex_colors", VertexColors}, {"turns", Turns}, {"lights", Lights}, {"fog", Fog},

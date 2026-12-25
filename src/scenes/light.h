@@ -41,6 +41,14 @@ int Mix(int first, int second, float share);
 // Whether what should be above in a scene is below, for the light and the sky
 bool IsUpsideDown(std::string_view scene);
 
+// It goes around the scene once a day.
+struct Sun {
+    float place[3]; // seen from the camera
+    float size;     // from 0.6 to 1, when it is high
+    float strength; // from 0, when it is not seen, to 1
+};
+Sun GetSun(int time, bool isUpsideDown = false);
+
 // The scene must have settings. By the time, or the one with the number
 LightSetting GetLight(const Assets::Scene::Header& scene, int day, int time, bool isUpsideDown = false);
 LightSetting GetLight(const Assets::Scene::Header& scene, int number);

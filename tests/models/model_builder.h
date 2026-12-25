@@ -440,8 +440,8 @@ inline std::string BuildModelShader() {
         }
         builder.Add(kMove, ToTemporary(target, "w"), Constant(93, "y"));
     };
-    builder.Add(kMultiply, ToTemporary(0, "xyz"), Constant(90, "x"), Input(0));
-    builder.Add(kMove, ToTemporary(0, "w"), Constant(93, "y"));
+    // Like the game's program, this also scales the 1 that comes after the three numbers.
+    builder.Add(kMultiply, ToTemporary(0), Constant(90, "x"), Input(0));
 
     // Which bones move the vertex, and how much of each
     builder.Add(kMove, ToTemporary(7), Constant(93, "x"));

@@ -9,8 +9,8 @@ copy. The counts are of the USA 1.1 version. The addresses are of the game's own
 - **All 311 can be drawn with all their settings**, and what flows or changes its colour in 146 of them does so.
 - Light, fog and how far one can see come from the scene's file. How they are chosen, blended and given to the models
   was read from the game's code.
-- **The sky** of all scenes is in one archive. The time of day chooses and mixes its colours. The sun and the moon are
-  not drawn.
+- **The sky** of all scenes is in one archive. The time of day chooses and mixes its colours, and moves the sun. The
+  moon is not drawn.
 - The files can be read as they are. Nothing has to be converted to look at a scene, because nothing writes addresses
   into them. The game's own code still needs converted files ([asset_tools.md](asset_tools.md)).
 
@@ -107,7 +107,7 @@ A scene has none, a clear one or a foggy one. Each room says whether it hides th
 sky in some room.
 
 **The files** are in `/kankyo/sky.gar.lzs`: 13 models, 632 files with colours for their vertices (`colb`), 4 animations
-and 6 textures.
+and 6 textures. The first texture is the glow around the sun.
 
 | Models | What | Vertices | `colb` files |
 |---|---|---:|---|
@@ -133,22 +133,33 @@ four, in the same spans as for the light settings. The sky's number and the day 
 - The colours are mixed byte by byte, without what is behind the point (`0x1971D8`, `0x1996CC`), and written into the
   model's vertices.
 
-**Drawing it** (`0x196C6C`), in this order: the dome, the stars, the sun, and the clouds.
+**Drawing it** (`0x196C6C`), in this order: the dome, the stars, the sun, the clouds, and the glow around the sun.
 
-- Everything is at the camera's place and 320 times as large as in its file.
+- The dome, the stars and the clouds are at the camera's place and 320 times as large as in their files.
 - Constant 4 of the materials is the strength of what is drawn. That of the stars is how much there is of a night in the
   mix, times a random number from 0.7 to 1 for every frame, so they twinkle.
 - The clouds drift with the first of the four animations, which starts again after 6,000 frames.
 - In the two scenes that are upside down the dome and the clouds are turned half around. The stars are turned too, but
-  only by a hundredth of that.
+  only by a hundredth of that. The sun's model and the glow are not.
 - `Graph_DrawTopScreen` (`0x1109F8`) draws the sky before everything else, with a camera that sees up to 56,000, and
   keeps the depth it leaves. The same place has another depth for that camera than for the scene's. So the dome hides
   shapes that are a little nearer than the farthest that the light setting allows, although it is further away itself.
   With 12,800, the default, these are shapes from about 12,760 on at the horizon, and from 10,500 on where the dome is
   nearest.
 
+**The sun** goes around the camera once a day, on the side that its light comes from (`0x1726C0`). It is on the horizon
+at 6:00 and at 18:00, and almost straight above at noon.
+
+- It is 3,000 to 3,041 units away. From 6:48 to 17:12 it has its full size and is as bright as it gets. Toward the
+  horizon it gets smaller, down to six tenths, and fades. From 19:36 to 4:24 it is not drawn (`0x172D18`).
+- It has two parts (`0x1C5BC4`), and both are added to what is behind them: the model, whose lower side is turned to the
+  camera, and a square of 1,280 units with the glow, which stands straight in front of the camera (settings at
+  `0x62164C`). Nothing in the sky hides them, but everything else does.
+- It is there where the scene has a sky and the room does not hide the sun.
+- In the two scenes that are upside down it is below when it is above elsewhere, and is brightest there.
+
 **In a foggy sky** the dome is white in its file and its clouds are invisible. `0x172D18` then fills the screen with the
-colour of the fog, in front of the sky and behind the rooms, also in rooms that hide the sky. It does what
+colour of the fog, in front of the sky and the sun and behind the rooms, also in rooms that hide the sky. It does what
 `Environment_DrawSkyboxFilters` does in zeldaret's decomp, and leaves nothing of the sky as long as the fog starts where
 the light setting says.
 
@@ -245,7 +256,7 @@ each for a room of another scene.
 | What moves a room | `src/scenes/animation.h` | finds a room's animations in the scene's archive, and says which frame each of them has |
 | Surroundings | `src/scenes/light.h` | chooses and blends a light setting for a time of day, and gives the camera and the models what they need of it, without drawing, so that numbers can test it |
 | Vertex colours | `src/assets/vertex_colors.h` | reads a `colb` file |
-| Sky | `src/scenes/sky.h` | chooses and mixes a clear sky's colours, and gives the models that are drawn behind the rooms |
+| Sky | `src/scenes/sky.h` | chooses and mixes a clear sky's colours, places the sun, and gives the models that are drawn behind the rooms |
 | `imamura_scenes` | `src/scenes/viewer.h` | shows a scene |
 
 `imamura_models` keeps its own light. What both programs need to draw models is in `src/models/picture.h`, and what
@@ -287,7 +298,7 @@ with all rooms by the one at the entrance.
 | How settings are chosen, blended and given to the models, as read from its code | which one a scene begins with |
 | What moves, and how fast | which frame that starts with |
 | How high and from how near the camera sees | where the camera is |
-| The sky, its colours at a time of day and what is behind everything without one | which room says whether there is a sky, when all are shown |
+| The sky, its colours and the sun at a time of day, and what is behind everything without a sky | which room says whether there is a sky, when all are shown |
 | How strong the stars twinkle | their random numbers |
 
 - **Rooms are drawn in the game's order**: the solid shapes of all rooms from the last to the first, then the others
@@ -303,9 +314,10 @@ with all rooms by the one at the entrance.
 - **Animations of bones**, in eight rooms. The bones stay as the model has them.
 - **What the player does to the water** in `z2_sea`: it flows as at the start.
 - The floor's light setting, because collision is not read. `--setting` or J choose one.
-- **The sun, its glare and the moon.** The moon is an actor.
+- **The moon**, which is an actor, and **the glare** over the picture when one looks toward the sun (`0x16FBF0`,
+  `0x173848`).
 - **Other weather:** the sky is always that of fine weather. The game can change it to a cloudy or dark one, over 150
-  frames.
+  frames. In rain the sun fades away.
 - Actors, lights that actors make, collision and sound. That includes the textures that only an actor gives a place: the
   program names the ten rooms that have them.
 - In the two scenes that the game turns upside down (`Environment_IsSceneUpsideDown`, `0x18DA5C`) the rooms are shown as
@@ -316,12 +328,12 @@ with all rooms by the one at the entrance.
 | Where | What |
 |---|---|
 | Everywhere | Scenes and rooms the tests build: every command that is read, further headers, no model, no light. Damaged ones: offsets outside the file, lists without an end, counts that are too large |
-| the same | Light: the spans of the day, their ends, blending, midnight, the sun's direction, fixed settings, upside down |
+| the same | Light: the spans of the day, their ends, blending, midnight, where the sun is and how bright, fixed settings, upside down |
 | the same | The colours that a sky's number, a day and a time choose, and how bright the stars are |
 | the same | The registers and constants for each new model setting |
 | the same | Animations the tests build: every kind of change and curve, values between keys, damaged files, which files belong to a room, the frame at a time of day |
 | macOS, with a graphics card | Known pixels: a bone turned around all three axes, two surfaces at the same depth with an offset, a kept colour, coordinates from the position, a light at the vertices, two rooms with one blending in front of the other |
-| the same | A sky the tests build, with another colour in each file: several times of the day, twinkling, drifting, from far away, upside down, foggy, hidden by a room, in front of a shape that is too far away, and damaged |
+| the same | A sky the tests build, with another colour in each file: several times of the day, twinkling, drifting, from far away, upside down, foggy, hidden by a room, in front of a shape that is too far away, and damaged. Its sun: rising, behind the clouds, behind rooms, from a camera that turns, hidden by a room, and upside down |
 | the same | The program with simulated keys: rooms, light settings, the time, fog, what flows and changes its colour, the camera and what the lower screen says |
 | Local only | All 424 files and all 629 animations of materials are read, and all 110 scenes drawn from where they start, without comparing the pictures. Prints counts only |
 

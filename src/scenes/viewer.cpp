@@ -325,8 +325,10 @@ bool Viewer::DrawTop() {
     if (HasSky()) {
         Sky::Look look{};
         std::ranges::copy(state.position, look.eye);
+        look.view = view;
         look.colors = ChooseSky(scene.skyNumber, state.day, GetTime(0, state.minutes));
-        look.hasStars = !GetSkyRoom().hidesSun;
+        look.sun = GetSun(GetTime(0, state.minutes), IsUpsideDown(name));
+        look.hasSun = !GetSkyRoom().hidesSun;
         std::ranges::copy(setting.fogColor, look.fogColor);
         look.frame = state.frame / kScreenFrames;
         backdrop = sky.Show(look, picture);
