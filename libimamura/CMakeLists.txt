@@ -16,6 +16,7 @@ include(cmake/SDL3.cmake)
 
 add_library(libimamura STATIC
     src/audio/audio.cpp
+    src/file/file.cpp
     src/graphics/commands.cpp
     src/graphics/device.cpp
     src/graphics/draw.cpp
