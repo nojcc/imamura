@@ -675,9 +675,13 @@ static void Thread() {
         CHECK(last > 0);
         time = Clock::now() - start;
         // A program that is a little late misses nothing, because some blocks are ready. A few tries, for a busy
-        // machine.
+        // machine, each after enough turns in time to have them ready again.
         bool isWaitedFor = false;
-        for (int i = 0; i < 10 && !isWaitedFor; i++) {
+        for (int i = 0; i < 20 && !isWaitedFor; i++) {
+            for (int turn = 0; turn < 20; turn++) {
+                CHECK(Wait(driver.turn, 1'000'000'000) == kSignalled);
+                driver.Finish();
+            }
             CHECK(Wait(driver.turn, 1'000'000'000) == kSignalled);
             last = driver.Get().statuses[0].position;
             std::this_thread::sleep_for(std::chrono::milliseconds(15)); // three blocks
