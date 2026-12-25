@@ -1,8 +1,7 @@
 # Rooms and scenes
 
-What the game needs to draw a room and a scene of several rooms, and a design for showing them from the player's copy.
-The files are read, the light is chosen and the models are drawn; the program that shows a scene is not built. The counts
-are of the USA 1.1 version. The addresses are of the game's own functions.
+What the game needs to draw a room and a scene of several rooms, and how `imamura_scenes` shows them from the player's
+copy. The counts are of the USA 1.1 version. The addresses are of the game's own functions.
 
 ## In short
 
@@ -23,7 +22,8 @@ are of the USA 1.1 version. The addresses are of the game's own functions.
 | Scenes | 70 | 14 | 3 | 4 | 5 | 3 | 12 |
 
 - The largest are `z2_sea`, with 16 rooms and 429 draws, and `z2_pirate`, with 7.6 MB of models.
-- `spot00` is the one scene without any model.
+- `spot00` is the one scene without any model. In three others the only room is a cube 2 units wide:
+  `z2_32kamejimamae`, `z2_meganeana` and `z2_zolashop`.
 - **The model** is named by command `0x0A`, which `0x50C968` runs. Its list can hold several models with a position
   each. In these files it holds one or none, and all but three are at 0, 0, 0: rooms are already where they belong in
   the scene. The game knows a second kind of list, without positions, which no file has.
@@ -31,7 +31,7 @@ are of the USA 1.1 version. The addresses are of the game's own functions.
   room have their real commands only there. The 424 files have 636 lists.
 - **Rooms:** command `0x04` names the files of a scene's rooms.
 - **Where one starts:** command `0x06` pairs a place from command `0x00` with a room. The places have a position and
-  a direction. Two entrances, the last ones of `kakusiana` and `z2_last_zora`, have a place that is not in the list.
+  a direction: nine bits of degrees, without a sign. Two entrances, the last ones of `kakusiana` and `z2_last_zora`, have a place that is not in the list.
 
 ## Light, fog and distance
 
@@ -52,12 +52,13 @@ Nine more, in a further list of `z2_11goronnosato2`, are empty, with a distance 
 **Choosing a setting** (`0x189698`, once a tick):
 
 - 55 scenes use one setting until something in the game asks for another. The change is then blended. The floor under
-  the player asks (`0x21C2C0`): its type has the number of a setting (`0x220B3C`).
+  the player asks (`0x21C2C0`): its type has the number of a setting (`0x220B3C`), and 31 stands for the first one.
 - 56 scenes go by the time of day. The table at `0x6886D0` has eight groups of nine spans of the day. Each span names
   two settings, and the time blends them. Colours, fog and distance are all blended.
 - The day says which group: the first on the first day, the fourth on the second day and the fifth on the third
   (`Environment_NewDay`). They use the settings 0 to 3, 12 to 15 and 16 to 19. The game picks other groups at some
-  places and events.
+  places and events. There the number of a floor is that of a group, and 31, which nearly all of them have, asks for
+  none. In six scenes some floors do ask for one.
 - To the settings 4 to 7, those of the second group, `0x1ADA64` adds a correction of the colours, the fog and the
   distance on the second and third day.
 - By the time of day, fog is never thickest nearer than 800. Colours and the fog's start are cut to whole numbers.
@@ -119,14 +120,14 @@ surface faces away.
 **A bone's size** reaches the bones that hang from it, with their distances. A bone with the flag `0x1000` takes the
 distance alone. Six bones hang from a bone with a size that way, none of them in a room.
 
-## The design
+## How it is built
 
 | Part | Where | What |
 |---|---|---|
 | Reader | `src/assets/scene.h` | reads a scene or room: its headers, rooms, light settings, starting places and where the model is. It reads the file as it is, changes nothing, and refuses offsets outside it. The textures of rooms are found with it too. A later converter can use the same reader |
 | Model settings | `src/models/commands.cpp` | the first five rows of the table above, for every model, and the order of the shapes of several |
 | Surroundings | `src/scenes/light.h` | chooses and blends a light setting for a time of day, and gives the camera and the models what they need of it, without drawing, so that numbers can test it |
-| `imamura_scenes` | `src/scenes/` | shows a scene |
+| `imamura_scenes` | `src/scenes/viewer.h` | shows a scene |
 
 `imamura_models` keeps its own light. What both programs need to draw models is in `src/models/picture.h`, and what
 writes on the lower screen is in `src/drawing/`, which `imamura_textures` uses too.
@@ -135,11 +136,16 @@ writes on the lower screen is in `src/drawing/`, which `imamura_textures` uses t
 
 ```bash
 ./build/imamura_scenes z2_clocktower
+./build/imamura_scenes z2_clocktower --day 2 --time 18:30
+./build/imamura_scenes z2_yadoya --setting 2
 ```
 
-It shows all rooms of a scene, or one of them, from a camera that flies freely. It starts at the scene's first entrance,
-facing the way the player would. The lower screen names the scene, room and light setting, and what a model needs that
-is missing.
+It shows all rooms of a scene, or one of them, from a camera that flies freely. It starts at the scene's first entrance
+that has a place, 50 above the ground, facing the way the player would. The lower screen names the scene, room and light
+setting, and what does not look as in the game: shapes that are left out, and textures that wait for an actor.
+
+A scene that goes by the time of day starts at noon on the first day, and any other with its first light setting. The
+options say otherwise.
 
 | Key | Button | Does |
 |---|---|---|
@@ -147,14 +153,16 @@ is missing.
 | Arrows | D-pad | looks around |
 | Q, E | L, R | down, up |
 | I | X | the next room alone, and after the last one all of them |
-| J | B | the next light setting, or two hours later in a scene that goes by the time |
+| J | B | the next light setting, or two hours later in a scene that goes by the time. At 6:00 the next day starts |
 | K | A | fog on or off |
-| Return | Start | back to the entrance, at noon |
+| Return | Start | back to the entrance and the light it started with |
 
 | From the game | Made by the port's code |
 |---|---|
 | Models, textures, light settings, starting places, the vertex program | the command list, the pixel program and the camera |
-| How settings are chosen, blended and given to the models, as read from its code | which one a scene begins with: noon, in the first of the eight groups, or the first setting |
+| How settings are chosen, blended and given to the models, as read from its code | which one a scene begins with |
+| How high and from how near the camera sees | where the camera is |
+| | the colour behind everything, which is that of the fog |
 
 - **Rooms are drawn in the game's order**: the solid shapes of all rooms from the last to the first, then the others
   from the first to the last. The rooms are in the order the scene lists them.
@@ -166,6 +174,7 @@ is missing.
 
 - **What moves in the materials**, such as flowing water: 282 animations in the archives of 70 scenes. They stand
   still. The game's `AnimPlayer` moves them.
+- The floor's light setting, because collision is not read. `--setting` or J choose one.
 - The sky, the sun, actors, lights that actors make, rain, collision and sound. That includes the textures that only an
   actor gives a place: the program names the ten rooms that have them.
 - The two scenes that the game turns upside down (`Environment_IsSceneUpsideDown`, `0x18DA5C`) are shown as they are in
@@ -179,8 +188,8 @@ is missing.
 | the same | Light: the spans of the day, their ends, blending, midnight, the sun's direction, fixed settings |
 | the same | The registers and constants for each new model setting |
 | macOS, with a graphics card | Known pixels: a bone turned around all three axes, two surfaces at the same depth with an offset, a kept colour, coordinates from the position, a light at the vertices, two rooms with one blending in front of the other |
-| the same | The program with simulated keys: rooms, light settings, fog and the camera |
-| Local only | All 424 files are read, and all rooms drawn, without comparing the pictures. Prints counts only |
+| the same | The program with simulated keys: rooms, light settings, the time, fog, the camera and what the lower screen says |
+| Local only | All 424 files are read, and all 110 scenes drawn from where they start, without comparing the pictures. Prints counts only |
 
 On Linux the drawing tests are reported as skipped.
 
@@ -198,6 +207,8 @@ commands. No other source is needed.
 
 ## Not certain
 
+- What colour the game clears the picture with. It does so before some frames (`0x176460` says when), but what sets the
+  colour was not found. It matters where a scene has no sky in front of it.
 - What number the game orders lights by when there are more than four. With the scene's two it makes no difference.
 - With more rooms than the game has loaded at once, their see-through shapes can cover each other in an order that the
   game never shows.

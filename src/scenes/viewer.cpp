@@ -1,0 +1,330 @@
+#include "scenes/viewer.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <iterator>
+#include <string_view>
+
+#include "assets/bytes.h"
+#include "drawing/canvas.h"
+#include "imamura/graphics.h"
+#include "imamura/input.h"
+#include "imamura/video.h"
+
+namespace Scenes {
+namespace {
+
+using namespace Imamura;
+using Assets::Scene;
+using Drawing::Color;
+
+constexpr float kPi = 3.14159265f;
+
+constexpr float kEyes = 50;       // above the place where the player would stand
+constexpr float kFlySpeed = 12;   // how far a frame moves the camera with the Circle Pad pushed all the way
+constexpr float kLookSpeed = 0.03f;
+constexpr float kSteepest = 1.5f;
+
+constexpr int kWholeDayMinutes = 24 * 60;
+constexpr int kNoon = 12 * 60;
+constexpr int kDayStart = 6 * 60;
+constexpr int kLightMinutes = 2 * 60; // how much later the button makes it
+
+constexpr Color kBackground{22, 24, 32};
+constexpr Color kWhite{235, 235, 235};
+constexpr Color kGrey{140, 145, 160};
+constexpr Color kBlue{120, 180, 255};
+constexpr Color kYellow{250, 200, 90};
+constexpr int kLineHeight = 11;
+constexpr int kLineLength = (kTouchWidth - 16) / Drawing::kCharacterWidth;
+
+// The first list of commands that has what is needed. The game's one scene without rooms in its first list has them in
+// the next.
+template <typename Test> const Scene::Header* FindHeader(const Scene& scene, Test hasIt) {
+    const auto header = std::ranges::find_if(scene.headers, hasIt);
+    return header == scene.headers.end() ? nullptr : &*header;
+}
+
+bool WaitsForActor(const Assets::Model& model) {
+    return std::ranges::any_of(model.materials, [](const Assets::Model::Material& material) {
+        return std::ranges::any_of(material.coordinates, [](const auto& coordinates) { return coordinates.kind == 4; });
+    });
+}
+
+std::string FormatTime(int minutes) {
+    char text[16];
+    std::snprintf(text, sizeof(text), "%02d:%02d", minutes / 60, minutes % 60);
+    return text;
+}
+
+} // namespace
+
+std::string Viewer::Load(const std::filesystem::path& files, const std::string& sceneName, const Start& start) {
+    name = sceneName;
+    rooms.clear();
+    if (const std::string error = picture.Load(files); !error.empty()) {
+        return error;
+    }
+    const std::string file = "scenes/" + name + "_info.zsi";
+    std::string data;
+    if (!Models::ReadFile(files / file, data)) {
+        return file + " can't be read";
+    }
+    Scene read;
+    if (const std::string error = Assets::ReadScene(data, read); !error.empty()) {
+        return file + ": " + error;
+    }
+    const Scene::Header* header = FindHeader(read, [](const Scene::Header& one) { return !one.rooms.empty(); });
+    if (!header) {
+        return file + " names no rooms";
+    }
+    scene = *header;
+    for (const std::string& room : scene.rooms) {
+        if (const std::string error = LoadRoom(files, room); !error.empty()) {
+            return room + ": " + error;
+        }
+    }
+    if (std::ranges::all_of(rooms, [](const Room& room) { return room.models.empty(); })) {
+        return "its rooms have no models";
+    }
+
+    if (scene.goesByTime ? start.setting >= 0 : start.day >= 0 || start.minutes >= 0) {
+        return scene.goesByTime ? "its light goes by the time of day, not by a number"
+                                : "its light does not go by the time of day";
+    }
+    if (start.setting >= 0 && start.setting >= static_cast<int>(scene.lights.size())) {
+        return "it has " + std::to_string(scene.lights.size()) + " light settings, from number 0 on";
+    }
+    first = {{0, 0, 0}, 0, 0, kAllRooms, std::max(start.day, 1), start.minutes < 0 ? kNoon : start.minutes,
+             std::max(start.setting, 0), true};
+    GoToEntrance();
+    state = first;
+    touch.assign(kTouchWidth * kTouchHeight * 4, 0);
+    return "";
+}
+
+std::string Viewer::LoadRoom(const std::filesystem::path& files, const std::string& file) {
+    std::string data;
+    if (!Models::ReadFile(files / file, data)) {
+        return "it can't be read";
+    }
+    Scene read;
+    if (const std::string error = Assets::ReadScene(data, read); !error.empty()) {
+        return error;
+    }
+    Room& room = rooms.emplace_back();
+    room.name = std::filesystem::path(file).stem().string();
+    if (const std::size_t end = room.name.rfind("_info"); end != std::string::npos) {
+        room.name.resize(end);
+    }
+    room.waitsForActor = false;
+    const Scene::Header* header = FindHeader(read, [](const Scene::Header& one) { return !one.models.empty(); });
+    if (!header) {
+        return "";
+    }
+    room.models.resize(header->models.size()); // stays as large as it is, because the placed ones point into it
+    for (std::size_t i = 0; i < room.models.size(); i++) {
+        const Scene::RoomModel& place = header->models[i];
+        Assets::Model& model = room.models[i];
+        std::string_view own = std::string_view(data).substr(place.offset);
+        if (own.size() >= 8) {
+            own = own.substr(0, Assets::Read32(own, 4)); // it says how long it is
+        }
+        if (const std::string error = Assets::ReadModel(own, model); !error.empty()) {
+            return error;
+        }
+        const unsigned address = picture.AddFile(own);
+        if (address == 0) {
+            return "there is no more space in the graphics memory";
+        }
+        Models::PlacedModel& placed = room.placed.emplace_back(Models::PlacedModel{&model, address, {}});
+        std::ranges::copy(place.position, placed.position);
+        room.waitsForActor |= WaitsForActor(model);
+        if (const std::string missing = Models::GetMissing(model); !missing.empty() && room.missing.empty()) {
+            room.missing = missing;
+        }
+    }
+    return "";
+}
+
+void Viewer::GoToEntrance() {
+    const Scene::Place* place = scene.places.empty() ? nullptr : &scene.places[0];
+    for (const Scene::Entrance& entrance : scene.entrances) {
+        if (entrance.place < static_cast<int>(scene.places.size())) {
+            place = &scene.places[entrance.place];
+            break;
+        }
+    }
+    if (place) {
+        std::ranges::copy(place->position, first.position);
+        first.facing = static_cast<float>(place->facing) * kPi / 180;
+    }
+    first.position[1] += kEyes;
+}
+
+LightSetting Viewer::GetSetting() const {
+    if (scene.lights.empty()) {
+        // Everything is as bright as its colours, and there is no fog.
+        LightSetting even{};
+        std::ranges::fill(even.roomsLight, 255);
+        return even;
+    }
+    return scene.goesByTime ? GetLight(scene, state.day, GetTime(0, state.minutes)) : GetLight(scene, state.setting);
+}
+
+void Viewer::GoToNextLight() {
+    if (!scene.goesByTime) {
+        state.setting = scene.lights.empty() ? 0 : (state.setting + 1) % static_cast<int>(scene.lights.size());
+        return;
+    }
+    const int before = state.minutes;
+    state.minutes = (before + kLightMinutes) % kWholeDayMinutes;
+    if (before < kDayStart && state.minutes >= kDayStart) {
+        state.day = state.day % kDayCount + 1;
+    }
+}
+
+void Viewer::ReadInput() {
+    PadState pad;
+    ReadPad(&pad);
+    if (pad.pressed & kPadStart) {
+        const int room = state.room;
+        state = first;
+        state.room = room;
+    }
+    if (pad.pressed & kPadX) {
+        state.room = state.room + 1 < static_cast<int>(rooms.size()) ? state.room + 1 : kAllRooms;
+    }
+    if (pad.pressed & kPadB) {
+        GoToNextLight();
+    }
+    if (pad.pressed & kPadA) {
+        state.hasFog = !state.hasFog;
+    }
+
+    const auto direction = [&](unsigned more, unsigned less) {
+        return static_cast<float>(((pad.held & more) != 0) - ((pad.held & less) != 0));
+    };
+    state.facing = std::remainder(state.facing + kLookSpeed * direction(kPadLeft, kPadRight), 2 * kPi);
+    state.pitch = std::clamp(state.pitch + kLookSpeed * direction(kPadUp, kPadDown), -kSteepest, kSteepest);
+
+    const float ahead = kFlySpeed * static_cast<float>(pad.y) / kCirclePadRange;
+    const float aside = kFlySpeed * static_cast<float>(pad.x) / kCirclePadRange;
+    const float sine = std::sin(state.facing);
+    const float cosine = std::cos(state.facing);
+    state.position[0] += ahead * std::cos(state.pitch) * sine - aside * cosine;
+    state.position[1] += ahead * std::sin(state.pitch) + kFlySpeed * direction(kPadR, kPadL);
+    state.position[2] += ahead * std::cos(state.pitch) * cosine + aside * sine;
+}
+
+bool Viewer::DrawTop() {
+    shown.clear();
+    for (std::size_t i = 0; i < rooms.size(); i++) {
+        if (state.room == kAllRooms || state.room == static_cast<int>(i)) {
+            shown.insert(shown.end(), rooms[i].placed.begin(), rooms[i].placed.end());
+        }
+    }
+    const LightSetting setting = GetSetting();
+    const Models::Matrix view = Models::TurnUp(state.pitch) * Models::TurnRight(kPi - state.facing) *
+                                Models::Move(-state.position[0], -state.position[1], -state.position[2]);
+    Models::Surroundings surroundings = GetSurroundings(setting, view);
+    surroundings.hasFog &= state.hasFog;
+    const unsigned background = static_cast<unsigned>(setting.fogColor[0]) << 24 |
+                                static_cast<unsigned>(setting.fogColor[1]) << 16 |
+                                static_cast<unsigned>(setting.fogColor[2]) << 8 | 0xFF;
+    return picture.Draw(shown, GetCamera(setting, view), surroundings, background);
+}
+
+void Viewer::DrawTouch() {
+    Drawing::Canvas canvas(touch, kTouchWidth);
+    canvas.Clear(kBackground);
+    int y = 8;
+    const auto write = [&](const std::string& text, const Color& color) {
+        canvas.Text(8, y, Drawing::Shorten(text, kLineLength), color);
+        y += kLineHeight;
+    };
+    write(name, kBlue);
+    const std::string count = std::to_string(rooms.size());
+    if (state.room == kAllRooms) {
+        write(rooms.size() == 1 ? "its only room" : "all " + count + " rooms", kWhite);
+    } else {
+        write("room " + std::to_string(state.room) + " of 0 to " + std::to_string(rooms.size() - 1), kWhite);
+    }
+
+    y += 4;
+    const std::string last = std::to_string(std::max<std::size_t>(scene.lights.size(), 1) - 1);
+    if (scene.lights.empty()) {
+        write("no light settings", kWhite);
+    } else if (scene.goesByTime) {
+        const Choice choice =
+            ChooseSettings(state.day, GetTime(0, state.minutes), static_cast<int>(scene.lights.size()));
+        write("day " + std::to_string(state.day) + ", " + FormatTime(state.minutes), kWhite);
+        write("light setting " + std::to_string(choice.first) +
+                  (choice.share > 0 ? ", " + std::to_string(static_cast<int>(choice.share * 100)) + "% on the way to " +
+                                          std::to_string(choice.second)
+                                    : ""), kWhite);
+    } else {
+        write("light setting " + std::to_string(state.setting) + " of 0 to " + last, kWhite);
+    }
+    const LightSetting setting = GetSetting();
+    write(state.hasFog ? "fog from " + std::to_string(static_cast<int>(setting.fogNearest)) + " to " +
+                             std::to_string(static_cast<int>(setting.fogFarthest))
+                       : "fog off", kWhite);
+    const auto round = [](float number) { return std::to_string(static_cast<int>(std::lround(number))); };
+    const float(&at)[3] = state.position;
+    write("at " + round(at[0]) + ", " + round(at[1]) + ", " + round(at[2]), kWhite);
+
+    // What does not look as in the game
+    y += 4;
+    constexpr int kHelpStart = 146;
+    int more = 0; // that there is no space for
+    const auto warn = [&](const std::string& text) {
+        if (y + 2 * kLineHeight > kHelpStart) {
+            more++;
+        } else {
+            write(text, kYellow);
+        }
+    };
+    const char* feature = nullptr;
+    for (int i = 0; (feature = GetMissingFeature(i)) != nullptr; i++) {
+        warn(std::string("left out: ") + feature);
+    }
+    for (std::size_t i = 0; i < rooms.size(); i++) {
+        if (state.room != kAllRooms && state.room != static_cast<int>(i)) {
+            continue;
+        }
+        const Room& room = rooms[i];
+        if (room.models.empty()) {
+            warn(room.name + " has no model");
+        }
+        if (!room.missing.empty()) {
+            warn(room.name + " lacks " + room.missing);
+        }
+        if (room.waitsForActor) {
+            warn(room.name + ": a texture waits for an actor");
+        }
+    }
+    if (more > 0) {
+        write("and " + std::to_string(more) + " more", kYellow);
+    }
+
+    y = kHelpStart;
+    for (const char* help : {"W A S D  fly", "arrows   look around", "Q E      down, up",
+                             "I        next room, or all", "J        next light, or two hours later",
+                             "K        fog", "Return   back to the entrance"}) {
+        write(help, kGrey);
+    }
+}
+
+bool Viewer::RunFrame() {
+    ReadInput();
+    if (!DrawTop()) {
+        return false;
+    }
+    DrawTouch();
+    ShowImages(picture.GetPixels().data(), touch.data());
+    return true;
+}
+
+} // namespace Scenes

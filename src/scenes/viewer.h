@@ -1,0 +1,83 @@
+// Shows a scene of the game, or one of its rooms, from a camera that flies through it.
+#pragma once
+
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "assets/model.h"
+#include "assets/scene.h"
+#include "models/picture.h"
+#include "scenes/light.h"
+
+namespace Scenes {
+
+// What a scene starts with. What is not given is -1.
+struct Start {
+    int day = -1;     // 1 to 3, for a scene that goes by the time of day
+    int minutes = -1; // since midnight, for the same
+    int setting = -1; // the number of a light setting, for the others
+};
+
+class Viewer {
+  public:
+    static constexpr int kAllRooms = -1;
+
+    struct Room {
+        std::string name;
+        std::vector<Assets::Model> models;
+        std::vector<Models::PlacedModel> placed; // the same ones
+        std::string missing;  // what they need that can't be drawn, or empty
+        bool waitsForActor;   // a texture on it gets its place from an actor
+    };
+
+    // Where the camera is, and what it shows
+    struct State {
+        float position[3];
+        float facing; // angles around the y axis: 0 looks along z, a quarter turn along x
+        float pitch;  // up
+        int room;     // or kAllRooms
+        int day;
+        int minutes;
+        int setting;
+        bool hasFog;
+    };
+
+    // Reads a scene, such as "z2_clocktower", from the folder with the game's files. Needs Imamura::OpenGraphics.
+    // Returns why it failed, or an empty string.
+    std::string Load(const std::filesystem::path& files, const std::string& name, const Start& start = {});
+
+    // Does what the buttons ask for, and shows the scene. False, with the reason on the error output, when it can't be
+    // drawn. Meant to be called once a frame.
+    bool RunFrame();
+
+    const std::vector<Room>& GetRooms() const { return rooms; }
+    const State& GetState() const { return state; }
+    bool GoesByTime() const { return scene.goesByTime; }
+
+    // The light, fog and distance the scene has now
+    LightSetting GetSetting() const;
+
+    // The pictures of the screens, 4 bytes a pixel
+    const std::vector<unsigned char>& GetPixels() const { return picture.GetPixels(); }
+    const std::vector<unsigned char>& GetTouchPixels() const { return touch; }
+
+  private:
+    std::string LoadRoom(const std::filesystem::path& files, const std::string& file);
+    void GoToEntrance();
+    void ReadInput();
+    void GoToNextLight();
+    bool DrawTop();
+    void DrawTouch();
+
+    std::string name;
+    Assets::Scene::Header scene; // the list of commands that is used
+    std::vector<Room> rooms;
+    std::vector<Models::PlacedModel> shown;
+    Models::Picture picture;
+    std::vector<unsigned char> touch;
+    State first{}; // what Start goes back to
+    State state{};
+};
+
+} // namespace Scenes

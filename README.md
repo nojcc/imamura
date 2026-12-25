@@ -73,6 +73,25 @@ With a file of the game it shows a model from there, lit by a light of its own:
 
 It does not run the game's code. [docs/graphics.md](docs/graphics.md) says what comes from the game and what does not.
 
+## Looking at scenes
+
+`imamura_scenes` shows a scene with all its rooms, in the light and fog the game gives it. It runs on macOS only. The
+camera starts where the player would come in. W, A, S and D fly, the arrow keys look around, and the lower screen lists
+the other keys:
+
+```bash
+./build/imamura_scenes z2_clocktower
+```
+
+The names are those of the files in `scenes`. Many scenes look different by the time of day:
+
+```bash
+./build/imamura_scenes z2_clocktower --day 2 --time 18:30
+```
+
+There is no sky, nothing moves, and nobody is there. [docs/scenes.md](docs/scenes.md) says what else is missing and how
+the game chooses the light.
+
 ## How much of the decompilation compiles
 
 `tools/compile_report.py` compiles the decompilation's matched code for 64-bit ARM and prints how much of it compiles,
@@ -112,7 +131,7 @@ prints how many functions are provided.
 | `src/extract/` | the program that reads your copy of the game |
 | `src/viewer/` | the program that shows the textures in it |
 | `src/models/` | writes the command lists for the game's models, and the program that shows one |
-| `src/scenes/` | chooses the light of the game's scenes |
+| `src/scenes/` | chooses the light of the game's scenes, and the program that shows one |
 | `src/drawing/` | text and frames for the programs' lower screen |
 | `src/bindings/` | joins the game's functions to libimamura |
 | `src/compat/` | what the decompilation needs from its original compiler, for clang and GCC |
