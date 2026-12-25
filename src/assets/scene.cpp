@@ -92,7 +92,7 @@ class Reader : CheckedBytes {
         for (std::size_t place = list; place < list + count * kPlaceSize; place += kPlaceSize) {
             // The low bits of an angle say other things.
             header.places.push_back({{GetSigned16(place + 2), GetSigned16(place + 4), GetSigned16(place + 6)},
-                                     GetSigned16(place + 10) >> 7});
+                                     static_cast<int>(Read16(data, place + 10) >> 7)});
         }
     }
 

@@ -40,7 +40,7 @@ static const std::string kLongestName = "scenes/" + std::string(0x34 - 5 - 7 - 4
 static MadeHeader MakeSceneHeader() {
     MadeHeader header;
     header.rooms = {"scenes/made_0_info.zsi", kLongestName};
-    header.places = {{{1, 2, 3}, 90}, {{-100, 32767, -32768}, -180}, {{0, 0, 0}, 179}};
+    header.places = {{{1, 2, 3}, 90}, {{-100, 32767, -32768}, 270}, {{0, 0, 0}, 359}};
     header.entrances = {{2, 0}, {1, 1}};
     header.lights = {{}, {{1, 2, 3}, {4, 5, 6}, {{127, -128, -1}, {7, 0, -7}}, {{250, 251, 252}, {253, 254, 255}},
                           {200, 100, 0}, 1023, 12800.5f, 25600}};
@@ -57,7 +57,7 @@ static void OfScene() {
 
     CHECK(header.places.size() == 3 && IsEqual(header.places[0].position, 1, 2, 3));
     CHECK(IsEqual(header.places[1].position, -100, 32767, -32768));
-    CHECK(header.places[0].facing == 90 && header.places[1].facing == -180 && header.places[2].facing == 179);
+    CHECK(header.places[0].facing == 90 && header.places[1].facing == 270 && header.places[2].facing == 359);
     CHECK(header.entrances.size() == 2 && header.entrances[0].place == 2 && header.entrances[0].room == 0);
     CHECK(header.entrances[1].place == 1 && header.entrances[1].room == 1);
 
