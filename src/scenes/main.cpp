@@ -37,7 +37,7 @@ int Usage() {
                "  SCENE               such as z2_clocktower: the name of a file in scenes, without _info.zsi\n"
                "  --day DAY           1 to 3. A day starts at 6:00, so what is earlier belongs to the day before\n"
                "  --time HOUR:MINUTE  the time of day, 12:00 without it\n"
-               "  --setting NUMBER    a light setting, from 0 on, for a scene that does not go by the time of day\n"
+               "  --setting NUMBER    a light setting, from 0 on, for a scene whose light does not go by the time\n"
                "  --game FOLDER       the folder imamura_extract made, if not the usual one or the one that\n"
                "                      IMAMURA_GAME names\n"
                "  --frames COUNT      end after so many frames\n", stderr);
@@ -68,7 +68,9 @@ int Show(const std::filesystem::path& folder, const std::string& name, const Sce
         return 1;
     }
     std::size_t draws = 0;
+    std::size_t animations = 0;
     for (const Scenes::Viewer::Room& room : viewer.GetRooms()) {
+        animations += room.animations.size();
         for (const Assets::Model& model : room.models) {
             draws += model.meshes.size();
         }
@@ -79,8 +81,8 @@ int Show(const std::filesystem::path& folder, const std::string& name, const Sce
             std::printf("%s has a texture that only an actor puts in its place.\n", room.name.c_str());
         }
     }
-    std::printf("%s: %zu rooms, %zu draws, light by %s\n", name.c_str(), viewer.GetRooms().size(), draws,
-                viewer.GoesByTime() ? "the time of day" : "number");
+    std::printf("%s: %zu rooms, %zu draws, %zu animations, light by %s\n", name.c_str(), viewer.GetRooms().size(),
+                draws, animations, viewer.GoesByTime() ? "the time of day" : "number");
     if (!Imamura::OpenWindow("Imamura scenes")) {
         return 1;
     }

@@ -8,15 +8,16 @@
 #include "assets/model.h"
 #include "assets/scene.h"
 #include "models/picture.h"
+#include "scenes/animation.h"
 #include "scenes/light.h"
 
 namespace Scenes {
 
 // What a scene starts with. What is not given is -1.
 struct Start {
-    int day = -1;     // 1 to 3, for a scene that goes by the time of day
+    int day = -1;     // 1 to 3, for a scene where the time of day changes something
     int minutes = -1; // since midnight, for the same
-    int setting = -1; // the number of a light setting, for the others
+    int setting = -1; // the number of a light setting, for a scene whose light does not go by the time
 };
 
 class Viewer {
@@ -28,6 +29,7 @@ class Viewer {
         std::vector<Assets::Model> models;
         std::vector<Models::Bones> bones;        // of each of them
         std::vector<Models::PlacedModel> placed; // the same ones
+        std::vector<RoomAnimation> animations;   // of the first one's materials
         std::string missing;  // what they need that can't be drawn, or empty
         bool waitsForActor;   // a texture on it gets its place from an actor
     };
@@ -42,6 +44,8 @@ class Viewer {
         int minutes;
         int setting;
         bool hasFog;
+        bool moves;
+        unsigned long long frame; // of what moves
     };
 
     // Reads a scene, such as "z2_clocktower", from the folder with the game's files. Needs Imamura::OpenGraphics.
@@ -54,7 +58,7 @@ class Viewer {
 
     const std::vector<Room>& GetRooms() const { return rooms; }
     const State& GetState() const { return state; }
-    bool GoesByTime() const { return scene.goesByTime; }
+    bool GoesByTime() const { return scene.goesByTime; } // its light
 
     // The light, fog and distance the scene has now
     LightSetting GetSetting() const;
@@ -65,9 +69,13 @@ class Viewer {
 
   private:
     std::string LoadRoom(const std::filesystem::path& files, const std::string& file);
+    std::string LoadAnimations(const std::filesystem::path& files);
+    bool HasPace(Pace pace) const;
+    bool IsShown(std::size_t room) const;
     void GoToEntrance();
     void ReadInput();
     void GoToNextLight();
+    void Animate();
     bool DrawTop();
     void DrawTouch();
 

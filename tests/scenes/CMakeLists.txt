@@ -2,8 +2,8 @@
 add_executable(scenes_test scenes_test.cpp)
 target_include_directories(scenes_test PRIVATE "${CMAKE_SOURCE_DIR}/libimamura/tests")
 target_link_libraries(scenes_test PRIVATE scenes SDL3::SDL3-static)
-foreach(case spans short mixes sun fixed around lit rooms order further flies looks lights times fog starts says refused
-        make)
+foreach(case spans short mixes sun fixed paces around lit rooms order further flies looks lights times fog animates
+        windows starts says refused make)
     add_test(NAME scenes.${case} COMMAND scenes_test ${case})
     set_tests_properties(scenes.${case} PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
 endforeach()

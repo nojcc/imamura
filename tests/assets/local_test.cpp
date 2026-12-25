@@ -11,6 +11,7 @@
 #include "assets/bytes.h"
 #include "assets/compression.h"
 #include "assets/extract.h"
+#include "assets/material_animation.h"
 #include "assets/model.h"
 #include "assets/scene.h"
 #include "assets/textures.h"
@@ -283,6 +284,70 @@ static void Scenes() {
     }
 }
 
+// Every animation of materials is read. The counts are those of docs/scenes.md.
+static void Animations() {
+    int animations = 0, curves = 0, repeating = 0, ofRooms = 0, forWater = 0;
+    int kinds[11] = {}, kindsOfRooms[11] = {}, curveKinds[4] = {};
+    std::set<std::string> scenes;
+    Image* image = Open();
+    std::string data, unpacked;
+    for (int i = 0; i < GetImageFileCount(image); i++) {
+        data.resize(GetImageFileSize(image, i));
+        CHECK(ReadImageFile(image, i, 0, data.data(), data.size()));
+        if (Assets::IsPacked(data)) {
+            CHECK(Assets::Unpack(data, unpacked) == "");
+            data.swap(unpacked);
+        }
+        if (!Assets::IsArchive(data)) {
+            continue;
+        }
+        Assets::Archive archive;
+        CHECK(Assets::ReadArchive(data, archive) == "");
+        for (const Assets::Archive::File& file : archive.files) {
+            if (!file.path.ends_with(".cmab")) {
+                continue;
+            }
+            Assets::MaterialAnimation animation;
+            const std::string error = Assets::ReadMaterialAnimation(file.data, animation);
+            if (!error.empty()) {
+                std::fprintf(stderr, "file %d: %s\n", i, error.c_str());
+            }
+            CHECK(error.empty());
+            const bool isOfRoom = file.path.starts_with("ROOM");
+            const bool isForWater = file.path.ends_with("_w.cmab");
+            animations++;
+            repeating += animation.repeats;
+            ofRooms += isOfRoom;
+            forWater += isOfRoom && isForWater;
+            if (isOfRoom) {
+                scenes.insert(GetImageFilePath(image, i));
+            }
+            for (const Assets::MaterialAnimation::Change& change : animation.changes) {
+                kinds[change.kind]++;
+                kindsOfRooms[change.kind] += isOfRoom && !isForWater;
+                for (const Assets::MaterialAnimation::Curve& curve : change.curves) {
+                    curves += !curve.keys.empty();
+                    curveKinds[curve.kind] += !curve.keys.empty();
+                }
+            }
+        }
+    }
+    CloseImage(image);
+    std::printf("%d animations of materials, %d repeat, %d curves\n", animations, repeating, curves);
+    std::printf("%d of them for the rooms of %zu scenes, %d for their water\n", ofRooms, scenes.size(), forWater);
+    for (int i = 1; i < 11; i++) {
+        std::printf("kind %2d: %4d changes, %3d of them in rooms\n", i, kinds[i], kindsOfRooms[i]);
+    }
+    std::printf("curves: %d straight, %d smooth, %d with jumps\n", curveKinds[1], curveKinds[2], curveKinds[3]);
+    std::fflush(stdout);
+    CHECK(animations == 629 && repeating == 242 && curves == 3475);
+    CHECK(ofRooms == 168 && scenes.size() == 68 && forWater == 13);
+    constexpr int kKinds[11] = {0, 1773, 150, 4, 345, 54, 29, 2, 5, 4, 0};
+    constexpr int kKindsOfRooms[11] = {0, 902, 0, 0, 41, 7, 2, 0, 0, 0, 0};
+    CHECK(std::ranges::equal(kinds, kKinds) && std::ranges::equal(kindsOfRooms, kKindsOfRooms));
+    CHECK(curveKinds[1] == 2620 && curveKinds[2] == 705 && curveKinds[3] == 150);
+}
+
 // Extracts the game, checks the folder and removes it again.
 static void Extract() {
     const std::filesystem::path folder = std::filesystem::current_path() / "local_test_game";
@@ -329,6 +394,7 @@ int main(int argc, char** argv) {
         {"textures", Textures},
         {"models", Models},
         {"scenes", Scenes},
+        {"animations", Animations},
         {"extract", Extract},
     };
     return RunCase(cases, argc, argv);

@@ -11,8 +11,10 @@
 
 #include <SDL3/SDL.h>
 
+#include "../assets/animation_builder.h"
 #include "../assets/scene_builder.h"
 #include "../models/model_builder.h"
+#include "assets/archive.h"
 #include "assets/compression.h"
 #include "assets/model.h"
 #include "assets/version.h"
@@ -23,6 +25,7 @@
 #include "imamura/input.h"
 #include "imamura/video.h"
 #include "models/picture.h"
+#include "scenes/animation.h"
 #include "scenes/light.h"
 #include "scenes/viewer.h"
 
@@ -205,6 +208,61 @@ static void Around() {
     CHECK(!Scenes::GetSurroundings(setting, view).hasFog);
 }
 
+// The files of an archive, all of one type
+static Assets::Archive MakeArchive(const std::vector<std::pair<std::string, std::string>>& files) {
+    Assets::Archive archive;
+    archive.types = {{"cmab", {}}};
+    for (const auto& [path, data] : files) {
+        archive.types[0].files.push_back(static_cast<unsigned>(archive.files.size()));
+        const std::size_t name = path.find('/') + 1;
+        archive.files.push_back({path.substr(name, path.rfind('.') - name), path, data});
+    }
+    return archive;
+}
+
+// Which animations of an archive are a room's, and what their frame goes by
+static void Paces() {
+    const auto last = [](int frames) { return AnimationBuilder{frames}.Build(); };
+    Assets::Archive archive = MakeArchive({{"ROOM1/a.cmab", last(1)}, {"ROOM0/b.cmab", last(2)},
+                                           {"ROOM0/c_w.cmab", last(3)}, {"ROOM12/d.cmab", last(4)},
+                                           {"ROOM0/e_2.cmab", last(5)}, {"ROOM0/f_d.cmab", last(6)},
+                                           {"misc0/g.cmab", last(7)}, {"ROOM/h.cmab", last(8)},
+                                           {"ROOM3/i.cmab", "damaged"}});
+    // In the order of the list of their type, which need not be that of the files
+    archive.types = {{"cmb", {3}}, {"cmab", {4, 0, 1, 2, 3, 5, 6, 7, 8}}};
+    const auto read = [&](const char* scene, int room) {
+        std::vector<Scenes::RoomAnimation> animations;
+        CHECK(Scenes::ReadRoomAnimations(archive, scene, room, animations) == "");
+        std::vector<std::pair<int, Scenes::Pace>> found;
+        for (const Scenes::RoomAnimation& one : animations) {
+            found.emplace_back(one.animation.frameCount, one.pace);
+        }
+        return found;
+    };
+    using Found = std::vector<std::pair<int, Scenes::Pace>>;
+    using enum Scenes::Pace;
+    CHECK(read("made", 0) == Found({{5, kSteady}, {2, kSteady}}) && read("made", 1) == Found({{1, kSteady}}));
+    CHECK(read("made", 12) == Found({{4, kSteady}}) && read("made", 2).empty() && read("made", 13).empty());
+    CHECK(read("z2_doujou", 0) == Found({{5, kSteady}, {2, kTimeOfDay}}));
+    CHECK(read("z2_sonchonoie", 0) == Found({{5, kSteady}, {2, kTimeOfDay}}));
+    CHECK(read("z2_16goron_house", 0) == Found({{5, kTimeOfDay}, {2, kSteady}}));
+    CHECK(read("z2_secom", 1) == Found({{1, kGame}}));
+    std::vector<Scenes::RoomAnimation> none;
+    CHECK(Scenes::ReadRoomAnimations(archive, "made", 3, none).starts_with("ROOM3/i.cmab: "));
+
+    Assets::MaterialAnimation animation;
+    CHECK(Assets::ReadMaterialAnimation(last(40), animation) == "");
+    CHECK(Scenes::GetSteadyFrame(animation, 0) == 0 && Scenes::GetSteadyFrame(animation, 39) == 39);
+    CHECK(Scenes::GetSteadyFrame(animation, 40) == 0 && Scenes::GetSteadyFrame(animation, 1ull << 40) == 16);
+
+    // 100 frames an hour. The night before 6:00 is the end of a day.
+    CHECK(Scenes::GetTimeFrame(1, GetTime(6)) == 0 && IsNear(Scenes::GetTimeFrame(1, GetTime(7)), 100, 0.05f));
+    CHECK(IsNear(Scenes::GetTimeFrame(1, GetTime(18)), 1200, 0.05f));
+    CHECK(IsNear(Scenes::GetTimeFrame(1, GetTime(0)), 1800, 0.05f));
+    CHECK(IsNear(Scenes::GetTimeFrame(1, GetTime(5)), 2300, 0.05f) && Scenes::GetTimeFrame(2, GetTime(6)) == 2400);
+    CHECK(IsNear(Scenes::GetTimeFrame(3, GetTime(12)), 5400, 0.05f) && Scenes::GetTimeFrame(3, GetTime(6) - 1) == 7200);
+}
+
 static void WriteFile(const fs::path& path, const std::string& data) {
     fs::create_directories(path.parent_path());
     CHECK(std::ofstream(path, std::ios::binary) << data);
@@ -306,6 +364,8 @@ struct MadeScene {
     MadeHeader header;
     std::vector<MadeRoom> rooms;
     bool isFurther = false;
+    std::string name = "made";
+    std::vector<std::pair<std::string, std::string>> animations; // their paths in the scene's archive
 };
 
 static ModelBuilder MakeModel(const MadeMaterial& material, const MadeShape& shape, bool isSolid = true) {
@@ -349,7 +409,7 @@ static fs::path MakeFolder(const std::string& name, const MadeScene& scene) {
     SceneBuilder builder;
     MadeHeader header = scene.header;
     for (std::size_t i = 0; i < scene.rooms.size(); i++) {
-        header.rooms.push_back("scenes/made_" + std::to_string(i) + "_info.zsi");
+        header.rooms.push_back("scenes/" + scene.name + "_" + std::to_string(i) + "_info.zsi");
         MadeHeader models;
         for (const ModelBuilder& model : scene.rooms[i].models) {
             models.models.push_back({model.Build(), {0, 0, 0}});
@@ -362,7 +422,10 @@ static fs::path MakeFolder(const std::string& name, const MadeScene& scene) {
         files.emplace_back(header.rooms.back(), room.Build());
     }
     builder.headers = scene.isFurther ? std::vector<MadeHeader>{{}, header} : std::vector{header};
-    files.emplace_back("scenes/made_info.zsi", builder.Build());
+    files.emplace_back("scenes/" + scene.name + "_info.zsi", builder.Build());
+    if (!scene.animations.empty()) {
+        files.emplace_back("scenes/" + scene.name + "_info.gar", Assets::WriteArchive(MakeArchive(scene.animations)));
+    }
     std::string manifest = std::string("imamura-game 2\n") + Assets::kUsa11.id + "\n";
     for (const auto& [path, data] : files) {
         WriteFile(folder / "romfs" / path, data);
@@ -377,7 +440,7 @@ class Shown {
 public:
     Shown(const char* name, const MadeScene& scene, const Scenes::Start& start = {}) {
         OpenDevice();
-        const std::string error = viewer.Load(MakeFolder(name, scene) / "romfs", "made", start);
+        const std::string error = viewer.Load(MakeFolder(name, scene) / "romfs", scene.name, start);
         if (!error.empty()) {
             std::fprintf(stderr, "%s\n", error.c_str());
         }
@@ -417,6 +480,12 @@ public:
             }
         }
         return false;
+    }
+
+    void Run(int frames) {
+        for (int i = 0; i < frames; i++) {
+            CHECK(viewer.RunFrame());
+        }
     }
 
     void Hold(SDL_Scancode key, int frames = 1) {
@@ -612,6 +681,99 @@ static void Fog() {
     CHECK(shown.Has(-65, 0, {60, 70, 81}));
 }
 
+// A texture whose left half is red and whose right half is green, and a material that shows it
+static ModelBuilder MakeHalves() {
+    std::string pixels;
+    for (int i = 0; i < 64; i++) {
+        const bool isRight = i & 0x10; // the third bit of x, whose bits are the even ones
+        pixels += std::string({'\xFF', '\0', isRight ? '\xFF' : '\0', isRight ? '\0' : '\xFF'});
+    }
+    MadeMaterial material;
+    material.stages = {{0x1E01, {0x84C0, 0x8577, 0x8577}, 0x1E01, {0x84C0, 0x8577, 0x8577}}};
+    material.textures = {{}};
+    ModelBuilder model = MakeModel(material, MakeRectangle(-90, -50, -10, 50, -kAway));
+    model.textures = {{"halves", 0x6752, 0x1401, 8, 8, 1, pixels}};
+    return model;
+}
+
+// Shows a constant of the material
+static ModelBuilder MakeConstant(unsigned color) {
+    MadeMaterial material;
+    material.stages = {{0x1E01, {0x8576, 0x8577, 0x8577}, 0x1E01, {0x8577, 0x8577, 0x8577}}};
+    material.constants[0] = color;
+    return MakeModel(material, MakeRectangle(-25, -50, 25, 50, -kAway));
+}
+
+// What flows, and what changes its colour, 30 times a second and so with every other frame of the screen
+static void Animates() {
+    MadeScene scene = MakeThree();
+    scene.rooms[0].models = {MakeHalves()};
+    scene.rooms[1].models = {MakeConstant(0xFF000000)};
+    AnimationBuilder flows{8};
+    flows.changes = {{1, 0, 0, {{1, {{0, 0}, {8, 1}}}, {}}}};
+    AnimationBuilder shines{20};
+    shines.changes = {{4, 0, 0, {{}, {3, {{0, 0}, {4, 1}, {12, 0}}}, {}, {}}}};
+    scene.animations = {{"ROOM0/flows.cmab", flows.Build()}, {"ROOM1/shines.cmab", shines.Build()}};
+    Shown shown("animates", scene);
+    const auto isLeft = [&](const Color& left, const Color& right) {
+        return shown.Has(-70, 0, left) && shown.Has(-30, 0, right);
+    };
+    constexpr Color kBlack{0, 0, 0};
+    CHECK(isLeft(kRed, kGreen) && shown.Has(0, 0, kBlack) && shown.Says("2 animations"));
+    shown.Run(7);
+    CHECK(shown.viewer.GetState().frame == 8 && shown.Has(0, 0, kBlack) && isLeft(kGreen, kRed));
+    shown.Run(1);
+    CHECK(shown.Has(0, 0, kGreen) && isLeft(kGreen, kRed));
+    shown.Run(8);
+    CHECK(shown.Has(0, 0, kGreen) && isLeft(kRed, kGreen));
+    shown.Run(8);
+    CHECK(shown.Has(0, 0, kBlack) && isLeft(kGreen, kRed));
+    shown.Run(24); // and the longer one starts again, too
+    CHECK(shown.viewer.GetState().frame == 49 && shown.Has(0, 0, kGreen) && isLeft(kRed, kGreen));
+
+    shown.Hold(SDL_SCANCODE_U);
+    const unsigned long long frame = shown.viewer.GetState().frame;
+    CHECK(shown.Says("2 animations, stopped"));
+    shown.Run(30);
+    CHECK(shown.viewer.GetState().frame == frame && shown.Has(0, 0, kGreen));
+    shown.Hold(SDL_SCANCODE_U, 20);
+    CHECK(shown.viewer.GetState().frame == frame + 21 && !shown.Says("2 animations, stopped"));
+    CHECK(shown.Has(0, 0, kBlack));
+    shown.Hold(SDL_SCANCODE_I);
+    CHECK(shown.Says("1 animation"));
+    shown.Hold(SDL_SCANCODE_I);
+    shown.Hold(SDL_SCANCODE_I);
+    CHECK(shown.Says("no animations"));
+    shown.Hold(SDL_SCANCODE_RETURN);
+    CHECK(shown.viewer.GetState().frame == 2 && shown.viewer.GetState().moves);
+}
+
+// Windows that the time of day lights, in a room whose own light has a number, and what only the game moves
+static void Windows() {
+    MadeScene scene = MakeThree();
+    scene.name = "z2_doujou";
+    scene.rooms[1].models = {MakeConstant(0xFF000000)};
+    AnimationBuilder still{100};
+    AnimationBuilder window{7200};
+    window.changes = {{4, 0, 0, {{1, {{0, 0}, {7200, 1}}}, {}, {}, {}}}};
+    scene.animations = {{"ROOM1/still.cmab", still.Build()}, {"ROOM1/window.cmab", window.Build()}};
+    Shown shown("windows", scene);
+    CHECK(!shown.viewer.GoesByTime() && shown.Has(0, 0, {21, 0, 0}, 1) && shown.Says("day 1, 12:00"));
+    CHECK(shown.Says("light setting 0 of 0 to 2"));
+    shown.Run(40);
+    shown.Hold(SDL_SCANCODE_J);
+    CHECK(shown.Has(0, 0, {21, 0, 0}, 1) && shown.Says("light setting 1 of 0 to 2") && shown.Says("day 1, 12:00"));
+    const Shown later("windows", scene, {.day = 3, .minutes = 5 * 60 + 59, .setting = 2});
+    CHECK(later.Has(0, 0, {254, 0, 0}, 1) && later.Says("day 3, 05:59") && later.Says("light setting 2 of 0 to 2"));
+
+    scene.name = "z2_secom";
+    scene.animations = {{"ROOM1/machine.cmab", window.Build()}};
+    Shown waits("windows", scene);
+    waits.Run(60);
+    CHECK(waits.Has(0, 0, {0, 0, 0}, 0) && waits.Says("z2_secom_1: an animation waits for the game"));
+    CHECK(!waits.Says("day 1, 12:00") && waits.Says("1 animation"));
+}
+
 // What the program is asked to start with
 static void Starts() {
     const MadeScene scene = MakeThree();
@@ -672,8 +834,8 @@ static void Refused() {
     CHECK(load({.setting = 2}) == "" && viewer.Load("made_up_scenes_refused/romfs", "other") ==
                                                             "scenes/other_info.zsi can't be read");
     CHECK(load({.setting = 3}) == "it has 3 light settings, from number 0 on");
-    CHECK(load({.minutes = 60}) == "its light does not go by the time of day");
-    CHECK(load({.day = 1}) == "its light does not go by the time of day");
+    CHECK(load({.minutes = 60}) == "nothing in it goes by the time of day");
+    CHECK(load({.day = 1}) == "nothing in it goes by the time of day");
     scene.header.goesByTime = true;
     CHECK(load({.setting = 1}) == "its light goes by the time of day, not by a number" && load({.day = 2}) == "");
 
@@ -682,6 +844,12 @@ static void Refused() {
     CHECK(viewer.Load(files, "made") == "scenes/made_1_info.zsi: it can't be read");
     WriteFile(files / "scenes/made_1_info.zsi", "ZSI\t and no more");
     CHECK(viewer.Load(files, "made").starts_with("scenes/made_1_info.zsi: "));
+    const fs::path animated = MakeFolder("refused", scene) / "romfs";
+    WriteFile(animated / "scenes/made_info.gar", "GAR\2 and no more");
+    CHECK(viewer.Load(animated, "made").starts_with("scenes/made_info.gar: "));
+    WriteFile(animated / "scenes/made_info.gar",
+              Assets::WriteArchive(MakeArchive({{"ROOM2/flows.cmab", "cmab and no more"}})));
+    CHECK(viewer.Load(animated, "made").starts_with("scenes/made_info.gar: ROOM2/flows.cmab: "));
     WriteFile(files / "scenes/made_info.zsi", "nothing");
     CHECK(viewer.Load(files, "made").starts_with("scenes/made_info.zsi: "));
     for (MadeRoom& room : scene.rooms) {
@@ -724,7 +892,8 @@ static void All() {
     for (int i = 0; i < GetImageFileCount(image); i++) {
         const std::string name = GetImageFilePath(image, i) + 1;
         const bool isShader = name == "shaders/GzwShader.shbin";
-        if (!isShader && (!name.starts_with("scenes/") || !name.ends_with("_info.zsi"))) {
+        const bool isArchive = name.ends_with("_info.gar"); // with a scene's animations
+        if (!isShader && (!name.starts_with("scenes/") || (!name.ends_with("_info.zsi") && !isArchive))) {
             continue;
         }
         if (isShader) {
@@ -733,8 +902,11 @@ static void All() {
             places.emplace_back(name, i);
         }
     }
-    int shown = 0, empty = 0, rooms = 0, draws = 0, waiting = 0, missing = 0;
+    int shown = 0, empty = 0, rooms = 0, draws = 0, waiting = 0, missing = 0, animated = 0, animations = 0;
     for (const auto& [name, place] : places) {
+        if (name.ends_with(".gar")) {
+            continue;
+        }
         const std::string own = name.substr(7, name.size() - 16);
         const std::size_t end = own.rfind('_');
         const bool isRoom = end != std::string::npos && end + 1 < own.size() &&
@@ -769,6 +941,8 @@ static void All() {
             rooms++;
             waiting += room.waitsForActor;
             missing += !room.missing.empty();
+            animated += !room.animations.empty();
+            animations += static_cast<int>(room.animations.size());
             for (const Assets::Model& model : room.models) {
                 draws += static_cast<int>(model.meshes.size());
             }
@@ -779,13 +953,16 @@ static void All() {
     CloseImage(image);
     std::printf("%d scenes shown and %d without a model, %d rooms, %d draws; %d rooms wait for an actor, %d need more\n",
                 shown, empty, rooms, draws, waiting, missing);
+    std::printf("%d rooms have animations, %d in all\n", animated, animations);
     std::fflush(stdout);
     CHECK(shown == 110 && empty == 1 && rooms == 313 && waiting == 10 && missing == 0);
+    CHECK(animated == 146 && animations == 155);
 }
 
 int main(int argc, char** argv) {
     const TestCase cases[] = {
         {"spans", Spans}, {"short", Short},   {"mixes", Mixes},     {"sun", Sun},     {"fixed", Fixed},
+        {"paces", Paces}, {"animates", Animates}, {"windows", Windows},
         {"around", Around}, {"lit", Lit},     {"rooms", Rooms},     {"order", Order}, {"further", Further},
         {"flies", Flies}, {"looks", Looks},   {"lights", Lights},   {"times", Times}, {"fog", Fog},
         {"starts", Starts}, {"says", Says},   {"refused", Refused}, {"make", MakeForProgram}, {"all", All},

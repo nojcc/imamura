@@ -91,8 +91,8 @@ The names are those of the files in `scenes`. Many scenes look different by the 
 ./build/imamura_scenes z2_clocktower --day 2 --time 18:30
 ```
 
-There is no sky, nothing moves, and nobody is there. [docs/scenes.md](docs/scenes.md) says what else is missing and how
-the game chooses the light.
+Water flows as in the game, but there is no sky, and nobody is there. [docs/scenes.md](docs/scenes.md) says what else is
+missing and how the game chooses the light.
 
 ## How much of the decompilation compiles
 
@@ -134,7 +134,7 @@ prints how many functions are provided, answered or only recorded.
 | `src/extract/` | the program that reads your copy of the game |
 | `src/viewer/` | the program that shows the textures in it |
 | `src/models/` | writes the command lists for the game's models, and the program that shows one |
-| `src/scenes/` | chooses the light of the game's scenes, and the program that shows one |
+| `src/scenes/` | chooses the light of the game's scenes and what moves in them, and the program that shows one |
 | `src/drawing/` | text and frames for the programs' lower screen |
 | `src/bindings/` | joins the game's functions to libimamura |
 | `src/compat/` | what the decompilation needs from its original compiler, for clang and GCC |

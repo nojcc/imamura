@@ -11,6 +11,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "../assets/animation_builder.h"
 #include "assets/archive.h"
 #include "assets/bytes.h"
 #include "assets/compression.h"
@@ -20,6 +21,7 @@
 #include "imamura/image.h"
 #include "imamura/video.h"
 #include "model_builder.h"
+#include "models/animation.h"
 #include "models/commands.h"
 #include "models/matrix.h"
 #include "models/viewer.h"
@@ -481,6 +483,87 @@ static void Moves() {
     };
     CHECK(isAt(turned.bones[0][0], 2, 4, 2) && isAt(turned.bones[2][1], 2, 4, 2) && isAt(turned.bones[3][0], 2, 4, 2));
     CHECK(isAt(turned.bones[4][2], 6, 4, 2) && isAt(turned.bones[4][1], 6, 6, 0) && isAt(turned.bones[4][0], 6, 6, 0));
+}
+
+// An animation changes the numbers it has curves for. The others stay, and so do materials it does not name.
+static void Animates() {
+    ModelBuilder builder;
+    builder.textures = {{"t", 0x6757, 0x1401, 8, 8, 1, std::string(64, '\x40')}};
+    MadeMaterial made;
+    made.diffuse = 0x281E140A; // 10, 20, 30, 40
+    made.textures = {{0, 1, {1, 1}, {0.5f, 0.25f}, 0.125f}, {0, 1, {3, 4}, {5, 6}, 7}};
+    made.constants[1] = 0x44332211;
+    made.lighting.isOn = true;
+    made.lighting.emission = 0x04030201;
+    made.lighting.highlights[0] = 0x14131211;
+    made.lighting.highlights[1] = 0x24232221;
+    builder.materials = {made, made};
+    builder.shapes = {MakeRectangle(-1, -1, 1, 1)};
+    builder.meshes = {{0, 0}, {0, 1}};
+    Model model;
+    CHECK(Assets::ReadModel(builder.Build(), model) == "");
+    const Model atRest = model;
+
+    const MadeCurve none;
+    const auto line = [](float first, float last) { return MadeCurve{1, {{0, first}, {10, last}}}; };
+    AnimationBuilder animation;
+    animation.changes = {
+        {1, 1, 0, {none, line(0, 1)}},
+        {1, 1, 1, {line(1, 2), none}},
+        {5, 1, 1, {line(0, 5)}},
+        {6, 1, 1, {none, line(4, 8)}},
+        {4, 1, 1, {none, line(0, 1), none, line(1, 3)}},
+        {4, 1, 5, {line(1, 1), none, none, none}},
+        {3, 1, 0, {line(0, 1), none, line(1, 0), none}},
+        {7, 1, 0, {none, none, none, line(-1, -1)}},
+        {8, 1, 0, {line(0.2f, 0.4f), none, none, none}},
+        {9, 1, 0, {none, line(0.2f, 0.4f), none, none}},
+        {10, 1, 0, {none, none, line(0.2f, 0.4f), none}},
+        // What the model does not have, and textures
+        {1, 1, 2, {line(1, 1), line(1, 1)}},
+        {5, 1, 2, {line(1, 1)}},
+        {6, 1, 2, {line(1, 1), line(1, 1)}},
+        {4, 1, 6, {line(1, 1), line(1, 1), line(1, 1), line(1, 1)}},
+        {4, 1, 7, {line(1, 1), line(1, 1), line(1, 1), line(1, 1)}},
+        {3, 2, 0, {line(1, 1), line(1, 1), line(1, 1), line(1, 1)}},
+        {2, 1, 0, {line(1, 1)}},
+    };
+    Assets::MaterialAnimation read;
+    CHECK(Assets::ReadMaterialAnimation(animation.Build(), read) == "");
+    Models::Animate(read, 5, model);
+
+    const auto isSame = [](const auto& first, const auto& second) { return std::ranges::equal(first, second); };
+    const Model::Material& moved = model.materials[1];
+    const Model::Material& before = atRest.materials[1];
+    const auto is = [](const float (&numbers)[2], float x, float y) { return numbers[0] == x && numbers[1] == y; };
+    CHECK(is(moved.coordinates[0].translation, 0.5f, 0.5f) && is(moved.coordinates[1].translation, 1.5f, 6));
+    CHECK(moved.coordinates[0].rotation == 0.125f && moved.coordinates[1].rotation == 2.5f);
+    CHECK(is(moved.coordinates[0].scale, 1, 1) && is(moved.coordinates[1].scale, 3, 6));
+    CHECK(moved.constants[1] == 0xFF337F11 && moved.constants[5] == 0xFF && moved.constants[0] == before.constants[0]);
+    CHECK(moved.stages.size() == 1 && moved.stages[0].sources == before.stages[0].sources);
+    // Half of 255 is 127, because what is behind the point is cut off.
+    const auto isColor = [](const float (&color)[4], const std::array<int, 4>& expected) {
+        for (int i = 0; i < 4; i++) {
+            if (std::abs(color[i] * 255 - static_cast<float>(expected[i])) > 1e-3f) {
+                std::fprintf(stderr, "number %d is %g\n", i, color[i] * 255);
+                return false;
+            }
+        }
+        return true;
+    };
+    CHECK(isColor(moved.diffuse, {127, 20, 127, 40}) && isColor(moved.lighting.emission, {1, 2, 76, 4}));
+    CHECK(isColor(moved.lighting.highlights[0], {76, 0x12, 0x13, 0x14}));
+    CHECK(isColor(moved.lighting.highlights[1], {0x21, 76, 0x23, 0x24}));
+    CHECK(moved.ambient[0] == before.ambient[0] && moved.ambient[3] == 0 && before.ambient[3] != 0);
+
+    const Model::Material& other = model.materials[0];
+    CHECK(is(other.coordinates[0].translation, 0.5f, 0.25f) && isSame(other.diffuse, atRest.materials[0].diffuse));
+    CHECK(isSame(other.constants, atRest.materials[0].constants) && other.coordinates[1].rotation == 7);
+
+    // From any frame to any other, without what was there before
+    Models::Animate(read, 0, model);
+    CHECK(is(moved.coordinates[1].translation, 1, 6) && moved.constants[1] == 0xFF330011);
+    CHECK(isColor(moved.diffuse, {0, 20, 255, 40}));
 }
 
 // What can't be drawn right is named.
@@ -1146,7 +1229,7 @@ static void All() {
 int main(int argc, char** argv) {
     const TestCase cases[] = {
         {"reads", Reads},       {"damaged", Damaged},   {"commands", Writes},
-        {"several", Several},   {"angles", Angles},     {"missing", Missing},
+        {"several", Several},   {"angles", Angles},     {"missing", Missing},   {"animates", Animates},
         {"ways_back", WaysBack}, {"moves", Moves}, {"several_bones", SeveralBones},
         {"places", Places},     {"order", Order},
         {"blending", Blending}, {"sides", Sides},       {"textures", Textures},

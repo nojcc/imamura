@@ -6,11 +6,13 @@
 #include <iterator>
 #include <string_view>
 
+#include "assets/archive.h"
 #include "assets/bytes.h"
 #include "drawing/canvas.h"
 #include "imamura/graphics.h"
 #include "imamura/input.h"
 #include "imamura/video.h"
+#include "models/animation.h"
 
 namespace Scenes {
 namespace {
@@ -30,6 +32,7 @@ constexpr int kWholeDayMinutes = 24 * 60;
 constexpr int kNoon = 12 * 60;
 constexpr int kDayStart = 6 * 60;
 constexpr int kLightMinutes = 2 * 60; // how much later the button makes it
+constexpr int kScreenFrames = 60 / kAnimationRate; // the screen's frames for one of an animation
 
 constexpr Color kBackground{22, 24, 32};
 constexpr Color kWhite{235, 235, 235};
@@ -88,16 +91,21 @@ std::string Viewer::Load(const std::filesystem::path& files, const std::string& 
     if (std::ranges::all_of(rooms, [](const Room& room) { return room.models.empty(); })) {
         return "its rooms have no models";
     }
+    if (const std::string error = LoadAnimations(files); !error.empty()) {
+        return error;
+    }
 
-    if (scene.goesByTime ? start.setting >= 0 : start.day >= 0 || start.minutes >= 0) {
-        return scene.goesByTime ? "its light goes by the time of day, not by a number"
-                                : "its light does not go by the time of day";
+    if (scene.goesByTime && start.setting >= 0) {
+        return "its light goes by the time of day, not by a number";
+    }
+    if (!scene.goesByTime && !HasPace(Pace::kTimeOfDay) && (start.day >= 0 || start.minutes >= 0)) {
+        return "nothing in it goes by the time of day";
     }
     if (start.setting >= 0 && start.setting >= static_cast<int>(scene.lights.size())) {
         return "it has " + std::to_string(scene.lights.size()) + " light settings, from number 0 on";
     }
     first = {{0, 0, 0}, 0, 0, kAllRooms, std::max(start.day, 1), start.minutes < 0 ? kNoon : start.minutes,
-             std::max(start.setting, 0), true};
+             std::max(start.setting, 0), true, true, 0};
     GoToEntrance();
     state = first;
     touch.assign(kTouchWidth * kTouchHeight * 4, 0);
@@ -140,7 +148,8 @@ std::string Viewer::LoadRoom(const std::filesystem::path& files, const std::stri
             return "there is no more space in the graphics memory";
         }
         room.bones[i] = Models::GetBones(model);
-        Models::PlacedModel& placed = room.placed.emplace_back(Models::PlacedModel{&model, &room.bones[i], address, {}});
+        Models::PlacedModel& placed =
+            room.placed.emplace_back(Models::PlacedModel{&model, &room.bones[i], address, {}});
         std::ranges::copy(place.position, placed.position);
         room.waitsForActor |= WaitsForActor(model);
         if (const std::string missing = Models::GetMissing(model); !missing.empty() && room.missing.empty()) {
@@ -148,6 +157,39 @@ std::string Viewer::LoadRoom(const std::filesystem::path& files, const std::stri
         }
     }
     return "";
+}
+
+// Every scene of the game has an archive, but one without it only has nothing that moves.
+std::string Viewer::LoadAnimations(const std::filesystem::path& files) {
+    const std::string file = "scenes/" + name + "_info.gar";
+    std::string data;
+    if (!Models::ReadFile(files / file, data)) {
+        return "";
+    }
+    Assets::Archive archive;
+    if (const std::string error = Assets::ReadArchive(data, archive); !error.empty()) {
+        return file + ": " + error;
+    }
+    for (std::size_t i = 0; i < rooms.size(); i++) {
+        if (rooms[i].models.empty()) {
+            continue;
+        }
+        const std::string error = ReadRoomAnimations(archive, name, static_cast<int>(i), rooms[i].animations);
+        if (!error.empty()) {
+            return file + ": " + error;
+        }
+    }
+    return "";
+}
+
+bool Viewer::HasPace(Pace pace) const {
+    return std::ranges::any_of(rooms, [&](const Room& room) {
+        return std::ranges::any_of(room.animations, [&](const RoomAnimation& one) { return one.pace == pace; });
+    });
+}
+
+bool Viewer::IsShown(std::size_t room) const {
+    return state.room == kAllRooms || state.room == static_cast<int>(room);
 }
 
 void Viewer::GoToEntrance() {
@@ -204,6 +246,9 @@ void Viewer::ReadInput() {
     if (pad.pressed & kPadA) {
         state.hasFog = !state.hasFog;
     }
+    if (pad.pressed & kPadY) {
+        state.moves = !state.moves;
+    }
 
     const auto direction = [&](unsigned more, unsigned less) {
         return static_cast<float>(((pad.held & more) != 0) - ((pad.held & less) != 0));
@@ -220,10 +265,24 @@ void Viewer::ReadInput() {
     state.position[2] += ahead * std::cos(state.pitch) * cosine + aside * sine;
 }
 
+void Viewer::Animate() {
+    for (Room& room : rooms) {
+        for (const RoomAnimation& one : room.animations) {
+            float frame = 0; // where the game has not counted anything yet
+            if (one.pace == Pace::kSteady) {
+                frame = GetSteadyFrame(one.animation, state.frame / kScreenFrames);
+            } else if (one.pace == Pace::kTimeOfDay) {
+                frame = GetTimeFrame(state.day, GetTime(0, state.minutes));
+            }
+            Models::Animate(one.animation, frame, room.models[0]);
+        }
+    }
+}
+
 bool Viewer::DrawTop() {
     shown.clear();
     for (std::size_t i = 0; i < rooms.size(); i++) {
-        if (state.room == kAllRooms || state.room == static_cast<int>(i)) {
+        if (IsShown(i)) {
             shown.insert(shown.end(), rooms[i].placed.begin(), rooms[i].placed.end());
         }
     }
@@ -256,12 +315,14 @@ void Viewer::DrawTouch() {
 
     y += 4;
     const std::string last = std::to_string(std::max<std::size_t>(scene.lights.size(), 1) - 1);
+    if (scene.goesByTime || HasPace(Pace::kTimeOfDay)) {
+        write("day " + std::to_string(state.day) + ", " + FormatTime(state.minutes), kWhite);
+    }
     if (scene.lights.empty()) {
         write("no light settings", kWhite);
     } else if (scene.goesByTime) {
         const Choice choice =
             ChooseSettings(state.day, GetTime(0, state.minutes), static_cast<int>(scene.lights.size()));
-        write("day " + std::to_string(state.day) + ", " + FormatTime(state.minutes), kWhite);
         write("light setting " + std::to_string(choice.first) +
                   (choice.share > 0 ? ", " + std::to_string(static_cast<int>(choice.share * 100)) + "% on the way to " +
                                           std::to_string(choice.second)
@@ -276,6 +337,13 @@ void Viewer::DrawTouch() {
     const auto round = [](float number) { return std::to_string(static_cast<int>(std::lround(number))); };
     const float(&at)[3] = state.position;
     write("at " + round(at[0]) + ", " + round(at[1]) + ", " + round(at[2]), kWhite);
+    std::size_t animations = 0;
+    for (std::size_t i = 0; i < rooms.size(); i++) {
+        animations += IsShown(i) ? rooms[i].animations.size() : 0;
+    }
+    write(animations == 0 ? "no animations"
+                          : std::to_string(animations) + (animations == 1 ? " animation" : " animations") +
+                                (state.moves ? "" : ", stopped"), kWhite);
 
     // What does not look as in the game
     y += 4;
@@ -293,7 +361,7 @@ void Viewer::DrawTouch() {
         warn(std::string("left out: ") + feature);
     }
     for (std::size_t i = 0; i < rooms.size(); i++) {
-        if (state.room != kAllRooms && state.room != static_cast<int>(i)) {
+        if (!IsShown(i)) {
             continue;
         }
         const Room& room = rooms[i];
@@ -306,6 +374,9 @@ void Viewer::DrawTouch() {
         if (room.waitsForActor) {
             warn(room.name + ": a texture waits for an actor");
         }
+        if (std::ranges::any_of(room.animations, [](const RoomAnimation& one) { return one.pace == Pace::kGame; })) {
+            warn(room.name + ": an animation waits for the game");
+        }
     }
     if (more > 0) {
         write("and " + std::to_string(more) + " more", kYellow);
@@ -314,18 +385,21 @@ void Viewer::DrawTouch() {
     y = kHelpStart;
     for (const char* help : {"W A S D  fly", "arrows   look around", "Q E      down, up",
                              "I        next room, or all", "J        next light, or two hours later",
-                             "K        fog", "Return   back to the entrance"}) {
+                             "K        fog", "U        stop or start what moves",
+                             "Return   back to the entrance"}) {
         write(help, kGrey);
     }
 }
 
 bool Viewer::RunFrame() {
     ReadInput();
+    Animate();
     if (!DrawTop()) {
         return false;
     }
     DrawTouch();
     ShowImages(picture.GetPixels().data(), touch.data());
+    state.frame += state.moves;
     return true;
 }
 

@@ -6,7 +6,7 @@ copy. The counts are of the USA 1.1 version. The addresses are of the game's own
 ## In short
 
 - **A room is one model.** 311 of the 313 rooms have exactly one, and the other two have none.
-- **All 311 can be drawn with all their settings.** They stand still, because nothing in them is animated yet.
+- **All 311 can be drawn with all their settings**, and what flows or changes its colour in 146 of them does so.
 - Light, fog and how far one can see come from the scene's file. How they are chosen, blended and given to the models
   was read from the game's code.
 - The files can be read as they are. Nothing has to be converted to look at a scene, because nothing writes addresses
@@ -119,12 +119,62 @@ surface faces away.
 **A bone's size** reaches the bones that hang from it, with their distances. A bone with the flag `0x1000` takes the
 distance alone. Six bones hang from a bone with a size that way, none of them in a room.
 
+## What moves
+
+A scene's archive (`/scenes/<name>_info.gar`) has animations of its rooms' materials, `cmab` files: 155 for 146 rooms in
+67 scenes. They move the coordinates of a texture, so that water flows, and change constants of a material, so that
+something glows or goes dark. No room changes anything else.
+
+| Function | What it does |
+|---|---|
+| `0x15D2AC` | takes the files whose name starts with `ROOM` and the room's number, in the order of the archive, for the room's first model |
+| `0x229B94` | starts an animation: the materials get what their file says, and the frame is 0 |
+| `Scene_UpdateRoomAnims` (`0x171C44`) | goes one frame further, 30 times a second. A room's animations always repeat |
+| `0x1DFAC4` | gives the value of a curve at a frame |
+| `0x223DB8` | makes bytes of a colour: 255 times the number, without what is behind the point |
+| `0x5E9C7C` | gives the chip what has changed, but only for coordinates that the material has |
+
+**The file** has a list of changes. Each names a material and what of it changes, and has a curve for every number of
+that. A number without a curve stays as the model has it.
+
+| Kind | What changes | Numbers | In rooms | In all 629 files |
+|---:|---|---:|---:|---:|
+| 1 | how far coordinates are moved | 2 | 902 | 1,773 |
+| 2 | which texture is used, one of the animation's own | 1 | | 150 |
+| 3 | the colour for diffuse light | 4 | | 4 |
+| 4 | one of the six constants | 4 | 41 | 345 |
+| 5 | how far coordinates are turned | 1 | 7 | 54 |
+| 6 | how large coordinates are | 2 | 2 | 29 |
+| 7 | the colour for even light | 4 | | 2 |
+| 8, 9 | the colours of the two highlights | 4 | | 9 |
+| 10 | the light it gives off | 4 | | |
+
+- **A curve** has keys, each with a frame and a value. The way to the next key is straight (2,620 curves), smooth (705),
+  where a key also has how steep the curve is on both sides, or there is none and the value jumps (150). Before the first
+  key and after the last the value stays.
+- The code can read a second, more compact way to store curves (`0x1DFD78`). No file has it.
+
+**Some animations do not just go on.** The scenes in the game's list at `0x69B348` have a number each, and the table at
+`0x69B098` has functions for every number. Those that change how a room's animations go:
+
+| Scenes | Which animation | Frame |
+|---|---|---|
+| `z2_16goron_house` | the first of each room | `0x4192F4`: the time since 6:00 on the first day, 100 frames an hour. The windows get the light of that time |
+| `z2_doujou`, `z2_sonchonoie` | the second of each room | `0x419310`: the same |
+| `z2_secom` | that of room 1 | `0x388A4C`: 110 times a number the game keeps. What sets it was not found |
+| `z2_sea` | one of each room with a current | `0x3888D8`: runs backwards once the player has turned the water |
+
+**More in the same archives:** 15 models for the water of five scenes, 13 animations for them, and 8 animations of bones,
+each for a room of another scene.
+
 ## How it is built
 
 | Part | Where | What |
 |---|---|---|
 | Reader | `src/assets/scene.h` | reads a scene or room: its headers, rooms, light settings, starting places and where the model is. It reads the file as it is, changes nothing, and refuses offsets outside it. The textures of rooms are found with it too. A later converter can use the same reader |
 | Model settings | `src/models/commands.cpp` | the first five rows of the table above, for every model, and the order of the shapes of several |
+| Animations | `src/assets/material_animation.h`, `src/models/animation.h` | the first reads a file, refuses one that is damaged and gives the value of a curve at a frame. The second gives a model's materials what they have at a frame |
+| What moves a room | `src/scenes/animation.h` | finds a room's animations in the scene's archive, and says which frame each of them has |
 | Surroundings | `src/scenes/light.h` | chooses and blends a light setting for a time of day, and gives the camera and the models what they need of it, without drawing, so that numbers can test it |
 | `imamura_scenes` | `src/scenes/viewer.h` | shows a scene |
 
@@ -141,10 +191,11 @@ writes on the lower screen is in `src/drawing/`, which `imamura_textures` uses t
 
 It shows all rooms of a scene, or one of them, from a camera that flies freely. It starts at the scene's first entrance
 that has a place, 50 above the ground, facing the way the player would. The lower screen names the scene, room and light
-setting, and what does not look as in the game: shapes that are left out, and textures that wait for an actor.
+setting, how many animations there are, and what does not look as in the game: shapes that are left out, textures that
+wait for an actor, and animations that wait for the game.
 
 A scene that goes by the time of day starts at noon on the first day, and any other with its first light setting. The
-options say otherwise.
+options say otherwise. In the three scenes whose windows go by the time, `--day` and `--time` set it for them, too.
 
 | Key | Button | Does |
 |---|---|---|
@@ -154,12 +205,14 @@ options say otherwise.
 | I | X | the next room alone, and after the last one all of them |
 | J | B | the next light setting, or two hours later in a scene that goes by the time. At 6:00 the next day starts |
 | K | A | fog on or off |
+| U | Y | stops or starts what moves |
 | Return | Start | back to the entrance and the light it started with |
 
 | From the game | Made by the port's code |
 |---|---|
-| Models, textures, light settings, starting places, the vertex program | the command list, the pixel program and the camera |
+| Models, textures, animations, light settings, starting places, the vertex program | the command list, the pixel program and the camera |
 | How settings are chosen, blended and given to the models, as read from its code | which one a scene begins with |
+| What moves, and how fast | which frame that starts with |
 | How high and from how near the camera sees | where the camera is |
 | | the colour behind everything, which is that of the fog |
 
@@ -171,8 +224,10 @@ options say otherwise.
 
 ### What is left out
 
-- **What moves in the materials**, such as flowing water: 282 animations in the archives of 70 scenes. They stand
-  still. The game's `AnimPlayer` moves them.
+- **The water that is a model of its own**: 15 models in five scenes. The files do not say where they are. The game puts
+  them there with numbers in its code (`0x60A320`, `0x60A408`).
+- **Animations of bones**, in eight rooms. The bones stay as the model has them.
+- **What the player does to the water** in `z2_sea`: it flows as at the start.
 - The floor's light setting, because collision is not read. `--setting` or J choose one.
 - The sky, the sun, actors, lights that actors make, rain, collision and sound. That includes the textures that only an
   actor gives a place: the program names the ten rooms that have them.
@@ -186,9 +241,10 @@ options say otherwise.
 | Everywhere | Scenes and rooms the tests build: every command that is read, further headers, no model, no light. Damaged ones: offsets outside the file, lists without an end, counts that are too large |
 | the same | Light: the spans of the day, their ends, blending, midnight, the sun's direction, fixed settings |
 | the same | The registers and constants for each new model setting |
+| the same | Animations the tests build: every kind of change and curve, values between keys, damaged files, which files belong to a room, the frame at a time of day |
 | macOS, with a graphics card | Known pixels: a bone turned around all three axes, two surfaces at the same depth with an offset, a kept colour, coordinates from the position, a light at the vertices, two rooms with one blending in front of the other |
-| the same | The program with simulated keys: rooms, light settings, the time, fog, the camera and what the lower screen says |
-| Local only | All 424 files are read, and all 110 scenes drawn from where they start, without comparing the pictures. Prints counts only |
+| the same | The program with simulated keys: rooms, light settings, the time, fog, what flows and changes its colour, the camera and what the lower screen says |
+| Local only | All 424 files and all 629 animations of materials are read, and all 110 scenes drawn from where they start, without comparing the pictures. Prints counts only |
 
 On Linux the drawing tests are reported as skipped.
 
