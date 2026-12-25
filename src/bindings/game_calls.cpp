@@ -1,9 +1,9 @@
 // The 3DS functions libimamura provides, as the game's code calls them: with its structures, its handles and the 3DS's
 // result codes. Each is written under its address, and tools/bindings.py looks up the name mm3d-decomp has for it.
 //
-// These take the place of src/sdk/ in mm3d-decomp and, in its src/game/unsorted/, of heap_free.cpp,
-// os_critical_section.cpp, service_request_0016356c.cpp and share_of_range_by_type.cpp. Those define some of the same
-// functions and must not be linked with them.
+// These take the place of src/sdk/ in mm3d-decomp and, in its src/game/unsorted/, of byte_8_of_6b0970_sub.cpp,
+// fatal_on_failure.cpp, heap_free.cpp, os_critical_section.cpp, service_request_0016356c.cpp and
+// share_of_range_by_type.cpp. Those define some of the same functions and must not be linked with them.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -150,6 +150,25 @@ GAME_FUNCTION(0x001219B4, void, ()) {
 GAME_FUNCTION(0x00121B8C, void, ()) {
 }
 
+// Opens the one that decides what runs in the background, and asks it to leave that to the game.
+GAME_FUNCTION(0x00114B88, int, ()) {
+    return kSuccess;
+}
+
+GAME_FUNCTION(0x00122B88, int, (unsigned int)) {
+    return kSuccess;
+}
+
+// The pedometer: opens it, and gives the number of footsteps in each hour from a time on. Nobody has
+// carried this one.
+GAME_FUNCTION(0x00162568, int, ()) {
+    return kSuccess;
+}
+
+GAME_FUNCTION(0x00162294, void, (unsigned short* counts, unsigned int hours, long long)) {
+    std::fill_n(counts, hours, static_cast<unsigned short>(0));
+}
+
 // The system's settings
 
 GAME_FUNCTION(0x0012DC84, int, (void* setting, unsigned int size, unsigned int number)) {
@@ -255,6 +274,50 @@ GAME_FUNCTION(0x00124090, int, (unsigned int* sender, void*, unsigned int, unsig
 GAME_FUNCTION(0x0012F814, void, (int)) {
 }
 
+// Opens the connection to the HOME Menu, and starts the thread that waits for messages from the system.
+GAME_FUNCTION(0x001043D4, int, (unsigned int)) {
+    return kSuccess;
+}
+
+GAME_FUNCTION(0x001087B8, int, ()) {
+    return kSuccess;
+}
+
+// Three bits of a value that the connection to the HOME Menu sets.
+GAME_FUNCTION(0x0012F7F0, int, ()) {
+    return 0;
+}
+
+// Sends a message to another program.
+GAME_FUNCTION(0x001547E0, int, (unsigned int, unsigned int, const void*, unsigned int, unsigned int, long long)) {
+    return kSuccess;
+}
+
+// The programs of the system that a game can open over itself: the keyboard, and the one that sets a Circle Pad Pro up.
+// There are none, so one that the game starts ends at once and leaves what the game gave it as it was. The game takes
+// that for a keyboard that was closed without a name.
+
+GAME_FUNCTION(0x001549D4, int, (unsigned int, bool* isRunning)) {
+    *isRunning = false;
+    return kSuccess;
+}
+
+GAME_FUNCTION(0x005D07FC, int, (unsigned int)) {
+    return kSuccess;
+}
+
+GAME_FUNCTION(0x005D0B24, int, (unsigned int)) {
+    return kSuccess;
+}
+
+GAME_FUNCTION(0x005D0698, int, (unsigned int, void*, unsigned int, unsigned int)) {
+    return kSuccess;
+}
+
+GAME_FUNCTION(0x00115420, int, (bool)) {
+    return kSuccess;
+}
+
 // Memory
 
 // What the C++ library takes for `new` and gives back. On the 3DS a program's memory holds zeros until it is used, and
@@ -277,6 +340,60 @@ GAME_FUNCTION(0x00107E78, void, ()) {
 }
 
 GAME_FUNCTION(0x0012D64C, void, (bool)) {
+}
+
+// Shares memory with another program, and ends that. The game has two copies of the second.
+GAME_FUNCTION(0x001D8804, int, (unsigned int* block, void*, unsigned int, unsigned int, unsigned int)) {
+    *block = 0;
+    return kSuccess;
+}
+
+GAME_FUNCTION(0x0012DA54, void, (void*)) {
+}
+
+GAME_FUNCTION(0x001C1254, void, (void*)) {
+}
+
+// What the code before the game's main function asks for, which the port does not run: how much memory the program has
+// taken, more of it for graphics and for the game, the range of addresses around one, an object for a block of memory,
+// the C++ library's heap, and a place to find the main thread's own memory again.
+GAME_FUNCTION(0x0010590C, int, ()) {
+    return 0;
+}
+
+GAME_FUNCTION(0x00105960, int, (unsigned int)) {
+    return kSuccess;
+}
+
+GAME_FUNCTION(0x00105A40, void, (unsigned int)) {
+}
+
+GAME_FUNCTION(0x0010FDF8, int, (unsigned int* range, unsigned int* page, unsigned int)) {
+    std::fill_n(range, 4, 0u); // where it starts, its size, what may be done with it, and what it is
+    *page = 0;
+    return kSuccess;
+}
+
+GAME_FUNCTION(0x0010F5D0, void, (void*, unsigned int)) {
+}
+
+GAME_FUNCTION(0x0010894C, void, (void*, unsigned int)) {
+}
+
+GAME_FUNCTION(0x00108314, void, ()) {
+}
+
+// Threads' own memory. The system prepares it here: the 16 places a thread has for the game, and what the C++ library
+// keeps of the exceptions of each thread, which the last function finds.
+GAME_FUNCTION(0x00121904, void, ()) {
+}
+
+GAME_FUNCTION(0x00121950, void, ()) {
+}
+
+GAME_FUNCTION(0x0015AF6C, void**, ()) {
+    static thread_local void* exceptions = nullptr;
+    return &exceptions;
 }
 
 // Handles
@@ -303,6 +420,10 @@ GAME_FUNCTION(0x00182534, int, (int* index, const unsigned int* handles, int cou
         default:
             return kInvalidHandle;
     }
+}
+
+// Prepares the 3DS for locks.
+GAME_FUNCTION(0x001081D4, void, ()) {
 }
 
 // Locks and light events
@@ -485,6 +606,11 @@ GAME_FUNCTION(0x0010850C, void, (void*)) {
     Imamura::SetMotionZeroDrift(true);
 }
 
+// Turns the accelerometer on.
+GAME_FUNCTION(0x00122A84, int, ()) {
+    return kSuccess;
+}
+
 // The Circle Pad Pro, which is not there.
 
 GAME_FUNCTION(0x00161FA4, int, ()) {
@@ -501,6 +627,45 @@ GAME_FUNCTION(0x0013C4BC, int, ()) {
 
 GAME_FUNCTION(0x001CABE4, int, ()) {
     return kNoInfrared;
+}
+
+// Opens the connection. The game gives up when that fails, so it does not get to the ones below.
+GAME_FUNCTION(0x001D536C, int, (void*, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, int)) {
+    return kNoInfrared;
+}
+
+// Looks for one, and sends, receives and lets go of what was received.
+GAME_FUNCTION(0x001D5A00, int, (unsigned int)) {
+    return kNoInfrared;
+}
+
+GAME_FUNCTION(0x001D5D44, int, (const void*, int)) {
+    return kNoInfrared;
+}
+
+GAME_FUNCTION(0x001D5E64, int, (void*, unsigned int, unsigned int* size, int* left, bool)) {
+    *size = 0;
+    *left = 0;
+    return kNoInfrared;
+}
+
+GAME_FUNCTION(0x001D016C, int, ()) {
+    return kNoInfrared;
+}
+
+// How the connection is: 0 for none.
+GAME_FUNCTION(0x001D5CA8, unsigned char, ()) {
+    return 0;
+}
+
+// Give the events for something sent, something received and a change of the connection.
+GAME_FUNCTION(0x001CFD04, void, (unsigned int*)) {
+}
+
+GAME_FUNCTION(0x001D55AC, void, (unsigned int*)) {
+}
+
+GAME_FUNCTION(0x001D5D00, void, (unsigned int*)) {
 }
 
 // Files. The program gives libimamura the folder of the game's own files, "rom", before the game starts. So there is no

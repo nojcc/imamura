@@ -3,6 +3,7 @@
 #include "global.h"
 #include "grezzo/class_0063bc30.h"
 #include "grezzo/locked_heap.h"
+#include "sdk/applet.h"
 #include "sdk/result.h"
 #include "sdk/srv.h"
 #include "unk_6a3e14.h"
@@ -50,8 +51,46 @@ s32 FUN_00124488(const void* parameter, s32 size, u32 handle);
 void FUN_001622ec(void);
 void FUN_0017a9c8(SdkResult result);
 void FUN_00114420(s32 result, s32 kind, u32 pc);
+SdkResult FUN_001043d4(u32 attributes);
+SdkResult FUN_001087b8(void);
+u32 FUN_0012f7f0(void);
+s32 FUN_0012f804(void);
+s32 ndmuInit(void);
+s32 NDMU_OverrideDefaultDaemons(u32 daemons);
+SdkResult FUN_001547e0(u32 to, u32 command, const void* data, u32 size, u32 handle, s64 time);
+SdkResult FUN_005d0698(u32 appId, void* data, u32 size, u32 handle);
+s32 APT_CancelLibraryApplet(bool isEnd);
+s8 APT_IsRegistered_Locked(s32 appId);
+void FUN_005d0df8(void);
+void FUN_00123760(void);
+void* FUN_001149f0(void* reader, void* hid);
+s32 ptmuInit(void);
+s32 ptmuExit(void);
+void FUN_00162294(u16* counts, u32 hours, s64 from);
+SdkResult FUN_001d536c(void* memory, u32 size, u32 receive, u32 receiveCount, u32 send, u32 sendCount, s32 rate);
+SdkResult FUN_001d5a00(u32 device);
+SdkResult FUN_001d5d44(const void* data, s32 size);
+SdkResult FUN_001d5e64(void* data, u32 capacity, u32* size, s32* left, bool isLast);
+SdkResult FUN_001d016c(void);
+u8 FUN_001d5ca8(void);
+void IRUSER_GetSendEvent_ToEvent(u32* event);
+void IRUSER_GetReceiveEvent_ToEvent(u32* event);
+void IRUSER_GetConnectionStatusEvent_ToEvent(u32* event);
+void FUN_0012da54(void* block);
+s32 svcCreateMemoryBlock(u32* block, void* address, u32 size, u32 mine, u32 other);
+void FUN_001082e4(void);
+s32 FUN_0010590c(void);
+SdkResult FUN_00105960(u32 size);
+void FUN_00105a40(u32 size);
+s32 svcQueryMemory(u32* range, u32* page, u32 address);
+void FUN_0010f5d0(void* block, u32 size);
+void FUN_0010894c(void* memory, u32 size);
+void** FUN_0015af6c(void);
 
 // The variables that code uses
+extern void* D_006A450C[2];
+extern void* D_006A4530[2];
+extern u32 D_006B08A8;
 extern Unk6A3E14 D_006A3E14;
 extern char D_006A3DF8[0x20];
 extern u8 D_006A3F0D;
@@ -60,6 +99,26 @@ extern u32 D_007B2D30[0x18];
 
 void FUN_00124dc0(Unk124DF0* self) {
     FUN_0017a900(&self->unk_0C);
+}
+
+static int readings;
+
+void FUN_001227b4(Unk1149F0*) {
+    readings++;
+}
+
+void FUN_0012285c(Unk1149F0*, Unk1149F0Sample*, s32*, s32) {
+    readings++;
+}
+
+static int addressRanges;
+
+void FUN_0011bea4(void*, u32, u32) {
+    addressRanges++;
+}
+
+// Prepares the C++ library for a new thread.
+void FUN_0012a0e8(void) {
 }
 
 void FUN_001320a0(void*) {
@@ -148,6 +207,20 @@ static void Devices() {
         for (u32 i = 0; i < 5; i++) {
             CHECK(kConnection[i]() == (s32)0xD8210FF8);
         }
+        CHECK(FUN_001d536c(NULL, 0x1000, 0x7D0, 0x500, 0x200, 0x100, 4).value == (s32)0xD8210FF8);
+        CHECK(FUN_001d5a00(1).value == (s32)0xD8210FF8 && FUN_001d016c().value == (s32)0xD8210FF8);
+        CHECK(FUN_001d5d44(NULL, 3).value == (s32)0xD8210FF8 && FUN_001d5ca8() == 0);
+        u32 size = 5;
+        s32 left = 5;
+        CHECK(FUN_001d5e64(NULL, 6, &size, &left, false).value == (s32)0xD8210FF8 && size == 0 && left == 0);
+        u32 event = 5;
+        IRUSER_GetSendEvent_ToEvent(&event);
+        IRUSER_GetReceiveEvent_ToEvent(&event);
+        IRUSER_GetConnectionStatusEvent_ToEvent(&event);
+        CHECK(event == 5);
+
+        static u64 accelerometer[16];
+        CHECK(FUN_001149f0(accelerometer, NULL) == accelerometer && readings == 2);
     });
 }
 
@@ -171,6 +244,72 @@ static void Memory() {
 static void Services() {
     u32 session = 5;
     CHECK(srvGetServiceHandle(&session, "apt:U", 5, 0).value == 0 && session == 0);
+}
+
+// The other programs of the 3DS: the HOME Menu, the keyboard, and the one for the Circle Pad Pro. None is there.
+static void Programs() {
+    CHECK(FUN_001043d4(0).value == 0 && FUN_001087b8().value == 0 && FUN_0012f7f0() == 0 && FUN_0012f804() == 0);
+    CHECK(ndmuInit() == 0 && NDMU_OverrideDefaultDaemons(15) == 0);
+    CHECK(FUN_001547e0(0x101, 2, NULL, 0, 0, 0).value == 0);
+    s8 isRunning = 5;
+    CHECK(APT_IsRegistered(0x401, &isRunning) == 0 && isRunning == 0);
+    CHECK(APT_IsRegistered_Locked(0x408) == 0);
+    CHECK(FUN_005d07fc(0x401).value == 0 && FUN_005d0b24(0x401).value == 0 && APT_CancelLibraryApplet(false) == 0);
+    FUN_005d0df8();
+    // What the game gives the keyboard comes back as it was.
+    s32 keyboard[] = {1, -1, 2};
+    CHECK(FUN_005d0698(0x401, keyboard, sizeof(keyboard), 0).value == 0);
+    CHECK(keyboard[0] == 1 && keyboard[1] == -1 && keyboard[2] == 2);
+    // The game keeps the first value it is given and no other.
+    D_006A450C[1] = &isRunning;
+    FUN_00123760();
+    D_006A450C[1] = keyboard;
+    FUN_00123760();
+    CHECK(D_006A4530[1] == &isRunning);
+
+    u32 block = 5;
+    CHECK(svcCreateMemoryBlock(&block, keyboard, sizeof(keyboard), 3, 3) == 0 && block == 0);
+    FUN_0012da54(NULL);
+    FUN_001c1254(NULL);
+}
+
+// The game asks for the footsteps of 24 hours, and closes the service it never got.
+static void Pedometer() {
+    u16 counts[25];
+    for (u32 i = 0; i < 25; i++) {
+        counts[i] = 9;
+    }
+    CHECK(ptmuInit() == 0);
+    FUN_00162294(counts, 24, 0);
+    for (u32 i = 0; i < 24; i++) {
+        CHECK(counts[i] == 0);
+    }
+    CHECK(counts[24] == 9 && ptmuExit() == 0 && D_006B08A8 == 0);
+}
+
+// What the code before the game's main function asks for changes nothing.
+static void BeforeMain() {
+    FUN_001082e4();
+    CHECK(addressRanges == 2);
+    CHECK(FUN_0010590c() == 0 && FUN_00105960(0x1000).value == 0);
+    FUN_00105a40(0x1000);
+    u32 range[] = {5, 5, 5, 5, 5};
+    u32 page = 5;
+    CHECK(svcQueryMemory(range, &page, 0) == 0 && page == 0);
+    CHECK(range[0] == 0 && range[1] == 0 && range[2] == 0 && range[3] == 0 && range[4] == 5);
+    FUN_0010f5d0(range, 0x1000);
+    FUN_0010894c(range, 0x1000);
+    CHECK(range[0] == 0 && range[4] == 5);
+
+    // Each thread has its own place for the C++ library's exceptions.
+    Run([](void*) {
+        static void** first = FUN_0015af6c();
+        CHECK(*first == NULL && FUN_0015af6c() == first);
+        *first = &first;
+        const Handle thread = StartThread(
+            "second", [](void*) { CHECK(FUN_0015af6c() != first && *FUN_0015af6c() == NULL); }, nullptr, 20);
+        CHECK(Wait(thread, kForever) == kSignalled && *first == &first);
+    });
 }
 
 static void Close() {
@@ -222,7 +361,8 @@ int main(int argc, char** argv) {
         {"screens", Screens},         {"devices", Devices},         {"memory", Memory},
         {"close", Close},             {"information", Information}, {"stop_17a9c8", Stop17A9C8},
         {"stop_13caf0", Stop13CAF0},  {"stop_192e1c", Stop192E1C},  {"stop_114420", Stop114420},
-        {"stop_1622ec", Stop1622EC},
+        {"stop_1622ec", Stop1622EC},   {"programs", Programs},      {"pedometer", Pedometer},
+        {"before_main", BeforeMain},
     };
     return RunCase(cases, sizeof(cases) / sizeof(cases[0]), argc, argv);
 }

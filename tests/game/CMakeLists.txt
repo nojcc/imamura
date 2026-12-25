@@ -89,9 +89,14 @@ set_tests_properties(game_files.lost PROPERTIES PASS_REGULAR_EXPRESSION "The fil
 # What the game does first: settings, screens, input, memory and errors.
 set(GAME_START
     13f438_is_1
+    accelerometer_reader_init
     byte_of_block_a0002
+    call_12f940_6a450c
+    call_five_1081d4_chain
     call_on_global_with_args
+    close_handle_or_fail
     end_thread_124df0
+    fatal_unless_c8a0cffc
     finalize_infrared
     global_6a3e14_word_pairs
     global_byte_loads
@@ -99,12 +104,15 @@ set(GAME_START
     heap_alloc
     locked_161fa4
     release_if_8
+    report_failure_with_pc
     set_byte_6a3e14
     start_thread_115770
+    startup_call_chains
     swapped_arg_calls
     text_language
     three_start_calls_12fe74
     two_or_one_after_303c0
+    word_8_of_6a4530_if_empty
 )
 list(TRANSFORM GAME_START PREPEND "${CMAKE_SOURCE_DIR}/mm3d-decomp/src/game/unsorted/")
 list(TRANSFORM GAME_START APPEND ".cpp")
@@ -116,7 +124,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     set_source_files_properties(start_up_test.cpp PROPERTIES COMPILE_OPTIONS -Wno-return-type-c-linkage)
 endif()
 target_link_libraries(start_up_test PRIVATE bindings SDL3::SDL3-static)
-foreach(case language settings services screens devices memory close information)
+foreach(case language settings services screens devices memory close information programs pedometer before_main)
     add_test(NAME game_start.${case} COMMAND start_up_test ${case})
     set_tests_properties(game_start.${case} PROPERTIES TIMEOUT 60)
 endforeach()

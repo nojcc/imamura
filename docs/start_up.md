@@ -1,11 +1,13 @@
 # What the game's start needs of the 3DS
 
 The table of [3DS functions the game calls](3ds_functions.md) has 103 that belong to the system, to input or to threads
-and memory and that libimamura had nothing for. This page says which of them the game's start reaches, and what each
-gives now. Files, sound, graphics and video are not part of it. Addresses are for the USA 1.1 version.
+and memory, or to no known part, and that are more than a call to libimamura. This page says which of them the game's
+start reaches, and what each gives. Files, sound, graphics and video are not part of it. Addresses are for the USA 1.1
+version.
 
-**The start reaches 67 of the 103. 54 have an answer now, and two of those cannot be used yet.** The other 13 are ten
-that only run before the game's main function, and three that need a structure mm3d-decomp does not declare.
+**The start reaches 67 of the 103. All but three of the 67 have an answer, and two of those cannot be used yet.** The
+three need a structure that mm3d-decomp does not declare. Of the other 36, two belong to the sound and the rest have an
+answer too.
 
 ## What counts as the start
 
@@ -72,6 +74,23 @@ computer sleeps, the whole program does, without being asked.
 **The game is not asked when the window is closed.** The program is to end at once, and the flag that `0x1246B8` reads
 stays 0. Setting it instead would let the game close itself the way it does on a 3DS.
 
+These are not reached by the start:
+
+| Function | On the 3DS | Here |
+|---|---|---|
+| `0x1043D4`, `0x1087B8` | open the connection to the HOME Menu, start the thread that waits for the system's messages | success |
+| `0x114B88`, `0x122B88` | decide what runs in the background | success |
+| `0x12F7F0`, `0x12F804` | read what the connection to the HOME Menu has set | 0. The second is its own code |
+| `0x12F940`, `0x5D0398` | keep a value or a function for messages | their own code, which nothing looks at |
+| `0x1547E0` | sends a message to another program | success |
+| `0x1549D4`, `0x5D03E4` | whether another program runs | false. The second is its own code |
+| `0x5D07FC`, `0x5D0B24`, `0x5D0698`, `0x115420` | load, prepare, start and end one of the system's programs over the game | success, and the program ends at once |
+| `0x1D8804`, `0x12DA54`, `0x1C1254` | share memory with another program, and end that | success without a handle, and nothing |
+
+**The game cannot ask for a name yet.** It uses the 3DS's keyboard for that, at `0x5B9014` in the file selection. Here
+the keyboard closes at once and leaves its result at -1. The game only takes a name when the result is 2, so it goes on
+as if the player had cancelled. The program that sets a Circle Pad Pro up closes at once as well.
+
 ### Input
 
 | Function | On the 3DS | Here |
@@ -80,6 +99,14 @@ stays 0. Setting it instead would let the game close itself the way it does on a
 | `0x108518` | makes the gyroscope's reader | puts the motion back to its start |
 | `0x114618` | sets how strongly the zero drift works | nothing. The game only asks for the strength the library has |
 | `0x13C47C`, `0x13C4BC`, `0x1CABE4`, `0x1CB5F4` | end the connection to a Circle Pad Pro | the 3DS's error for no connection. The last is its own code |
+
+| `0x1D536C` | opens the connection to a Circle Pad Pro | the same error. The game gives up then |
+| `0x1D5A00`, `0x1D5D44`, `0x1D5E64`, `0x1D016C`, `0x1D5CA8` | look for one, send, receive, let go of what was received, and how the connection is | the same error, nothing received, and 0 for not connected |
+| `0x1CFD04`, `0x1D55AC`, `0x1D5D00` | give the events of that connection | nothing |
+| `0x122A84` | turns the accelerometer on | success |
+| `0x162568`, `0x162294`, `0x162874` | open the pedometer, give the footsteps of each hour, close it | success, and no footsteps. The last is its own code |
+
+The start does not reach the last five rows. The file selection asks for the footsteps of 24 hours.
 
 The program itself opens the window and the input, on the thread the system starts it with.
 
@@ -91,30 +118,35 @@ The program itself opens the window and the input, on the thread the system star
 | `0x17A9B8`, `0x192C60` | the address and the size of the memory for graphics | **not usable yet.** Their code in mm3d-decomp gives the address as a number of 32 bits. [decomp_changes.md](decomp_changes.md), case 5, has the change |
 | `0x162258`, `0x162278`, `0x1218F0` | whether addresses have to be reserved for a thread's stack, reserve them, give them back | 0, success, nothing |
 | `0x140600`, `0x19410C` | take the first entry of a queue | their own code |
+| `0x121904`, `0x121950` | clear a new thread's own memory, and prepare it for C++ exceptions | nothing, because the system does it |
+| `0x15AF6C` | the place where a thread keeps those | a place for each thread |
 | `0x107E78`, `0x12D64C` | make files load as slowly as from a card, on a 3DS for developers | nothing |
+
+### Before main
+
+The code before main takes the 3DS's memory and makes the heap and the lock of the C++ library. This system does that
+for itself, so the port does not run it, and nothing here depends on what these give.
+
+| Function | On the 3DS | Here |
+|---|---|---|
+| `0x10590C`, `0x105960`, `0x105A40` | how much memory the program has taken, take more for graphics and for the game | 0, success, nothing |
+| `0x10FDF8` | the range of addresses around one | success, and zeros |
+| `0x10F5D0`, `0x10894C`, `0x108314` | make an object for a block of memory and the C++ library's heap, and keep where the main thread's own memory is | nothing |
+| `0x1081D4` | prepares the 3DS for locks | nothing |
+| `0x1082D0`, `0x114328` | prepare a range of addresses, and give what `0x108314` keeps | their own code |
+
+**The port has to make the game's normal heap before it calls main,** with the game's own function at `0x10650C`. On the
+3DS that heap gets what is left of the program's memory after 32,579,584 bytes for graphics.
 
 ## What is still missing
 
 These only record that they were called:
 
-- **Before main:** `0x10590C`, `0x105960`, `0x105A40`, `0x1081D4`, `0x1082D0`, `0x108314`, `0x10894C`, `0x10F5D0`,
-  `0x10FDF8` and `0x114328`. They take the 3DS's memory and make the heap and the lock of the C++ library, which this
-  system's own does for itself, so the port does not need to run them. **It has to make the game's normal heap before it
-  calls main,** with the game's own function at `0x10650C`. On the 3DS that heap gets what is left of the program's
-  memory after 32,579,584 bytes for graphics.
 - **Heaps:** `0x17BC34` and `0x17BC60` fill a new or a freed block with a value, if the heap is set to, and `0x165028`
-  takes a heap out of the list it is in. They need the heap's structure, which mm3d-decomp does not declare.
+  takes a heap out of the list it is in. They read the heap's options and its place in the list. mm3d-decomp does
+  not declare a structure with these, and where they are on a 64-bit system depends on how it will.
+- **Sound:** `0x1CDC6C` reads the state of a piece of music, and `0x1DCCC4` passes a voice's next blocks of sound on.
+  Nothing plays either yet. The start does not reach them.
 
-Nothing has run the whole start yet. The tests `game_start.*` run the parts of it that mm3d-decomp has matched.
-
-## Not reached by the start
-
-These 36 also record their calls:
-
-| Reached by | Functions |
-|---|---|
-| the pedometer's screen | `0x162294`, `0x162568`, `0x162874` |
-| the settings for the Circle Pad Pro | `0x1CFD04`, `0x1D016C`, `0x1D536C`, `0x1D55AC`, `0x1D5A00`, `0x1D5CA8`, `0x1D5D00`, `0x1D5D44`, `0x1D5E64` |
-| another screen, the one for state 9 | `0x1CDC6C` |
-| the game's end | `0x12DA54`, `0x1C1254` |
-| nothing that was found | `0x1043D4`, `0x1087B8`, `0x114B88`, `0x115420`, `0x121904`, `0x121950`, `0x122A84`, `0x122B88`, `0x12F7F0`, `0x12F804`, `0x12F940`, `0x1547E0`, `0x1549D4`, `0x15AF6C`, `0x1D8804`, `0x1DCCC4`, `0x5D0398`, `0x5D03E4`, `0x5D0698`, `0x5D07FC`, `0x5D0B24` |
+Nothing has run the whole start yet. The tests `game_start.*` run the parts of it that mm3d-decomp has matched, and call
+the other functions the way the game does.
