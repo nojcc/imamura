@@ -20,17 +20,16 @@ counts are of the USA 1.1 version.
 | `ctxb`, as a file of its own | 446 | 446 | `Texture_InitFromCtxb` (`0x124D6C`), `0x1406CC` |
 | `ctxb` in an archive | 272 | 272 | the same |
 | hint slides: a `ctxb` inside `JSLD` | 83 | 83 | not followed past `0x1438F0` |
-| `gfb`: a `ctxb` inside | 8 | 12 | not found |
+| `gfb`: a `ctxb` inside | 8 | 12 | `0x5DB218`, then `Texture_InitFromCtxb` |
 | font: `GZFX` | 1 | 3 sheets | `GzfFont_Init` (`0x133908`) |
 
 112 of the 1,788 models have no texture of their own.
 
 Not in the table:
 
-- **`.ptxb`, 5 files.** These are settings for the chip's procedural textures, not pixels. They belong to the graphics
-  work.
-- **`.raw`, 2 files,** in `/os/`. Their sizes fit small images of 16 bits a pixel, 48 by 48 and 40 by 40, but the code
-  that reads them was not found.
+- **`.ptxb`, 5 files.** These are settings for the chip's procedural textures, not pixels.
+- **`.raw`, 2 files.** Their sizes fit small images of 16 bits a pixel, 48 by 48 and 40 by 40.
+- The game reads neither of the two. They lie in `/os/`, and their paths are not in the executable.
 - **Hint videos,** and pictures the game draws while it runs.
 
 ### The entry
@@ -56,7 +55,7 @@ The other holders lead to a `cmb` or a `ctxb`, by offsets in the file:
 |---|---|
 | `ZSI\9` | Command 0A names the mesh header, in the file's own header or in one that command 18 lists. The mesh header has the number of entries at +1 and their offset at +4. An entry is 16 bytes, with the offsets of up to two models at +8 and +0x0C. All of them count from 0x10. In an archive, a file of this format holds the collision of an actor and no model |
 | `JSLD` | The `ctxb` is at 0x14, and its size at +0x10 |
-| `gfb` | The number of parts is at +4 and their offsets start at +0x10. A part has the size of its `ctxb` at +0x20 and the offset at +0x2C, counted from the part |
+| `gfb` | The number of parts is at +4 and their offsets start at +0x10. A part has the size of its `ctxb` at +0x20 and the offset at +0x2C, counted from the part. When the byte at +0x1C is not 0, the offset is that of a name, for a `ctxb` in an archive, but no part has that |
 | `GZFX` | A table of sheets in place of the entry: an offset, a width and a height each. The offset of the table is at +8, the size of a row at +0x0A and the number of rows at +0x10. The number at +0x1C stands for the format, and is 2 in the only font |
 
 In all 9,259, the size is exactly what the format, width, height and levels give. Both sides are powers of two, from 8

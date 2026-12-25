@@ -63,10 +63,29 @@ game's archives have no `anb`, `ptxb`, `qdb` or `faceb`.
 | `cmb` model | 1,477 in archives, and one in each room with geometry | `ZARInfo_GetCMBByIndex` (`0x1F59F0`), `0x5E1B04` | offsets of its blocks | works: they are added to the file's address as they are used |
 | `csab` skeleton animation | 3,245 | the archive's constructor, `Unk63BF7C_SetAnim` (`0x5EC6B4`) | offsets | works |
 | `cmab` material animation | 629 | matched: `0x1F269C`, `0x2292D0`, `0x22DE10` | offsets | works |
-| `linkb` player animation track | 949 | by index, with the `csab` it goes with | not read yet | expected to work |
+| `linkb` player animation track | 949 | `0x21B404`, `0x21B2B0` | none: 8 bytes for some of the frames, with what the eyes, the mouth and the hands do | works |
 | `ctxb` texture | 446 loose, 272 in archives | `Texture_InitFromCtxb` (`0x124D6C`) | offsets, in a 72-byte header the game copies | works |
-| `colb`, `tbd` colours and tables | 632, 3 | `0x5967C4` and others | offsets | works, for `tbd`; `colb` is not followed |
-| `ccb`, `gfb`, `vwx`, `ptxb`, `.raw` | 5, 8, 2, 5, 2 | not found | some have offsets | not known |
+| `colb` colours for vertices | 632 | the sky: `0x17EF04`, `0x2BA6DC` | its size and a count | works |
+| `tbd` table | 3 | `0x5967C4` and others | offsets | works |
+| `ccb` cutscene camera | 5 | `0x60A74C`, then `0x60FD70` | offsets of its tracks and their curves | works |
+| `gfb` particles | 8 | `0x60A778`, then `0x5DB548` | offsets | the file works, but code that copies a part of it does not: see below |
+| `vwx` water surface | 2 | `0x60A7A4`, then `0x3C5F64` and `0x493AB8` | none: how many entries each part has, from which the game finds the next one | works |
+| `unknown` | 3 | `0x60A720`, then `0x3F6C5C` and `0x484974` | none | works |
+| `ptxb` procedural texture, `.raw` | 5, 2 | nothing | | not needed |
+
+Some of these need a few more words:
+
+- **`gfb`** holds one or two emitters. The game keeps their addresses in objects of its own. But `0x5E0644` copies 460
+  bytes of an emitter, or 292 in a file of version 5, over a structure with pointers at +0, +4, +8 and +16, and then
+  sets those. With 8-byte pointers the structure has another layout, so this has to become a copy field by field.
+  mm3d-decomp does not have the function yet.
+- **`linkb`:** 37 files say that they have 7 or 8 entries and have one. The game reads on into what follows, which is
+  the next file, or for two of them up to 48 bytes after the end of the archive. That does no harm in the game's own
+  memory, but a checker of memory accesses would report it.
+- **`unknown`** is the archives' name for files without a type: the numbers for the fishing pond, a table of hints that
+  goes by day and time, and a text file that nothing reads.
+- **`ptxb` and `.raw`** lie in `/os/`. No function takes a `ptxb` from an archive, and the paths of these seven files
+  are not in the executable.
 
 ### Text and layouts
 
@@ -104,11 +123,13 @@ every camera entry, and then sets a bit so that it is done once.
 | 17 | each script's entry |
 | 1C | the command and the first word of what it names |
 
-These are all the handlers in the table that do it, and the archive's constructor does what 03 does. To look for others,
-the whole executable was searched for code that loads a word, adds a register and stores it back. Of the other readers
-named in the tables above, two match, the model's (`0x5E1B04`) and `Message_ParseText`, and both change an object of the
-game's, not the file. **The search has limits:** the matches in functions this page does not name were not opened one by
-one, and it does not see addresses stored several at a time.
+These are all the handlers in the table that do it, and the archive's constructor does what 03 does. The constructor
+also writes an address into every `anb` file, at +4, but the game's archives have none.
+
+To look for others, the whole executable was searched for code that loads a word, adds a register and stores the result
+in the same object, there or at another offset, one at a time or several. It matches in 197 functions, and all places
+were opened: apart from the 11 handlers and the constructor, they change objects of the game's or numbers on the stack.
+**The search has a limit:** it does not see an address that one function makes and another one stores.
 
 The offsets were checked on every file: all of them in the 111 scenes, the room models and the 188 collision files land
 inside their file, and all 188 collision files are a single command 03 and its header.
