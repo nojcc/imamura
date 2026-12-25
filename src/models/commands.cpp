@@ -23,6 +23,10 @@ enum Constant {
     kCoordinates1 = 14,
     kCoordinates2 = 17,
     kBones = 20,
+    kViewBack = 70, // from what the camera sees to the scene, four rows
+    kEvenLight = 74,
+    kLightsOn = 75, // four at most, and then what kind each is
+    kFirstLight = 77, // its direction, colour and even part, and then the next one's
     kSets = 89,   // which of the vertices' coordinates each texture takes, then the kind of vertices: 0 for a model's
     kScales = 90, // of the position, normal and colour, then of the coordinates; last how many bones a vertex has
     kKinds = 92   // how the coordinates of each texture are made
@@ -38,6 +42,7 @@ enum Switch {
     kHasPixelLighting = 1 << 10
 };
 
+constexpr int kVertexLightCount = 4;
 constexpr unsigned kStages[] = {kStage0, kStage1, kStage2, kStage3, kStage4, kStage5};
 constexpr unsigned kTypeSizes[] = {1, 1, 2, 4};
 
@@ -59,7 +64,6 @@ void WritePicture(CommandWriter& writer) {
 // The nearest things get the depth 0 and the farthest 1. On the way there the chip has them from 0 to -1.
 void WriteCamera(CommandWriter& writer, const Camera& camera) {
     writer.Write(kDepthScale, GetFloat24(-1));
-    writer.Write(kDepthOffset, 0);
     writer.Write(kDepthKind, 1);
 
     const float up = 2 / camera.height;
@@ -70,6 +74,33 @@ void WriteCamera(CommandWriter& writer, const Camera& camera) {
         {0, up, 0, 0}, {-right, 0, 0, 0}, {0, 0, depth, depth * camera.nearest}, {0, 0, -1, 0}};
     writer.WriteConstants(kProjection, projection[0], 4);
     writer.WriteConstants(kView, camera.view.rows[0], 3);
+    const Matrix back = TurnBack(camera.view);
+    constexpr float kLastRow[4] = {0, 0, 0, 1};
+    writer.WriteConstants(kViewBack, back.rows[0], 3);
+    writer.WriteConstants(kViewBack + 3, kLastRow, 1);
+}
+
+// What the vertex program needs to light vertices. As the game's function at 0x5E95D4 has it, the colours go up to 1,
+// and the program works out the products with the material's.
+void WriteVertexLights(CommandWriter& writer, const Surroundings& surroundings) {
+    float values[3 + 3 * kVertexLightCount][4] = {};
+    const auto setColor = [](float (&value)[4], const int (&color)[3]) {
+        for (int i = 0; i < 3; i++) {
+            value[i] = static_cast<float>(color[i]) / 255;
+        }
+        value[3] = 1;
+    };
+    setColor(values[0], surroundings.ambient);
+    const std::size_t count = std::min(surroundings.lights.size(), static_cast<std::size_t>(kVertexLightCount));
+    for (std::size_t i = 0; i < count; i++) {
+        const Light& light = surroundings.lights[i];
+        values[kLightsOn - kEvenLight][i] = 1;
+        const std::size_t first = kFirstLight - kEvenLight + 3 * i;
+        std::ranges::copy(light.direction, values[first]);
+        setColor(values[first + 1], light.diffuse);
+        setColor(values[first + 2], light.ambient);
+    }
+    writer.WriteConstants(kEvenLight, values[0], static_cast<int>(std::size(values)));
 }
 
 unsigned GetTextureParameters(const Model::TextureUse& use, TextureFormat format) {
@@ -208,12 +239,13 @@ void WriteStages(CommandWriter& writer, const Model::Material& material, bool ha
         }
         writer.WriteFollowing(kStages[i], values, 5);
     }
-    writer.Write(kStageBuffer, hasFog ? 5 : 0);
+    writer.Write(kStageBuffer, material.keptStages | (hasFog ? 5 : 0));
 }
 
 void WriteTests(CommandWriter& writer, const Model::Material& material) {
     const bool isWritten = material.isDepthTested && material.isDepthWritten;
     writer.Write(kCulling, material.culling);
+    writer.Write(kDepthOffset, GetFloat24(material.depthOffset));
     writer.Write(kDepthTest, (isWritten ? 1u << 12 : 0) | 0xF00 | material.depthFunction << 4 |
                                  (material.isDepthTested ? 1 : 0));
     writer.Write(kAlphaTest, material.alphaReference << 8 | material.alphaFunction << 4 |
@@ -238,7 +270,7 @@ void WriteMaterial(CommandWriter& writer, const Model& model, const Model::Mater
     writer.WriteConstants(kAmbient, material.ambient, 1);
 }
 
-unsigned GetSwitches(const Model::Shape& shape, const Model::Material& material) {
+unsigned GetSwitches(const Model::Shape& shape, const Model::Material& material, bool hasLights) {
     unsigned switches = kHasTextures;
     const auto& attributes = shape.attributes;
     switches |= attributes[Model::kTangent].isPresent ? kHasTangents : 0;
@@ -246,7 +278,7 @@ unsigned GetSwitches(const Model::Shape& shape, const Model::Material& material)
     for (int i = 0; i < 3; i++) {
         switches |= attributes[Model::kCoordinates0 + i].isPresent ? kHasCoordinates0 << i : 0;
     }
-    switches |= material.hasVertexLighting ? kHasVertexLighting : 0;
+    switches |= material.hasVertexLighting && hasLights ? kHasVertexLighting : 0;
     switches |= material.hasPixelLighting ? kHasPixelLighting : 0;
     return switches;
 }
@@ -304,23 +336,34 @@ void WriteDraw(CommandWriter& writer, const Model::Part& part, unsigned address)
     writer.Write(kDrawingMode, 1, 1);
 }
 
+// The meshes of a model from one number up to another
+void WriteMeshes(CommandWriter& writer, const PlacedModel& placed, const std::vector<Matrix>& bones, std::size_t first,
+                 std::size_t end, const Surroundings& surroundings) {
+    const Model& model = *placed.model;
+    int curves[Model::kLightCurveCount];
+    std::ranges::fill(curves, -1);
+    for (std::size_t i = first; i < end; i++) {
+        const Model::Material& material = model.materials[model.meshes[i].material];
+        const Model::Shape& shape = model.shapes[model.meshes[i].shape];
+        WriteMaterial(writer, model, material, placed.address, surroundings);
+        WriteLighting(writer, model, material, surroundings, curves);
+        WriteShape(writer, shape, placed.address);
+        writer.Write(kSwitches, 0x7FFF0000 | GetSwitches(shape, material, !surroundings.lights.empty()));
+        for (const Model::Part& part : shape.parts) {
+            writer.WriteConstants(kBones, bones[part.bones[0]].rows[0], 3);
+            WriteDraw(writer, part, placed.address);
+        }
+    }
+}
+
 } // namespace
 
 std::string GetMissing(const Model& model) {
     for (const Model::Mesh& mesh : model.meshes) {
         const Model::Material& material = model.materials[mesh.material];
-        if (material.hasVertexLighting) {
-            return "lighting at the vertices";
-        }
-        if (material.hasStageBuffer) {
-            return "colour stages that keep a colour for later ones";
-        }
-        if (material.hasDepthOffset) {
-            return "an offset to the depth";
-        }
         for (const Model::Coordinates& coordinates : material.coordinates) {
-            if (coordinates.kind != 1 && coordinates.kind != 3) {
-                return "texture coordinates made from the position";
+            if (coordinates.kind != 1 && coordinates.kind != 3 && coordinates.kind != 4) {
+                return "texture coordinates of an unknown kind";
             }
         }
         for (const Model::Part& part : model.shapes[mesh.shape].parts) {
@@ -329,27 +372,30 @@ std::string GetMissing(const Model& model) {
             }
         }
     }
-    for (const Model::Bone& bone : model.bones) {
-        if (std::ranges::any_of(bone.rotation, [](float angle) { return angle != 0; })) {
-            return "bones that are turned";
-        }
-    }
     return "";
 }
 
+// As the game's function at 0x5EB818 joins them
 std::vector<Matrix> GetBones(const Model& model) {
+    std::vector<Matrix> places; // without the bones' own sizes
     std::vector<Matrix> bones;
     for (const Model::Bone& bone : model.bones) {
-        const Matrix own = Move(bone.translation[0], bone.translation[1], bone.translation[2]) *
-                           Scale(bone.scale[0], bone.scale[1], bone.scale[2]);
-        bones.push_back(bone.parent < 0 ? own : bones[bone.parent] * own);
+        const float(&distance)[3] = bone.translation;
+        Matrix place = Move(distance[0], distance[1], distance[2]);
+        if (bone.parent >= 0 && bone.keepsOwnSize) {
+            const float(&size)[3] = model.bones[bone.parent].scale;
+            place = places[bone.parent] * Move(distance[0] * size[0], distance[1] * size[1], distance[2] * size[2]);
+        } else if (bone.parent >= 0) {
+            place = bones[bone.parent] * place;
+        }
+        places.push_back(place * Turn(bone.rotation));
+        bones.push_back(places.back() * Scale(bone.scale[0], bone.scale[1], bone.scale[2]));
     }
     return bones;
 }
 
-bool WriteModel(CommandWriter& writer, const Model& model, unsigned address, std::string_view shaders,
-                const Camera& camera, const Surroundings& surroundings) {
-    const std::vector<Matrix> bones = GetBones(model);
+bool WriteModels(CommandWriter& writer, std::span<const PlacedModel> models, std::string_view shaders,
+                 const Camera& camera, const Surroundings& surroundings) {
     WritePicture(writer);
     if (!writer.LoadVertexProgram(shaders.data(), shaders.size(), 0)) {
         return false;
@@ -358,19 +404,20 @@ bool WriteModel(CommandWriter& writer, const Model& model, unsigned address, std
     if (surroundings.hasFog) {
         WriteFog(writer, camera, surroundings);
     }
-    int curves[Model::kLightCurveCount];
-    std::ranges::fill(curves, -1);
-    for (const Model::Mesh& mesh : model.meshes) {
-        const Model::Material& material = model.materials[mesh.material];
-        const Model::Shape& shape = model.shapes[mesh.shape];
-        WriteMaterial(writer, model, material, address, surroundings);
-        WriteLighting(writer, model, material, surroundings, curves);
-        WriteShape(writer, shape, address);
-        writer.Write(kSwitches, 0x7FFF0000 | GetSwitches(shape, material));
-        for (const Model::Part& part : shape.parts) {
-            writer.WriteConstants(kBones, bones[part.bones[0]].rows[0], 3);
-            WriteDraw(writer, part, address);
+    WriteVertexLights(writer, surroundings);
+    std::vector<std::vector<Matrix>> bones;
+    for (const PlacedModel& placed : models) {
+        std::vector<Matrix>& own = bones.emplace_back(GetBones(*placed.model));
+        for (Matrix& bone : own) {
+            bone = Move(placed.position[0], placed.position[1], placed.position[2]) * bone;
         }
+    }
+    for (std::size_t i = models.size(); i-- > 0;) {
+        WriteMeshes(writer, models[i], bones[i], 0, models[i].model->solidCount, surroundings);
+    }
+    for (std::size_t i = 0; i < models.size(); i++) {
+        WriteMeshes(writer, models[i], bones[i], models[i].model->solidCount, models[i].model->meshes.size(),
+                    surroundings);
     }
     return true;
 }

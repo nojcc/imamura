@@ -306,10 +306,8 @@ program lists the names it finds:
 - The logo has 8 materials, 9 textures, up to four stages, blending and 13 bones. Its materials turn lighting on, but
   **no stage uses the result**, so the picture is complete without it.
 - Where the logo stands, how large it is and what moves is up to the game's code, and is not shown.
-- **1,155 of the 1,788 models can be shown.** The model reader (`src/assets/model.h`) reads all of them, but the list is
-  only written for a model that needs none of these: several bones for a shape, bones that are turned, lighting at the
-  vertices, an offset to the depth, coordinates made from the position, or a stage that keeps a colour. The program says
-  which one it is.
+- **1,534 of the 1,788 models can be shown.** The model reader (`src/assets/model.h`) reads all of them, but the program
+  refuses the other 254, because they have shapes that move with several bones.
 - Animation, layouts, rooms and the touch screen are left out.
 
 ### Tests
@@ -318,11 +316,11 @@ program lists the names it finds:
 |---|---|
 | Everywhere, without a graphics card | Lists built by the tests: registers, bytes left alone, repeated and following values, jumps, draws. Damaged ones: addresses outside the memory, lists that never end |
 | the same | Shader files built by the tests, read and translated. Damaged ones are refused |
-| the same | Models built by the tests, whole and damaged, with light settings and curves, and the registers that the list for one of them sets |
+| the same | Models built by the tests, whole and damaged, with light settings and curves, and the registers and constants that the list for one of them sets. The order of the shapes of two models |
 | the same | What the registers say about lights, tables and fog |
 | macOS, with a graphics card | The tests' own shaders, triangles and textures, drawn into a picture without a window and compared with known pixels: instructions, each kind of stage, blending, alpha and depth tests, lights, highlights, bump maps and fog |
-| the same | The tests' own models in `imamura_models`: where bones put them, order, sides, textures, turning, light and fog |
-| Local only | All models of the player's copy are read, and the 1,155 that need nothing that is missing are drawn, without comparing the pictures. Prints counts only |
+| the same | The tests' own models in `imamura_models`: where bones put and turn them, order, offsets to the depth, sides, textures, also from the position, kept colours, turning, light, also at the vertices, and fog |
+| Local only | All models of the player's copy are read, and the 1,534 that need nothing that is missing are drawn, without comparing the pictures. Prints counts only |
 
 SDL's Metal driver needs the normal video driver; there is no graphics card with the `dummy` or `offscreen` ones. It
 draws without opening a window. A test that finds no graphics card is reported as skipped, not as passed. On Linux that

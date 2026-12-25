@@ -185,7 +185,8 @@ Surroundings Viewer::GetSurroundings() const {
 
 bool Viewer::Draw() {
     CommandWriter writer(kList, kListSize);
-    if (!WriteModel(writer, model, kModel, shaders, GetCamera(), GetSurroundings())) {
+    const PlacedModel placed{&model, kModel, {}};
+    if (!WriteModels(writer, {&placed, 1}, shaders, GetCamera(), GetSurroundings())) {
         return false;
     }
     const unsigned size = writer.Finish();

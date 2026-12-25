@@ -1,6 +1,7 @@
 #include "assets/model.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <utility>
 
@@ -17,7 +18,8 @@ constexpr std::size_t kStageSize = 0x28;
 constexpr std::size_t kMeshSize = 0x0C;
 constexpr std::size_t kAttributeSize = 0x1C;
 constexpr std::size_t kKeySize = 0x10;
-constexpr std::uint32_t kNoBufferChange = 0x8579;
+constexpr std::uint32_t kKeepsResult = 0x8578;
+constexpr std::uint32_t kKeepsNothing = 0x8579;
 
 struct Number {
     std::uint32_t inFile;
@@ -115,6 +117,7 @@ class Reader : CheckedBytes {
             const std::size_t entry = block + 0x10 + i * kBoneSize;
             Model::Bone& bone = model.bones[i];
             bone.parent = GetSigned16(entry + 2);
+            bone.keepsOwnSize = (Get16(entry) & 0x1000) != 0;
             Require((Get16(entry) & 0xFFF) == i && bone.parent >= -1 && bone.parent < static_cast<int>(i),
                     "a bone is not where it should be");
             GetFloats(entry + 0x04, bone.scale);
@@ -174,7 +177,7 @@ class Reader : CheckedBytes {
         material.hasPixelLighting = Get8(entry) != 0;
         material.hasVertexLighting = Get8(entry + 1) != 0;
         material.hasFog = Get8(entry + 2) != 0;
-        material.hasDepthOffset = Get8(entry + 5) != 0;
+        material.depthOffset = Get8(entry + 5) != 0 ? std::ldexp(static_cast<float>(GetSigned16(entry + 6)), -24) : 0;
         // 3 shows both sides. The game has the front sides counterclockwise.
         const unsigned sides = Get8(entry + 4);
         Require(sides <= 3, "a setting is not known");
@@ -212,7 +215,7 @@ class Reader : CheckedBytes {
         const std::uint32_t stageCount = Get32(entry + 0x120);
         Require(stageCount <= 6, "a material has more colour stages than there can be");
         for (std::uint32_t i = 0; i < stageCount; i++) {
-            ReadStage(stages + Get16(entry + 0x124 + 2 * i) * kStageSize, material);
+            ReadStage(stages + Get16(entry + 0x124 + 2 * i) * kStageSize, i, material);
         }
 
         material.isAlphaTested = Get8(entry + 0x130) != 0;
@@ -273,11 +276,19 @@ class Reader : CheckedBytes {
         throw "a setting is not known";
     }
 
-    void ReadStage(std::size_t entry, Model::Material& material) const {
+    void ReadStage(std::size_t entry, std::uint32_t number, Model::Material& material) const {
         Model::Stage stage{};
         stage.operations = GetNumber16(kOperations, entry) | GetNumber16(kOperations, entry + 2) << 16;
         stage.scales = GetNumber16(kScales, entry + 4) | GetNumber16(kScales, entry + 6) << 16;
-        material.hasStageBuffer |= Get16(entry + 8) != kNoBufferChange || Get16(entry + 10) != kNoBufferChange;
+        // A stage says whether the result in front of it is kept, of the colour and of the alpha. The chip can keep
+        // those of the first four.
+        for (int i = 0; i < 2; i++) {
+            const std::uint32_t kept = Get16(entry + 8 + 2 * i);
+            Require(kept == kKeepsResult || kept == kKeepsNothing, "a setting is not known");
+            if (kept == kKeepsResult && number >= 1 && number <= 4) {
+                material.keptStages |= 1u << (7 + 4 * i + number);
+            }
+        }
         for (int i = 0; i < 3; i++) {
             stage.sources |= GetNumber16(kSources, entry + 0x0C + 2 * i) << (4 * i) |
                              GetNumber16(kSources, entry + 0x18 + 2 * i) << (16 + 4 * i);
@@ -370,6 +381,8 @@ class Reader : CheckedBytes {
     void ReadMeshes(std::size_t block) {
         Require(Get(block, 4) == "mshs"sv, "one of its blocks is damaged");
         const std::uint32_t count = GetCount(block + 8, block + 0x10, kMeshSize);
+        model.solidCount = Get16(block + 0x0C);
+        Require(model.solidCount <= count, "it has more solid shapes than shapes");
         for (std::uint32_t i = 0; i < count; i++) {
             const std::size_t entry = block + 0x10 + i * kMeshSize;
             const Model::Mesh mesh = {static_cast<int>(Get16(entry)), static_cast<int>(Get8(entry + 2))};

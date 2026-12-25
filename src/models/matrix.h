@@ -31,6 +31,31 @@ inline Matrix Scale(float x, float y, float z) {
     return {{{x, 0, 0, 0}, {0, y, 0, 0}, {0, 0, z, 0}}};
 }
 
+// Turns around the x axis, then around y, then around z, as the game's function at 0x21AA24 does.
+inline Matrix Turn(const float (&angles)[3]) {
+    const float sineX = std::sin(angles[0]), cosineX = std::cos(angles[0]);
+    const float sineY = std::sin(angles[1]), cosineY = std::cos(angles[1]);
+    const float sineZ = std::sin(angles[2]), cosineZ = std::cos(angles[2]);
+    return {{{cosineZ * cosineY, cosineZ * sineY * sineX - sineZ * cosineX,
+              cosineZ * sineY * cosineX + sineZ * sineX, 0},
+             {sineZ * cosineY, sineZ * sineY * sineX + cosineZ * cosineX,
+              sineZ * sineY * cosineX - cosineZ * sineX, 0},
+             {-sineY, cosineY * sineX, cosineY * cosineX, 0}}};
+}
+
+// The way back from where a matrix that only turns and moves puts something
+inline Matrix TurnBack(const Matrix& matrix) {
+    Matrix result;
+    for (int row = 0; row < 3; row++) {
+        result.rows[row][3] = 0;
+        for (int i = 0; i < 3; i++) {
+            result.rows[row][i] = matrix.rows[i][row];
+            result.rows[row][3] -= matrix.rows[i][row] * matrix.rows[i][3];
+        }
+    }
+    return result;
+}
+
 // Turns what is at the front, which is toward the viewer, to the right.
 inline Matrix TurnRight(float angle) {
     return {{{std::cos(angle), 0, std::sin(angle), 0}, {0, 1, 0, 0}, {-std::sin(angle), 0, std::cos(angle), 0}}};

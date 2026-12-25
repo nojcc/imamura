@@ -2,6 +2,7 @@
 // set, which docs/graphics.md lists, with the values its vertex program for models expects.
 #pragma once
 
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -21,7 +22,7 @@ constexpr unsigned kColorAddress = Imamura::kVideoMemory;
 constexpr unsigned kDepthAddress = kColorAddress + kPictureSize;
 
 struct Camera {
-    Matrix view;     // it looks along -z, and y is up
+    Matrix view;     // turns and moves. It looks along -z, and y is up
     float height;    // of what is seen, at a distance of 1
     float nearest;   // the distances between which things are seen
     float farthest;
@@ -45,16 +46,23 @@ struct Surroundings {
     float fogFarthest;
 };
 
-// Names something the model needs that WriteModel does not have, or is empty. The model would not look right without
+// Names something the model needs that WriteModels does not have, or is empty. The model would not look right without
 // it.
 std::string GetMissing(const Assets::Model& model);
 
 // Where each bone is.
 std::vector<Matrix> GetBones(const Assets::Model& model);
 
-// Writes everything a picture of the model needs but clearing the picture. The model's file is in the graphics memory
-// at the address, which is a multiple of 128. False when the shader file, the game's GzwShader.shbin, can't be read.
-bool WriteModel(Imamura::CommandWriter& writer, const Assets::Model& model, unsigned address, std::string_view shaders,
-                const Camera& camera, const Surroundings& surroundings);
+struct PlacedModel {
+    const Assets::Model* model;
+    unsigned address; // of its file in the graphics memory, a multiple of 128
+    float position[3];
+};
+
+// Writes everything a picture of the models needs but clearing the picture. The solid shapes come first, from the last
+// model to the first, and then the others from the first model to the last, as in the game. False when the shader file,
+// the game's GzwShader.shbin, can't be read.
+bool WriteModels(Imamura::CommandWriter& writer, std::span<const PlacedModel> models, std::string_view shaders,
+                 const Camera& camera, const Surroundings& surroundings);
 
 } // namespace Models

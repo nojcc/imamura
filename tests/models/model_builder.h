@@ -35,7 +35,8 @@ struct MadeBone {
     int parent = -1;
     float scale = 1;
     float x = 0, y = 0, z = 0;
-    float rotation = 0;
+    float rotation[3] = {0, 0, 0};
+    bool keepsOwnSize = false;
 };
 
 // The numbers are the ones the game's files have.
@@ -55,6 +56,7 @@ struct MadeStage {
     unsigned alphaSources[3] = {0x8577, 0x8577, 0x8577};
     unsigned buffer = 0x8579;
     unsigned constant = 0;
+    unsigned alphaBuffer = 0x8579;
 };
 
 // What a table of the lighting has for a material
@@ -96,7 +98,7 @@ struct MadeMaterial {
     int sides = 1;
     bool hasFog = false;
     bool hasVertexLighting = false;
-    bool hasDepthOffset = false;
+    int depthOffset = 0;
     bool isDepthTested = true;
     bool isDepthWritten = false;
     bool isBlended = false;
@@ -116,6 +118,7 @@ struct ModelBuilder {
     std::vector<MadeMaterial> materials;
     std::vector<MadeShape> shapes;
     std::vector<MadeMesh> meshes;
+    int solidCount = 0;
 
     std::string Build() const {
         Bytes file;
@@ -158,9 +161,10 @@ private:
         for (std::size_t i = 0; i < bones.size(); i++) {
             const MadeBone& bone = bones[i];
             const std::size_t entry = block + 0x10 + 0x2C * i;
-            file.Put16(entry, static_cast<unsigned>(i) | 0x1000);
+            file.Put16(entry, static_cast<unsigned>(i) | (bone.keepsOwnSize ? 0x1000 : 0));
             file.Put16(entry + 2, static_cast<unsigned>(bone.parent) & 0xFFFF);
-            const float values[] = {bone.scale, bone.scale, bone.scale, 0, 0, bone.rotation, bone.x, bone.y, bone.z};
+            const float values[] = {bone.scale, bone.scale, bone.scale, bone.rotation[0], bone.rotation[1],
+                                    bone.rotation[2], bone.x, bone.y, bone.z};
             for (int j = 0; j < 9; j++) {
                 PutFloat(file, entry + 4 + 4 * j, values[j]);
             }
@@ -221,7 +225,8 @@ private:
             file.Put(entry + 1, material.hasVertexLighting, 1);
             file.Put(entry + 2, material.hasFog, 1);
             file.Put(entry + 4, material.sides, 1);
-            file.Put(entry + 5, material.hasDepthOffset, 1);
+            file.Put(entry + 5, material.depthOffset != 0, 1);
+            file.Put16(entry + 6, static_cast<unsigned>(material.depthOffset) & 0xFFFF);
             file.Put32(entry + 8, material.textures.size());
             file.Put32(entry + 12, material.textures.size());
             for (std::size_t j = 0; j < material.textures.size(); j++) {
@@ -264,7 +269,7 @@ private:
         }
         for (const MadeStage& stage : stages) {
             const std::size_t entry = file.Size();
-            const unsigned values[] = {stage.operation, stage.alphaOperation, 1, 1, stage.buffer, 0x8579,
+            const unsigned values[] = {stage.operation, stage.alphaOperation, 1, 1, stage.buffer, stage.alphaBuffer,
                                        stage.sources[0], stage.sources[1], stage.sources[2], 0x300, 0x300, 0x300,
                                        stage.alphaSources[0], stage.alphaSources[1], stage.alphaSources[2],
                                        0x302, 0x302, 0x302, stage.constant, 0};
@@ -299,7 +304,7 @@ private:
         file.Put32(block + 8, 0x10);
         file.PutText(block + 0x10, "mshs");
         file.Put32(block + 0x18, meshes.size());
-        file.Put32(block + 0x1C, 0);
+        file.Put32(block + 0x1C, static_cast<unsigned>(solidCount));
         for (std::size_t i = 0; i < meshes.size(); i++) {
             const std::size_t entry = block + 0x20 + 12 * i;
             file.Put32(entry + 8, 0);
@@ -396,7 +401,8 @@ private:
 };
 
 // A vertex program that takes what the game's one takes from the same registers, but only what the tests need: a bone,
-// the camera, a colour and the coordinates of the first texture. Everything faces the viewer.
+// the camera, a colour, the first light, and the coordinates of the first texture, also when they are made from the
+// position. Everything faces the viewer.
 inline std::string BuildModelShader() {
     ShaderBuilder builder;
     builder.AddOutput(0, 0, 0xF);
@@ -405,6 +411,7 @@ inline std::string BuildModelShader() {
     builder.AddOutput(1, 3, 0xF);
     builder.AddOutput(8, 4, 0x7);
     builder.SetConstant(93, 0, 0x3F0000, 0x400000, 0x408000); // 0, 1, 2, 3
+    builder.SetConstant(94, 0x3E0000, 0x410000, 0, 0); // a half, 4
     const auto transform = [&](int target, int first, int source) {
         const char* parts[] = {"x", "y", "z"};
         for (int i = 0; i < 3; i++) {
@@ -428,10 +435,33 @@ inline std::string BuildModelShader() {
     const int otherwise = builder.GetPosition();
     builder.Add(kMove, Output(1), Constant(8));
     builder.SetDestination(branch, otherwise, 1);
+
+    // The light's colour by how much the surface is turned to it, and the light from everywhere
+    const int unlit = builder.GetPosition();
+    builder.AddFlowNumber(kIfSwitch, 9, 0);
+    builder.Add(kMove, ToTemporary(4), Constant(75, "x"));
+    builder.Add(kMultiply, ToTemporary(4), Constant(77, "z"), Temporary(4));
+    builder.Add(kMultiply, ToTemporary(4), Constant(78), Temporary(4));
+    builder.Add(kMultiply, ToTemporary(4), Constant(8), Temporary(4));
+    builder.Add(kMove, ToTemporary(5), Constant(74));
+    builder.Add(kMultiply, ToTemporary(5), Constant(9), Temporary(5));
+    builder.Add(kAdd, Output(1), Temporary(4), Temporary(5));
+    builder.SetDestination(unlit, builder.GetPosition());
+
     builder.Add(kMultiply, ToTemporary(3, "xy"), Constant(91, "x"), Input(4));
     builder.Add(kMove, ToTemporary(3, "zw"), Constant(93, "xxxy"));
-    builder.Add(kDot4, Output(2, "x"), Constant(10), Temporary(3));
-    builder.Add(kDot4, Output(2, "y"), Constant(11), Temporary(3));
+    builder.Add(kMove, ToTemporary(5), Constant(93, "x"));
+    builder.Add(kMove, ToTemporary(6), Constant(92));
+    builder.Add(kMove, ToTemporary(7), Constant(94, "y"));
+    builder.AddCompare(0, 0, Temporary(6), Temporary(7));
+    const int given = builder.GetPosition();
+    builder.AddFlowIf(kIf, kFirst, true, false, 0);
+    transform(3, 70, 2);
+    builder.Add(kMove, ToTemporary(5), Constant(94, "x"));
+    builder.SetDestination(given, builder.GetPosition());
+    builder.Add(kDot4, ToTemporary(4, "x"), Constant(10), Temporary(3));
+    builder.Add(kDot4, ToTemporary(4, "y"), Constant(11), Temporary(3));
+    builder.Add(kAdd, Output(2, "xy"), Temporary(4), Temporary(5));
     builder.AddFlow(kEnd);
     const std::vector<unsigned char> file = builder.Build();
     return {file.begin(), file.end()};

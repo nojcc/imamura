@@ -18,6 +18,7 @@ struct Model {
 
     struct Bone {
         int parent; // one before it, or -1
+        bool keepsOwnSize; // its parent's size moves it, but does not change how large it is
         float scale[3];
         float rotation[3];
         float translation[3];
@@ -36,7 +37,7 @@ struct Model {
     // Where the coordinates for a texture come from, and what is done to them
     struct Coordinates {
         int set;  // of the vertices' three
-        int kind; // 1 for those of the vertices. With 3 the direction a vertex faces decides
+        int kind; // 1 for those of the vertices. With 3 the direction a vertex faces decides, with 4 its place
         float scale[2];
         float translation[2];
         float rotation;
@@ -69,8 +70,6 @@ struct Model {
         bool hasPixelLighting;
         bool hasVertexLighting;
         bool hasFog;
-        bool hasDepthOffset;
-        bool hasStageBuffer; // a stage changes what later ones can use
         unsigned culling;
         std::vector<TextureUse> textures;
         std::vector<Coordinates> coordinates;
@@ -79,12 +78,14 @@ struct Model {
         float diffuse[4];
         unsigned constants[6]; // red in the lowest byte
         std::vector<Stage> stages;
+        unsigned keptStages; // the bits of the register that say which stages' results are kept for later ones
         bool isAlphaTested;
         unsigned alphaReference;
         unsigned alphaFunction;
         bool isDepthTested;
         bool isDepthWritten;
         unsigned depthFunction;
+        float depthOffset; // what is added to the depth, which goes from 0 to 1
         bool isBlended;
         unsigned blending;   // the register: equations and factors
         unsigned blendColor; // red in the lowest byte
@@ -128,6 +129,7 @@ struct Model {
     std::vector<Texture> textures;
     std::vector<Shape> shapes;
     std::vector<Mesh> meshes; // in the order they are drawn
+    std::size_t solidCount;   // how many of these, from the first on, the game draws before those of other models
 };
 
 // The data is the model alone. Returns why it failed, or an empty string. Every number that leads to something else is

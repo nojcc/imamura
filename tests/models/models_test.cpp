@@ -1,5 +1,6 @@
 // Reads models made here, checks the commands written for them, and draws them. Only drawing needs a graphics card.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -30,7 +31,7 @@ namespace fs = std::filesystem;
 // A model with a bit of everything that is read
 static ModelBuilder MakeFull() {
     ModelBuilder builder;
-    builder.bones = {{}, {0, 2, 1, 2, 3}, {1, 0.5f, 4, 0, 0}};
+    builder.bones = {{}, {0, 2, 1, 2, 3}, {1, 0.5f, 4, 0, 0, {0.5f, 1, 2}, true}};
     builder.textures = {{"first", 0x6757, 0x1401, 8, 8, 1, std::string(64, '\x40')},
                         {"second", 0x6752, 0x1401, 16, 8, 1, std::string(512, '\x70')}};
     MadeMaterial plain;
@@ -38,7 +39,9 @@ static ModelBuilder MakeFull() {
     MadeMaterial full;
     full.textures = {{1, 1, {2, 3}, {0.5f, 0.25f}, 1, 0x2601}, {0, 3}};
     full.stages = {{0x2100, {0x84C0, 0x84C1, 0x8576}, 0x104, {0x8576, 0x84C0, 0x8577}, 0x8579, 2},
-                   {0x1E01, {0x8578, 0x8577, 0x8577}}};
+                   {0x1E01, {0x8578, 0x8577, 0x8577}, 0x1E01, {0x8577, 0x8577, 0x8577}, 0x8578},
+                   {0x1E01, {0x8579, 0x8577, 0x8577}, 0x1E01, {0x8577, 0x8577, 0x8577}, 0x8579, 0, 0x8578}};
+    full.depthOffset = -256;
     full.constants[2] = 0x04030201;
     full.sides = 3;
     full.isBlended = true;
@@ -56,6 +59,7 @@ static ModelBuilder MakeFull() {
     colored.hasWideIndices = true;
     builder.shapes = {MakeRectangle(-2, -2, 2, 2), colored};
     builder.meshes = {{1, 1}, {0, 0}};
+    builder.solidCount = 1;
     return builder;
 }
 
@@ -65,6 +69,8 @@ static void Reads() {
     CHECK(Assets::ReadModel(data, model) == "");
     CHECK(model.name == "title_logo" && model.bones.size() == 3 && model.textures.size() == 2);
     CHECK(model.bones[2].parent == 1 && model.bones[1].scale[1] == 2 && model.bones[1].translation[2] == 3);
+    CHECK(model.bones[2].rotation[0] == 0.5f && model.bones[2].rotation[2] == 2);
+    CHECK(model.bones[2].keepsOwnSize && !model.bones[1].keepsOwnSize && model.solidCount == 1);
 
     CHECK(model.materials.size() == 2);
     const Model::Material& material = model.materials[1];
@@ -74,8 +80,15 @@ static void Reads() {
     CHECK(material.coordinates[0].kind == 1 && material.coordinates[1].kind == 3);
     CHECK(material.coordinates[0].scale[1] == 3 && material.coordinates[0].translation[0] == 0.5f);
     CHECK(material.coordinates[0].rotation == 1);
-    CHECK(material.stages.size() == 2 && material.stages[0].operations == (1 | 2 << 16));
+    CHECK(material.stages.size() == 3 && material.stages[0].operations == (1 | 2 << 16));
     CHECK(material.stages[0].sources == (3 | 4 << 4 | 14 << 8 | 14 << 16 | 3 << 20 | 0 << 24));
+    // The colour in front of the second stage, and the alpha in front of the third
+    CHECK(material.keptStages == (1 << 8 | 1 << 13) && material.stages[2].sources == 13);
+    CHECK(material.depthOffset == -256 / 16777216.f && model.materials[0].depthOffset == 0);
+    std::string without = data; // the number stays, but does not count
+    without[Assets::Read32(data, 0x2C) + 12 + 0x16C + 5] = 0;
+    Model other;
+    CHECK(Assets::ReadModel(without, other) == "" && other.materials[1].depthOffset == 0);
     CHECK(material.stages[0].constant == 2 && material.constants[2] == 0x04030201);
     CHECK(material.isBlended && material.blending == (6u << 16 | 7u << 20 | 1u << 24));
     CHECK(material.isDepthTested && material.isDepthWritten && material.depthFunction == 4);
@@ -142,8 +155,8 @@ static void Damaged() {
             }
             Models::GetMissing(model);
             CommandWriter writer(kMainMemory, 0x40000);
-            CHECK(Models::WriteModel(writer, model, kMainMemory + 0x100000, shaders, {{}, 1, 1, 2},
-                                     MakeSurroundings()));
+            const Models::PlacedModel placed{&model, kMainMemory + 0x100000, {}};
+            CHECK(Models::WriteModels(writer, {&placed, 1}, shaders, {{}, 1, 1, 2}, MakeSurroundings()));
         }
     }
     CHECK(refused > 100);
@@ -161,45 +174,89 @@ static void Damaged() {
     check(materials + 12 + 0x16C + 0x10, 2, "a texture is not there");
     check(materials + 12 + 0x16C + 0xF1, 2, "a curve of its lighting is not there");
     check(Assets::Read32(data, 0x38) + 0x18 + 2, 0, "a curve of its lighting is not known");
+    check(Assets::Read32(data, 0x34) + 0x1C, 3, "it has more solid shapes than shapes");
+    const std::size_t stages = materials + 12 + 2 * 0x16C;
+    check(stages + 0x28 + 8, 0x77, "a setting is not known"); // what the second one keeps
 }
 
-// Goes through a list and keeps what each register was last set to.
-static std::map<unsigned, unsigned> ReadCommands(const unsigned* words, unsigned size) {
-    std::map<unsigned, unsigned> registers;
-    for (unsigned i = 0; i + 1 < size / 4;) {
-        const unsigned header = words[i + 1];
-        const unsigned more = header >> 20 & 0x7FF;
-        unsigned mask = 0;
-        for (int byte = 0; byte < 4; byte++) {
-            mask |= header >> (16 + byte) & 1 ? 0xFFu << (8 * byte) : 0;
-        }
-        for (unsigned j = 0; j <= more; j++) {
-            unsigned& value = registers[(header & 0xFFFF) + (header >> 31 ? j : 0)];
-            value = (value & ~mask) | (words[j == 0 ? i : i + 1 + j] & mask);
-        }
-        i += (2 + more + 1) / 2 * 2;
-    }
-    return registers;
+static float FromFloat24(unsigned bits) {
+    return bits << 1 >> 1 == 0 ? 0.f
+                               : std::ldexp(1 + static_cast<float>(bits & 0xFFFF) / 65536,
+                                            static_cast<int>(bits >> 16 & 0x7F) - 63) * (bits >> 23 & 1 ? -1.f : 1.f);
 }
+
+// What a list does
+struct Commands {
+    std::map<unsigned, unsigned> registers; // as they were last set
+    std::map<unsigned, std::array<float, 4>> constants;
+    std::vector<unsigned> draws; // where the indices of each are in the main memory
+    std::vector<std::array<float, 3>> places; // where the bone of each is
+
+    explicit Commands(CommandWriter& writer) {
+        const unsigned size = writer.Finish();
+        CHECK(size != 0);
+        const unsigned* words = static_cast<unsigned*>(GetGraphicsMemory(kMainMemory, size));
+        for (unsigned i = 0; i + 1 < size / 4;) {
+            const unsigned header = words[i + 1];
+            const unsigned more = header >> 20 & 0x7FF;
+            unsigned mask = 0;
+            for (int byte = 0; byte < 4; byte++) {
+                mask |= header >> (16 + byte) & 1 ? 0xFFu << (8 * byte) : 0;
+            }
+            for (unsigned j = 0; j <= more; j++) {
+                Write((header & 0xFFFF) + (header >> 31 ? j : 0), words[j == 0 ? i : i + 1 + j], mask);
+            }
+            i += (2 + more + 1) / 2 * 2;
+        }
+    }
+
+private:
+    void Write(unsigned number, unsigned word, unsigned mask) {
+        unsigned& value = registers[number];
+        value = (value & ~mask) | (word & mask);
+        if (number == kConstantIndex) {
+            next = word;
+            waiting.clear();
+        } else if (number == kConstantIndex + 1) {
+            waiting.push_back(word);
+            if (waiting.size() == 3) { // the last number is in the highest bits of the first word
+                constants[next++] = {FromFloat24(waiting[2] & 0xFFFFFF),
+                                     FromFloat24(waiting[2] >> 24 | (waiting[1] & 0xFFFF) << 8),
+                                     FromFloat24(waiting[1] >> 16 | (waiting[0] & 0xFF) << 16),
+                                     FromFloat24(waiting[0] >> 8)};
+                waiting.clear();
+            }
+        } else if (number == kDrawIndexed) {
+            draws.push_back(registers[kIndices] & 0x7FFFFFFF);
+            places.push_back({constants[20][3], constants[21][3], constants[22][3]});
+        }
+    }
+
+    unsigned next = 0;
+    std::vector<unsigned> waiting;
+};
 
 // The registers for a material and a shape have what the game's functions would put there.
-static void Commands() {
+static void Writes() {
     ModelBuilder builder = MakeFull();
-    builder.materials[1].hasFog = true;
+    builder.materials[1].hasFog = builder.materials[1].hasVertexLighting = true;
     builder.meshes = {{1, 1}};
     const std::string data = builder.Build();
     Model model;
     CHECK(Assets::ReadModel(data, model) == "" && Models::GetMissing(model) == "");
     const unsigned address = kMainMemory + 0x100000;
     const std::string shaders = BuildModelShader();
+    const Models::PlacedModel placed{&model, address, {}};
+    // The camera is 5 to the right of the middle and looks along x.
+    const Models::Camera camera = {Models::TurnRight(3.14159265f / 2) * Models::Move(-5, 0, 0), 1, 1, 2};
     const auto write = [&](const Models::Surroundings& surroundings) {
         CommandWriter writer(kMainMemory, 0x40000);
-        CHECK(Models::WriteModel(writer, model, address, shaders, {{}, 1, 1, 2}, surroundings));
-        const unsigned size = writer.Finish();
-        CHECK(size != 0);
-        return ReadCommands(static_cast<unsigned*>(GetGraphicsMemory(kMainMemory, size)), size);
+        CHECK(Models::WriteModels(writer, {&placed, 1}, shaders, camera, surroundings));
+        return Commands(writer);
     };
-    auto registers = write({});
+    Commands commands = write({});
+    auto& registers = commands.registers;
+    CHECK(registers[kDepthOffset] == GetFloat24(-256 / 16777216.f) && registers[kDepthScale] == GetFloat24(-1));
     CHECK(registers[kCulling] == 0 && registers[kDepthTest] == (1 | 4 << 4 | 0xF00 | 1 << 12));
     CHECK(registers[kColorOperation] == 0x00E40100 && registers[kBlending] == 0x01760000);
     CHECK(registers[kColorRead] == 0xF && registers[kDepthRead] == 2 && registers[kDepthWrite] == 2);
@@ -208,19 +265,24 @@ static void Commands() {
     CHECK(registers[kTexture0 + 4] == (address + model.textures[1].offset) / 8);
     CHECK(registers[kTexture1 + 4] == (address + model.textures[0].offset) / 8 && registers[kTexture1Format] == 7);
     CHECK(registers[kStage0] == model.materials[1].stages[0].sources && registers[kStage0 + 3] == 0x04030201);
-    CHECK(registers[kStage2] == 0x0FFF0FFF && registers[kStage5 + 3] == 0xFFFFFFFF);
-    // The switches: textures, colours, the first coordinates and the lighting of each pixel
-    CHECK((registers[kSwitches] & 0xFFFF) == (1 << 1 | 1 << 5 | 1 << 6 | 1 << 10));
+    CHECK(registers[kStage3] == 0x0FFF0FFF && registers[kStage5 + 3] == 0xFFFFFFFF);
+    // The switches: textures, colours, the first coordinates and the lighting of each pixel, and with lights that of
+    // the vertices
+    constexpr unsigned kExpectedSwitches = 1 << 1 | 1 << 5 | 1 << 6 | 1 << 10;
+    CHECK((registers[kSwitches] & 0xFFFF) == kExpectedSwitches);
     CHECK(registers[kVertexBase + 1] == (0xB | 0xD << 12 | 0x6 << 16));
     CHECK(registers[kVertexBase + 2] == (0x1E6u << 16 | 8u << 28));
     CHECK(registers[kIndices] == ((0x100000 + model.shapes[1].parts[0].indexOffset) | 1u << 31));
     CHECK(registers[kVertexCount] == 6 && registers[kGeometryStage] == 0x100);
 
     // Without lights and fog around it, a model has none.
-    CHECK(registers[kPixelLighting] == 0 && registers[kPixelLightingOff] == 1 && registers[kStageBuffer] == 0);
-    registers = write(MakeSurroundings());
+    CHECK(registers[kPixelLighting] == 0 && registers[kPixelLightingOff] == 1);
+    CHECK(registers[kStageBuffer] == (1 << 8 | 1 << 13));
+    CHECK((commands.constants[75] == std::array<float, 4>{}));
+    commands = write(MakeSurroundings());
+    CHECK((registers[kSwitches] & 0xFFFF) == (kExpectedSwitches | 1 << 9));
     CHECK(registers[kPixelLighting] == 1 && registers[kPixelLightingOff] == 0);
-    CHECK(registers[kStageBuffer] == 5 && registers[kFogColor] == (1 | 3 << 16));
+    CHECK(registers[kStageBuffer] == (5 | 1 << 8 | 1 << 13) && registers[kFogColor] == (1 | 3 << 16));
     const Model::Lighting& lighting = model.materials[1].lighting;
     CHECK(registers[kLighting] == lighting.kinds && registers[kLightingOff] == lighting.off);
     CHECK(registers[kLightTableSigns] == lighting.signs && registers[kLightTableInputs] == lighting.inputs);
@@ -236,11 +298,76 @@ static void Commands() {
     CHECK(registers[kLight0 + 0x14] == (GetFloat16(-0.5f) | GetFloat16(0.25f) << 16));
     CHECK(registers[kLightTableIndex] == 4 << 8 && registers[kLightTable] == (0xFF0 | 0 << 12)); // the last one written
 
+    // From what the camera sees back to the scene: what is in front of it is along x.
+    auto& constants = commands.constants;
+    const auto isNear = [&](unsigned number, std::array<float, 4> expected) {
+        return std::ranges::equal(constants[number], expected,
+                                  [](float a, float b) { return std::abs(a - b) < 1e-4f; });
+    };
+    CHECK(isNear(70, {0, 0, -1, 5}) && isNear(71, {0, 1, 0, 0}) && isNear(72, {1, 0, 0, 0}));
+    CHECK(isNear(73, {0, 0, 0, 1}));
+    // The light at vertices: from everywhere, which lights there are, and for each where it is, its colour and its even
+    // part
+    CHECK(isNear(74, {128 / 255.f, 128 / 255.f, 128 / 255.f, 1}) && isNear(75, {1, 1, 0, 0}) && isNear(76, {}));
+    CHECK(isNear(77, {0, 0, 1, 0}) && isNear(78, {100 / 255.f, 200 / 255.f, 1, 1}));
+    CHECK(isNear(79, {10 / 255.f, 20 / 255.f, 30 / 255.f, 1}) && isNear(80, {-0.5f, 0.25f, 2, 0}));
+    CHECK(isNear(81, {0, 0, 0, 1}) && isNear(82, {0, 0, 0, 1}) && isNear(83, {}) && isNear(88, {}));
+
     // Without enough room there is no list, and without a program nothing is written.
     CommandWriter small(kMainMemory, 0x100);
-    CHECK(Models::WriteModel(small, model, address, shaders, {{}, 1, 1, 2}, {}) && small.Finish() == 0);
+    CHECK(Models::WriteModels(small, {&placed, 1}, shaders, camera, {}) && small.Finish() == 0);
     CommandWriter other(kMainMemory, 0x40000);
-    CHECK(!Models::WriteModel(other, model, address, "no program", {{}, 1, 1, 2}, {}));
+    CHECK(!Models::WriteModels(other, {&placed, 1}, "no program", camera, {}));
+}
+
+// The solid shapes of the last model come first, and what is left of it last.
+static void Several() {
+    ModelBuilder builder;
+    builder.materials = {{}};
+    builder.shapes = {MakeRectangle(0, 0, 1, 1), MakeRectangle(1, 0, 2, 1), MakeRectangle(2, 0, 3, 1)};
+    builder.meshes = {{0, 0}, {1, 0}, {2, 0}};
+    builder.solidCount = 2;
+    Model first, second;
+    CHECK(Assets::ReadModel(builder.Build(), first) == "");
+    builder.solidCount = 1;
+    CHECK(Assets::ReadModel(builder.Build(), second) == "");
+    const Models::PlacedModel placed[] = {{&first, kMainMemory + 0x100000, {7, 1, 2}},
+                                          {&second, kMainMemory + 0x200000, {-9, -4, 5}}};
+    CommandWriter writer(kMainMemory, 0x40000);
+    CHECK(Models::WriteModels(writer, placed, BuildModelShader(), {{}, 1, 1, 2}, {}));
+    const Commands commands(writer);
+    std::vector<unsigned> expected;
+    std::vector<std::array<float, 3>> places;
+    for (const auto& [model, shape] : {std::pair{1, 0}, {0, 0}, {0, 1}, {0, 2}, {1, 1}, {1, 2}}) {
+        const Model& own = *placed[model].model;
+        expected.push_back(placed[model].address - kMainMemory +
+                           static_cast<unsigned>(own.shapes[shape].parts[0].indexOffset));
+        places.push_back(std::to_array(placed[model].position));
+    }
+    CHECK(commands.draws == expected && commands.places == places);
+}
+
+// Turning around the three axes one after the other gives the same as the matrix for all of them.
+static void Angles() {
+    constexpr float kAngles[3] = {0.3f, -0.8f, 1.9f};
+    Model model;
+    model.bones = {{-1, false, {1, 1, 1}, {kAngles[0], kAngles[1], kAngles[2]}, {4, 5, 6}}};
+    const Models::Matrix bone = Models::GetBones(model)[0];
+    for (int i = 0; i < 3; i++) {
+        float point[3] = {};
+        point[i] = 1;
+        for (int axis = 0; axis < 3; axis++) {
+            float& first = point[(axis + 1) % 3];
+            float& second = point[(axis + 2) % 3];
+            const float turned = std::cos(kAngles[axis]) * first - std::sin(kAngles[axis]) * second;
+            second = std::sin(kAngles[axis]) * first + std::cos(kAngles[axis]) * second;
+            first = turned;
+        }
+        for (int row = 0; row < 3; row++) {
+            CHECK(std::abs(bone.rows[row][i] - point[row]) < 1e-6f);
+            CHECK(bone.rows[row][3] == model.bones[0].translation[row]);
+        }
+    }
 }
 
 // What can't be drawn right is named.
@@ -262,18 +389,20 @@ static void Missing() {
         builder.materials[0].hasFog = true;
         builder.materials[0].lighting.isOn = true;
     }, "");
-    check([](ModelBuilder& builder) { builder.materials[0].hasVertexLighting = true; }, "lighting at the vertices");
-    check([](ModelBuilder& builder) { builder.materials[0].stages[0].buffer = 0x8578; },
-          "colour stages that keep a colour for later ones");
-    check([](ModelBuilder& builder) { builder.materials[0].hasDepthOffset = true; }, "an offset to the depth");
-    check([](ModelBuilder& builder) { builder.materials[0].textures[0].kind = 4; },
-          "texture coordinates made from the position");
+    check([](ModelBuilder& builder) {
+        builder.materials[0].hasVertexLighting = true;
+        builder.materials[0].stages[0].buffer = 0x8578;
+        builder.materials[0].depthOffset = 1;
+        builder.materials[0].textures[0].kind = 4;
+        builder.bones[0].rotation[1] = 1;
+    }, "");
+    check([](ModelBuilder& builder) { builder.materials[0].textures[0].kind = 2; },
+          "texture coordinates of an unknown kind");
     check([](ModelBuilder& builder) { builder.shapes[0].skinning = 2; }, "shapes that move with several bones");
-    check([](ModelBuilder& builder) { builder.bones[0].rotation = 1; }, "bones that are turned");
     // A material that nothing is drawn with does not matter.
     check([](ModelBuilder& builder) {
-        builder.materials.push_back({});
-        builder.materials[1].hasVertexLighting = true;
+        builder.materials.push_back(builder.materials[0]);
+        builder.materials[1].textures[0].kind = 2;
     }, "");
 }
 
@@ -385,6 +514,87 @@ static void Places() {
     CHECK(shown.Has(9, -2.8f, kBackground));
 }
 
+// A bone turns around x, then y, then z, and takes others with it. One that keeps its own size does not grow with the
+// bone it is on, but is as far away as if it did.
+static void TurnedBones() {
+    constexpr float kQuarter = 3.14159265f / 2;
+    ModelBuilder builder;
+    builder.bones = {{},
+                     {0, 1, -9, 0, 0, {kQuarter, kQuarter, 0}},
+                     {0, 1, 0, 0, 0, {0, 0, kQuarter}},
+                     {2, 1, 5, -3, 0},
+                     {0, 2, 8, 0, 0, {0, 0, kQuarter}},
+                     {4, 1, 3, 0, 0, {0, 0, 0}, true},
+                     {5, 1, 0, 3, 0}};
+    builder.materials = {MakePlain(kRed), MakePlain(kGreen), MakePlain(kBlue)};
+    // The first one lies on the side: its y goes to z and then to x, and its z goes down.
+    builder.shapes = {MakeRectangle(0, 0, 1, 4, 0, 1), MakeRectangle(0, 0, 4, 1, 0, 3),
+                      MakeRectangle(-1, -1, 1, 1, 0, 5), MakeRectangle(-1, -1, 1, 1, 0, 6)};
+    const float onTheSide[4][3] = {{0, 0, 0}, {0, 0, -2}, {0, 4, -2}, {0, 4, 0}};
+    for (int i = 0; i < 4; i++) {
+        std::ranges::copy(onTheSide[i], builder.shapes[0].vertices[i].position);
+    }
+    builder.materials[0].sides = 3;
+    builder.meshes = {{0, 0}, {1, 1}, {2, 2}, {3, 2}};
+    const Shown shown("turned_bones", builder);
+    CHECK(shown.Has(-8.9f, 0.1f, kRed) && shown.Has(-5.1f, 1.9f, kRed) && shown.Has(-9.2f, 1, kBackground));
+    CHECK(shown.Has(-4.8f, 1, kBackground) && shown.Has(-7, 2.2f, kBackground) && shown.Has(-7, -0.2f, kBackground));
+    // From 5, -3 to 9, -2 and then a quarter turn to the left
+    CHECK(shown.Has(2.9f, 5.1f, kGreen) && shown.Has(2.1f, 8.9f, kGreen) && shown.Has(1.8f, 7, kBackground));
+    CHECK(shown.Has(3.2f, 7, kBackground) && shown.Has(2.5f, 4.8f, kBackground) && shown.Has(2.5f, 9.2f, kBackground));
+    // 6 up, but only 2 wide, and then 3 to the left
+    CHECK(shown.Has(7.1f, 5.1f, kBlue) && shown.Has(8.9f, 6.9f, kBlue) && shown.Has(9.2f, 6, kBackground));
+    CHECK(shown.Has(8, 7.2f, kBackground) && shown.Has(8, 4.8f, kBackground) && shown.Has(6.5f, 6, kBackground));
+    CHECK(shown.Has(4.1f, 6, kBlue) && shown.Has(5.9f, 6, kBlue) && shown.Has(3.8f, 6, kBackground));
+}
+
+// Of two surfaces in the same place the first one stays, unless the other one is brought nearer.
+static void DepthOffsets() {
+    ModelBuilder builder;
+    builder.materials.assign(4, MakePlain(kRed));
+    for (int i = 0; i < 4; i++) {
+        builder.materials[i].isDepthWritten = true;
+    }
+    builder.materials[1].diffuse = builder.materials[2].diffuse = builder.materials[3].diffuse = 0xFF00FF00;
+    builder.materials[2].depthOffset = -256;
+    builder.materials[3].depthOffset = 256;
+    for (int i = 0; i < 3; i++) {
+        const float left = -12 + 8.f * static_cast<float>(i);
+        builder.shapes.push_back(MakeRectangle(left, -4, left + 6, 4));
+        builder.shapes.push_back(MakeRectangle(left, 0, left + 6, 4, i == 2 ? 0.0001f : 0));
+        builder.meshes.push_back({2 * i, 0});
+        builder.meshes.push_back({2 * i + 1, i + 1});
+    }
+    const Shown shown("depth_offsets", builder);
+    for (const float x : {-9.f, -1.f, 7.f}) {
+        CHECK(shown.Has(x, -2, kRed));
+    }
+    CHECK(shown.Has(-9, 2, kRed) && shown.Has(-1, 2, kGreen) && shown.Has(7, 2, kRed));
+}
+
+// The third stage takes the red of the first one, which the second one keeps for it. Alpha is kept on its own.
+static void KeptColors() {
+    ModelBuilder builder;
+    MadeMaterial material = MakePlain(kWhite);
+    const auto takes = [](unsigned source, unsigned constant, unsigned buffer) {
+        return MadeStage{0x1E01, {source, 0x8577, 0x8577}, 0x1E01, {source, 0x8577, 0x8577}, buffer, constant, buffer};
+    };
+    material.constants[0] = 0xFF0000FF;
+    material.constants[1] = 0x6600FF00;
+    material.isBlended = true;
+    material.stages = {takes(0x8576, 0, 0x8579), takes(0x8576, 1, 0x8578), takes(0x8579, 0, 0x8579)};
+    builder.materials.assign(3, material);
+    builder.materials[1].stages.resize(2);                 // the green one itself, which is two fifths there
+    builder.materials[2].stages[2].alphaSources[0] = 0x8578; // the red of the first stage, the alpha of the second
+    for (int i = 0; i < 3; i++) {
+        const float left = -12 + 8.f * static_cast<float>(i);
+        builder.shapes.push_back(MakeRectangle(left, -4, left + 6, 4));
+        builder.meshes.push_back({i, i});
+    }
+    const Shown shown("kept_colors", builder);
+    CHECK(shown.Has(-9, 0, kRed) && shown.Has(-1, 0, {35, 142, 52}) && shown.Has(7, 0, {137, 40, 52}));
+}
+
 // Without depth the order decides, and with it the distance does.
 static void Order() {
     ModelBuilder builder;
@@ -471,6 +681,30 @@ static void Textures() {
     CHECK(shown.Has(10, -2, {0, 255, 128}) && shown.Has(14, -2, kGreen));
 }
 
+// A texture that is made from the place a surface is in stays there when the camera moves.
+static void Projected() {
+    std::string pixels;
+    for (int i = 0; i < 64; i++) {
+        const int x = (i & 1) | (i >> 1 & 2) | (i >> 2 & 4);
+        for (const int part : {255, 0, x < 4 ? 0 : 255, x < 4 ? 255 : 0}) {
+            pixels.push_back(static_cast<char>(part));
+        }
+    }
+    ModelBuilder builder;
+    builder.textures = {{"halves", 0x6752, 0x1401, 8, 8, 1, pixels}};
+    MadeMaterial material = MakePlain(kWhite);
+    material.stages = {{0x1E01, {0x84C0, 0x8577, 0x8577}, 0x1E01, {0x84C0, 0x8577, 0x8577}}};
+    material.textures = {{0, 4, {1 / 16.f, 1 / 16.f}}};
+    builder.materials = {material};
+    builder.materials[0].sides = 3;
+    builder.shapes = {MakeRectangle(-6, -4, 6, 4)};
+    builder.meshes = {{0, 0}};
+    Shown shown("projected", builder);
+    CHECK(shown.Has(-5, 0, kRed) && shown.Has(-1, 0, kRed) && shown.Has(1, 0, kGreen) && shown.Has(5, 0, kGreen));
+    shown.Hold(SDL_SCANCODE_D, 105); // half a turn
+    CHECK(shown.Has(-5, 0, kGreen) && shown.Has(-1, 0, kGreen) && shown.Has(1, 0, kRed) && shown.Has(5, 0, kRed));
+}
+
 static void VertexColors() {
     ModelBuilder builder;
     builder.materials = {MakePlain(kRed)};
@@ -513,6 +747,17 @@ static void Lights() {
     CHECK(shown.Has(-13, 0, {127 + 111, 127 + 56, 127 + 20}, 2));
     CHECK(shown.Has(-5, 0, {254, 254, 0}, 2) && shown.Has(3, 0, {177, 177, 0}, 2));
     CHECK(shown.Has(11, 0, {64, 64, 0}, 2));
+}
+
+// The light is 0.7 towards the surface and 160 bright, and the even one is 128.
+static void VertexLights() {
+    ModelBuilder builder;
+    builder.materials = {MakePlain({255, 128, 0}), MakePlain({255, 128, 0})};
+    builder.materials[1].hasVertexLighting = true;
+    builder.shapes = {MakeRectangle(-8, -4, -2, 4), MakeRectangle(2, -4, 8, 4)};
+    builder.meshes = {{0, 0}, {1, 1}};
+    const Shown shown("vertex_lights", builder);
+    CHECK(shown.Has(-5, 0, {255, 128, 0}) && shown.Has(5, 0, {128 + 112, 128 + 56, 128}, 2));
 }
 
 // A turns the fog on. In the middle of the model half of the colour is left.
@@ -588,9 +833,9 @@ static void Refused() {
     other.name = "not_the_logo";
     CHECK(viewer.Load(MakeFolder("refused", other) / "romfs") == "actors/zelda2_mag.gar.lzs has no model with the name title_logo");
     other = builder;
-    other.materials[0].hasDepthOffset = true;
+    other.shapes[0].skinning = 2;
     CHECK(viewer.Load(MakeFolder("refused", other) / "romfs") ==
-          "the model needs an offset to the depth, which this program does not have");
+          "the model needs shapes that move with several bones, which this program does not have");
     // What the library does not have is left to it to name.
     other = builder;
     other.materials[0].stages[0].sources[0] = 0x84C3; // a procedural texture
@@ -672,7 +917,7 @@ static void All() {
     const Models::Camera camera = {Models::Move(0, 0, -200), 1, 1, 400};
     Models::Surroundings surroundings = MakeSurroundings();
     surroundings.fogFarthest = 400;
-    int drawn = 0, others = 0;
+    int drawn = 0, others = 0, rooms = 0;
     for (int i = 0; i < GetImageFileCount(image); i++) {
         char start[4];
         CHECK(ReadImageFile(image, i, 0, start, 4));
@@ -697,7 +942,8 @@ static void All() {
             std::memcpy(memory, file.data(), size);
             FlushGraphicsMemory(address, size);
             CommandWriter writer(kMainMemory, 0x400000);
-            CHECK(Models::WriteModel(writer, model, address, shaders, camera, surroundings));
+            const Models::PlacedModel placed{&model, address, {}};
+            CHECK(Models::WriteModels(writer, {&placed, 1}, shaders, camera, surroundings));
             const unsigned listSize = writer.Finish();
             if (!listSize || !RunCommandList(kMainMemory, listSize) || GetMissingFeature(0)) {
                 std::fprintf(stderr, "file %d, %s: %s\n", i, model.name.c_str(),
@@ -705,20 +951,24 @@ static void All() {
                 CHECK(false);
             }
             drawn++;
+            rooms += data.starts_with("ZSI");
         }
     }
     CloseImage(image);
-    std::printf("%d models drawn, %d that need more\n", drawn, others);
+    std::printf("%d models drawn, %d of them rooms, %d that need more\n", drawn, rooms, others);
     std::fflush(stdout);
-    CHECK(drawn == 1155 && others == 633);
+    CHECK(drawn == 1534 && rooms == 310 && others == 254);
 }
 
 int main(int argc, char** argv) {
     const TestCase cases[] = {
-        {"reads", Reads},       {"damaged", Damaged},   {"commands", Commands},
-        {"missing", Missing},   {"places", Places},     {"order", Order},
+        {"reads", Reads},       {"damaged", Damaged},   {"commands", Writes},
+        {"several", Several},   {"angles", Angles},     {"missing", Missing},
+        {"places", Places},     {"order", Order},
         {"blending", Blending}, {"sides", Sides},       {"textures", Textures},
         {"vertex_colors", VertexColors}, {"turns", Turns}, {"lights", Lights}, {"fog", Fog},
+        {"turned_bones", TurnedBones}, {"depth_offsets", DepthOffsets}, {"kept_colors", KeptColors},
+        {"vertex_lights", VertexLights}, {"projected", Projected},
         {"chooses", Chooses}, {"refused", Refused},
         {"make", MakeForProgram}, {"logo", Logo}, {"all", All},
     };
