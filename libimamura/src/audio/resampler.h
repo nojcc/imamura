@@ -28,10 +28,11 @@ class Resampler {
     // step asks for. What is played is two samples behind what was read.
     template <typename Read> Sample Next(unsigned step, Interpolation interpolation, const Curve* curve, Read&& read) {
         for (; place >= kOneSample; place -= kOneSample) {
+            const Sample next = read(); // may call Replace
             window[0] = window[1];
             window[1] = window[2];
             window[2] = window[3];
-            window[3] = read();
+            window[3] = next;
         }
         const Sample result = Interpolate(interpolation, curve);
         place += step;

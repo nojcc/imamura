@@ -19,7 +19,9 @@ add_cases(input_test keys taps circle_pad dead_zones mouse focus map map_mistake
     sensors mouse_motion reconnect)
 add_cases(motion_test turns level drift zero_play steep mouse pause)
 add_cases(audio_test blocks silence tone limit replace rate missing)
-add_cases(voice_test pcm adpcm rates resampling curves)
+add_cases(voice_test pcm adpcm rates resampling curves low_pass two_pole positions queue loops histories changes
+    volumes filters_of_voices memory)
+add_cases(mixer_test volumes buses rear mono clipping many)
 add_cases(device_test clear triangle)
 add_cases(list_test memory registers long_commands numbers tables jumps damaged shader_files)
 add_cases(draw_state_test pictures textures lighting fog tests missing vertex_kinds indices vertex_memory
@@ -39,7 +41,8 @@ add_cases(save_test files names uncommitted format backups again damaged sizes u
 set_tests_properties(save_test.sizes PROPERTIES PASS_REGULAR_EXPRESSION "a.sav has 5 bytes.*a.sav.bak, has 9"
     FAIL_REGULAR_EXPRESSION "failed:")
 foreach(program device_test list_test draw_state_test program_test draw_test light_test image_test video_test input_test
-    motion_test audio_test system_test save_test file_requests_test voice_test)
+    motion_test audio_test system_test save_test file_requests_test voice_test
+    mixer_test)
     target_include_directories(${program} PRIVATE ../src)
     target_link_libraries(${program} PRIVATE SDL3::SDL3-static)
 endforeach()

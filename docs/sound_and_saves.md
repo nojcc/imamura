@@ -20,8 +20,8 @@ How libimamura takes the place of the 3DS's save memory and of its sound chip. T
 - What the game's sound driver needs besides its requests: the system calls that signal an event (`0x18`) and wait for one
   (`0x24`), in `src/compat`, and whether headphones are in use (`HasHeadphones`). The 3DS keeps that in memory all
   programs can read. SDL cannot tell, so the answer is always no.
-- Reading the chip's three kinds of samples and playing them at another speed, in `libimamura/src/audio`. No voice plays
-  them yet.
+- What the sound chip does with sound, in `libimamura/src/audio`: the voices with their samples, speed and filters, and
+  the mixer. Nothing starts them yet.
 
 Nothing of the game uses any of this yet, because the functions between are not matched. Nothing answers the requests to the sound
 chip yet: libimamura plays silence or a test tone.
@@ -40,8 +40,35 @@ It is always two samples late, because the curve needs one sample ahead of the p
 The curve is made of 1,536 numbers that are in the chip's program. The program is part of the game, so they are not in
 this repository: libimamura is to read them from the program that the game loads. The tests use made-up ones.
 
+### Voices
+
+The chip has 24 voices. Each plays one buffer of samples, and has a queue of four more that it goes on to by itself. That
+is how a stream plays without a gap: the program fills one buffer while the voice plays another. A buffer can also loop.
+The chip works in blocks of 160 samples, about 205 a second. After each it says where every voice is, and then takes the
+new settings.
+
+- **Filters.** A voice has two. The game uses the first, which takes away high tones, whenever a sound's own limit is
+  below 16,000 Hz (`0x1B57F4`), and it sets that limit for its sound effects. The second can change a sound in more ways.
+  None of the game's sequences asks for it, but the code for sounds in space can turn it on by distance (`0x5D137C`). A
+  number in that code's settings decides, and what it is while the game runs is not known. So both filters are here.
+- **Volumes.** A voice has twelve: left, right, rear left and rear right for each of three mixes. A new volume is reached
+  over one block.
+
+### The mixer
+
+The first mix is heard as it is. The other two are for effects: the chip leaves each in shared memory, the program puts
+the effect in its place, and the chip adds that to what is heard two blocks later. The chip can also make an effect itself,
+which is not here yet.
+
+What is played is plain stereo. The game asks for surround sound (mode 2), and gets the rear channels added to the left and
+right ones instead, as the chip does in its stereo mode. The chip's own setting says how much of them. Soft clipping, which
+the game turns on, presses loud sounds together where they would be cut off. It can differ from the chip in the last
+places of a number, because the order of the roundings is libimamura's own.
+
 ### Tests
 
+- **Voices and the mixer:** looping, the queue, every setting at the moment it counts, the exact samples at the borders
+  between buffers, both filters, loud sounds, and buffers that are not in memory.
 - **Samples** of each kind that were worked out by hand, with the largest and smallest numbers, and rates from 0 to not a
   number.
 - **On a machine with the game,** a test labelled `local` decodes every sound. Sounds that loop keep the decoder's state
@@ -147,6 +174,8 @@ None of these needs a file of the game, and each works in a folder inside the bu
 | what the game does | the game's code and mm3d-decomp |
 | commits, flags and names of the requests | libctru |
 | the kinds of samples, and how they are decoded and played at another speed | libctru and the behaviour of Azahar |
+| voices, volumes, filters and the mixer | libctru and the behaviour of Azahar |
+| which filters the game uses | the game's code and its sequences |
 | the files that hold them | the game's files |
 | the numbers of the results | the game's code and the behaviour of Azahar |
 
