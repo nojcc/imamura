@@ -598,8 +598,7 @@ static void StoreQuarters(unsigned address, const unsigned (&colors)[4]) {
     for (int i = 0; i < 64; i++) {
         pixels[i] = colors[i / 16];
     }
-    std::memcpy(GetGraphicsMemory(address, sizeof(pixels)), pixels, sizeof(pixels));
-    FlushGraphicsMemory(address, sizeof(pixels));
+    Store(address, pixels, sizeof(pixels));
 }
 
 const unsigned kQuarters[4] = {0xFF0000FF, 0x00FF00FF, 0x0000FFFF, 0xFFFFFFFF};
@@ -807,28 +806,139 @@ static void Memory() {
     CHECK(std::memcmp(GetGraphicsMemory(kImage, 6), "\1\2\3\1\2\3", 6) == 0);
     CHECK(FillGraphicsMemory(kImage, kImage + 4, 0x0504, 2));
     CHECK(std::memcmp(GetGraphicsMemory(kImage, 6), "\4\5\4\5\2\3", 6) == 0);
+    CHECK(FillGraphicsMemory(kImage, kImage + 10, 0x080706, 3)); // the last one is cut off
+    CHECK(std::memcmp(GetGraphicsMemory(kImage, 11), "\6\7\x8\6\7\x8\6\7\x8\6\x9", 11) == 0);
+    CHECK(FillGraphicsMemory(kImage, kImage, 0x0A0A, 2));
+    CHECK(*static_cast<unsigned char*>(GetGraphicsMemory(kImage, 1)) == 6);
     CHECK(!FillGraphicsMemory(0x1000, 0x2000, 0, 4) && !FillGraphicsMemory(kImage, kImage - 4, 0, 4));
     CHECK(!FillGraphicsMemory(kImage, kImage + 4, 0, 1));
     CloseGraphics();
 }
 
+const unsigned kStoredIndices = kVertices + 0x8000;
+
+static void StoreIndices(const std::vector<unsigned short>& indices) {
+    Store(kStoredIndices, indices.data(), indices.size() * sizeof(indices[0]));
+}
+
+// Draws three of the vertices whose place was set before.
+static void DrawIndexed(CommandWriter& writer) {
+    writer.Write(kIndices, (kStoredIndices - kMainMemory) | 1u << 31);
+    writer.Write(kVertexCount, 3);
+    writer.Write(kDrawingMode, 0, 1);
+    writer.Write(kDrawIndexed, 1);
+    writer.Write(kDrawingMode, 1, 1);
+}
+
 static void Indices() {
     OpenDevice();
-    const unsigned short indices[] = {5, 3, 4};
-    std::memcpy(GetGraphicsMemory(kVertices + 0x8000, sizeof(indices)), indices, sizeof(indices));
+    StoreIndices({5, 3, 4});
     const Picture picture([](CommandWriter& writer) {
         std::vector<Vertex> vertices = Cover();
         for (const Vertex& vertex : Cover(kVertexColor)) {
             vertices.push_back(vertex);
         }
         AddDraw(writer, vertices);
-        writer.Write(kIndices, (kVertices + 0x8000 - kMainMemory) | 1u << 31);
-        writer.Write(kVertexCount, 3);
-        writer.Write(kDrawingMode, 0, 1);
-        writer.Write(kDrawIndexed, 1);
-        writer.Write(kDrawingMode, 1, 1);
+        DrawIndexed(writer);
     });
     CHECK(picture.IsAll(kVertexColor));
+    CloseGraphics();
+}
+
+static void KeptVertices() {
+    OpenDevice();
+    // Two triangles over the whole picture, each in a colour of its own
+    std::vector<Vertex> vertices = Cover(kVertexColor);
+    const Pixel other = {50, 60, 70, 80};
+    for (const Vertex& vertex : Cover(other)) {
+        vertices.push_back(vertex);
+    }
+    const unsigned half = 3 * sizeof(Vertex);
+    void* memory = GetGraphicsMemory(kVertices, half);
+
+    const auto draw = [] { return Picture([](CommandWriter& writer) { DrawStored(writer, 3); }); };
+    const auto start = [&] {
+        Store(kVertices, vertices.data(), 2 * half);
+        CHECK(draw().IsAll(kVertexColor) && draw().IsAll(kVertexColor));
+        std::memcpy(memory, &vertices[3], half); // without a word
+        CHECK(draw().IsAll(kVertexColor));
+    };
+    // They stay as they are until the memory is said to have changed, if only a byte of it.
+    start();
+    FlushGraphicsMemory(kVertices - 16, 16);
+    FlushGraphicsMemory(kVertices + half, 16);
+    CHECK(draw().IsAll(kVertexColor));
+    FlushGraphicsMemory(kVertices + half - 1, 1);
+    CHECK(draw().IsAll(other));
+    start();
+    FlushGraphicsMemory(kVertices, 1);
+    CHECK(draw().IsAll(other));
+    start();
+    FlushGraphicsMemory(kVertices - 1000, 2000);
+    CHECK(draw().IsAll(other));
+
+    // Those that no list has drawn for a long time are not kept.
+    const auto runOthers = [](int count) {
+        for (int i = 0; i < count; i++) {
+            CommandWriter writer(kList, 0x100);
+            CHECK(RunCommandList(kList, writer.Finish()));
+        }
+    };
+    start();
+    for (int i = 0; i < 4; i++) {
+        runOthers(700);
+        CHECK(draw().IsAll(kVertexColor));
+    }
+    runOthers(2048);
+    CHECK(draw().IsAll(other));
+
+    // The same for the numbers of the vertices
+    const auto drawIndexed = [] {
+        return Picture([](CommandWriter& writer) {
+            DrawStored(writer, 0);
+            DrawIndexed(writer);
+        });
+    };
+    Store(kVertices, vertices.data(), 2 * half);
+    StoreIndices({0, 1, 2});
+    CHECK(drawIndexed().IsAll(kVertexColor) && drawIndexed().IsAll(kVertexColor));
+    const unsigned short changed[] = {3, 4, 5};
+    std::memcpy(GetGraphicsMemory(kStoredIndices, sizeof(changed)), changed, sizeof(changed));
+    CHECK(drawIndexed().IsAll(kVertexColor));
+    FlushGraphicsMemory(kStoredIndices + 5, 1);
+    CHECK(drawIndexed().IsAll(other));
+    CloseGraphics();
+}
+
+// Several draws of a list, with programs that differ in what they do with the vertices' colour
+static void ProgramsOfDraws() {
+    OpenDevice();
+    const Pixel turned = {kVertexColor.alpha, kVertexColor.blue, kVertexColor.green, kVertexColor.red};
+    const auto addPart = [](CommandWriter& writer, unsigned from, const char* parts) {
+        ShaderBuilder builder;
+        AddOutputs(builder);
+        builder.Add(kMove, Output(0), Input(0));
+        builder.Add(kMove, Output(1), Input(1, parts));
+        builder.Add(kMove, Output(2), Input(2));
+        builder.AddFlow(kEnd);
+        LoadProgram(writer, builder);
+        writer.Write(kScissor, 3);
+        writer.Write(kScissor + 1, from);
+        writer.Write(kScissor + 2, (from + 4) | 15 << 16);
+        DrawStored(writer, 3);
+    };
+    const std::vector<Vertex> vertices = Cover(kVertexColor);
+    Store(kVertices, vertices.data(), vertices.size() * sizeof(Vertex));
+    for (int i = 0; i < 3; i++) {
+        const Picture picture([&](CommandWriter& writer) {
+            addPart(writer, 0, "xyzw");
+            addPart(writer, 5, "wzyx");
+            addPart(writer, 10, "xyzw");
+        });
+        CHECK(picture.Has(0, 0, kVertexColor) && picture.Has(5, 0, turned) && picture.Has(10, 0, kVertexColor));
+        CHECK(picture.Has(4, 15, kVertexColor) && picture.Has(9, 15, turned) && picture.Has(14, 15, kVertexColor));
+        CHECK(picture.Has(15, 0, kBackground));
+    }
     CloseGraphics();
 }
 
@@ -929,6 +1039,8 @@ int main(int argc, char** argv) {
                               {"transfer", Transfer},
                               {"memory", Memory},
                               {"indices", Indices},
+                              {"kept_vertices", KeptVertices},
+                              {"programs_of_draws", ProgramsOfDraws},
                               {"missing", Missing},
                               {"refused", Refused}};
     return RunCase(cases, argc, argv);

@@ -24,7 +24,7 @@ const char* GetMissingFeature(int index);
 // memory.
 bool FillGraphicsMemory(unsigned address, unsigned end, unsigned value, int valueSize);
 
-// Says that memory has changed. The library keeps textures as they were when they were first used, until then.
+// Says that memory has changed. The library keeps textures and vertices as they were when it read them, until then.
 void FlushGraphicsMemory(unsigned address, unsigned size);
 
 // Copies a drawn picture the way it goes to a screen: turned, because the 3DS's screens lie on their side, so that its

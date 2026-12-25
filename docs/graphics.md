@@ -220,9 +220,13 @@ All of them belong in libimamura, because they are about the 3DS and not about t
   the 47 fixed settings and the programs for vertices make different pipelines. Special versions for common materials
   can come later if speed needs them.
 - **Vertices** are unpacked into one common layout, since SDL has no formats of 3 bytes and no indices of 8 bits. That
-  also makes the 73 layouts one.
-- **Textures** go through the decoder that exists and are kept by address, size and format. The game tells the driver
-  which memory it changed (`0x13F2E8`), and fills and copies name theirs. Those are the moments to decode again.
+  also makes the 73 layouts one. What a second list draws again stays on the graphics card, because most of what the
+  game draws is the same in every picture. It is given up when its memory changes, or when no list has drawn it for a
+  while.
+- **Textures** go through the decoder that exists and are kept by address, size and format.
+- **Changed memory.** The game tells the driver which memory it changed (`0x13F2E8`), because the chip does not see what
+  is still in the processor's cache. Fills and copies name theirs. Those are the moments to decode a texture and to read
+  vertices again.
 - **Pictures drawn earlier** can be textures later, as in `0x125A74`. A texture whose address is that of a drawn picture
   uses the picture. This is not built.
 - **The window** draws with SDL's simpler renderer now. It has to use the GPU API for both screens instead.

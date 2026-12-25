@@ -89,20 +89,29 @@ inline void SetDefaults(CommandWriter& writer) {
     writer.Write(kTriangles, 0);
 }
 
-// The vertices are three attributes of floats in one array.
-inline void AddDraw(CommandWriter& writer, const std::vector<Vertex>& vertices, unsigned address = kVertices) {
-    const unsigned size = static_cast<unsigned>(vertices.size() * sizeof(Vertex));
-    std::memcpy(GetGraphicsMemory(address, size), vertices.data(), size);
+// Writes to the graphics memory, and says so.
+inline void Store(unsigned address, const void* data, std::size_t size) {
+    std::memcpy(GetGraphicsMemory(address, static_cast<unsigned>(size)), data, size);
+    FlushGraphicsMemory(address, static_cast<unsigned>(size));
+}
+
+// Draws vertices that are in the memory. They are three attributes of floats in one array.
+inline void DrawStored(CommandWriter& writer, unsigned count, unsigned address = kVertices) {
     const unsigned arrays[] = {kMainMemory / 8,       0xF | 0xF << 4 | 7 << 8, 2u << 28,
                                address - kMainMemory, 0x210,                   sizeof(Vertex) << 16 | 3u << 28};
     writer.WriteFollowing(kVertexBase, arrays, 6);
     writer.Write(kInputCount, 2);
     writer.Write(kInputMap, 0x210);
     writer.Write(kFirstVertex, 0);
-    writer.Write(kVertexCount, static_cast<unsigned>(vertices.size()));
+    writer.Write(kVertexCount, count);
     writer.Write(kDrawingMode, 0, 1);
     writer.Write(kDrawVertices, 1);
     writer.Write(kDrawingMode, 1, 1);
+}
+
+inline void AddDraw(CommandWriter& writer, const std::vector<Vertex>& vertices, unsigned address = kVertices) {
+    Store(address, vertices.data(), vertices.size() * sizeof(Vertex));
+    DrawStored(writer, static_cast<unsigned>(vertices.size()), address);
 }
 
 inline void AddOutputs(ShaderBuilder& builder) {

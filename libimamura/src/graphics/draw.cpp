@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -28,6 +29,9 @@ namespace {
 constexpr SDL_GPUTextureFormat kColorFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 constexpr int kProgramInputs = 16;
 
+// Vertices are given up when this many command lists did not draw them. The game runs about 23 lists a frame.
+constexpr unsigned kListsToKeep = 1024;
+
 // A picture the chip draws to, by its address. It is on the graphics card alone: the memory at its address keeps what
 // it was filled with last.
 struct Picture {
@@ -49,12 +53,44 @@ struct VertexShader {
     unsigned inputs; // the ones it has a value for
 };
 
+// The vertices and indices of several draws, in a buffer each
+struct Batch {
+    std::vector<Vector> vertices;
+    std::vector<unsigned> indices;
+    SDL_GPUBuffer* vertexBuffer = nullptr;
+    SDL_GPUBuffer* indexBuffer = nullptr;
+
+    Batch() = default;
+    Batch(const Batch&) = delete;
+    Batch& operator=(const Batch&) = delete;
+    ~Batch() {
+        SDL_ReleaseGPUBuffer(GetDevice(), vertexBuffer);
+        SDL_ReleaseGPUBuffer(GetDevice(), indexBuffer);
+    }
+};
+
+// The vertices of a draw. They stay on the graphics card when a second list draws them too.
+struct LoadedVertices {
+    std::shared_ptr<Batch> batch; // null after the first list
+    unsigned inputs = 0;
+    unsigned firstVertex = 0; // in the batch, in numbers of four floats
+    unsigned firstIndex = 0;
+    unsigned indexCount = 0;
+    std::vector<MemoryRange> memory; // that they were read from
+    unsigned lastList = 0;           // the number of the last one that had them
+};
+
 // What is kept for the graphics card, by the numbers it was made from
 struct Drawings {
     std::map<unsigned, Picture> pictures;
     std::map<std::vector<unsigned>, LoadedTexture> textures; // the address comes first
+    std::map<std::vector<unsigned>, LoadedVertices> vertices;
+    unsigned listCount = 0;
     std::map<std::vector<unsigned>, SDL_GPUSampler*> samplers;
     std::map<std::vector<unsigned>, VertexShader> vertexShaders;
+    // The ones that the program in the chip was used with, without its code in the numbers
+    std::map<std::vector<unsigned>, const VertexShader*> currentShaders;
+    unsigned currentCode = 0; // its version
     std::map<std::vector<unsigned>, SDL_GPUGraphicsPipeline*> pipelines;
     SDL_GPUShader* pixelShader = nullptr;
     SDL_GPUTexture* emptyTexture = nullptr;
@@ -78,9 +114,7 @@ struct Draw {
     SDL_GPUTextureSamplerBinding textures[kTextureCount];
     VertexData vertexData;
     PixelData pixelData;
-    unsigned firstVertex; // in the vertices of all draws, in numbers of four floats
-    unsigned firstIndex;
-    unsigned indexCount;
+    const LoadedVertices* vertices;
 };
 
 unsigned ReadFirstPixel(unsigned address, unsigned size) {
@@ -249,11 +283,12 @@ public:
             return true;
         }
 
-        Vertices vertices;
-        if (!ReadVertices(state, isIndexed, &vertices, &m_error)) {
+        const bool isLit = settings.lighting.lightCount > 0;
+        const LoadedVertices* vertices = FindVertices(isIndexed, isLit);
+        if (!vertices) {
             return false;
         }
-        if (vertices.indices.empty() || settings.scissorWidth == 0 || settings.scissorHeight == 0) {
+        if (vertices->indexCount == 0 || settings.scissorWidth == 0 || settings.scissorHeight == 0) {
             return true;
         }
         Draw draw{};
@@ -263,54 +298,72 @@ public:
             !FindPicture(settings.depthAddress, settings, true) || !FindTextures(settings, &draw)) {
             return false;
         }
-        const bool isLit = settings.lighting.lightCount > 0;
-        if (isLit) {
-            SeparateVertices(&vertices);
-        }
-        const VertexShader* shader = FindVertexShader(vertices.inputs, isLit);
+        const VertexShader* shader = FindVertexShader(vertices->inputs, isLit);
         draw.pipeline = shader ? FindPipeline(settings, *shader) : nullptr;
         if (!draw.pipeline) {
             return false;
         }
         SetNumbers(settings, &draw);
         SetTables(settings, &draw.pixelData);
-        draw.vertexData.firstVertex = static_cast<unsigned>(m_vertices.size());
-        draw.firstVertex = static_cast<unsigned>(m_vertices.size());
-        draw.firstIndex = static_cast<unsigned>(m_indices.size());
-        draw.indexCount = static_cast<unsigned>(vertices.indices.size());
-        m_vertices.insert(m_vertices.end(), vertices.values.begin(), vertices.values.end());
-        m_indices.insert(m_indices.end(), vertices.indices.begin(), vertices.indices.end());
+        draw.vertexData.firstVertex = vertices->firstVertex;
+        draw.vertices = vertices;
         m_draws.push_back(draw);
         return true;
     }
 
     // Sends everything that was added to the graphics card. False, with the reason, when something went wrong.
     bool Finish(std::string* error) {
-        if (!m_draws.empty()) {
-            SDL_GPUBuffer* vertices =
-                CreateBuffer(m_vertices.data(), m_vertices.size() * sizeof(Vector),
-                             SDL_GPU_BUFFERUSAGE_VERTEX | SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
-            SDL_GPUBuffer* indices =
-                CreateBuffer(m_indices.data(), m_indices.size() * sizeof(unsigned), SDL_GPU_BUFFERUSAGE_INDEX);
+        const bool isLoaded = Load(m_passing.get()) && Load(m_lasting.get());
+        if (!isLoaded) {
+            Fail("the graphics card refused the vertices");
+        }
+        if (isLoaded && !m_draws.empty()) {
             SDL_GPUBuffer* tables = CreateBuffer(m_tables.data(), m_tables.size() * sizeof(unsigned),
                                                  SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
-            SDL_GPUCommandBuffer* commands =
-                vertices && indices && tables ? SDL_AcquireGPUCommandBuffer(GetDevice()) : nullptr;
+            SDL_GPUCommandBuffer* commands = tables ? SDL_AcquireGPUCommandBuffer(GetDevice()) : nullptr;
             if (commands) {
-                RunDraws(commands, vertices, indices, tables);
+                RunDraws(commands, tables);
             }
             if (!commands || !SDL_SubmitGPUCommandBuffer(commands)) {
                 Fail("the graphics card refused the draws");
             }
-            SDL_ReleaseGPUBuffer(GetDevice(), vertices);
-            SDL_ReleaseGPUBuffer(GetDevice(), indices);
             SDL_ReleaseGPUBuffer(GetDevice(), tables);
         }
+        ForgetVertices(isLoaded);
         *error = m_error;
         return m_error.empty();
     }
 
 private:
+    // Copies a batch to the graphics card.
+    static bool Load(Batch* batch) {
+        if (batch->indices.empty()) {
+            return true;
+        }
+        batch->vertexBuffer = CreateBuffer(batch->vertices.data(), batch->vertices.size() * sizeof(Vector),
+                                           SDL_GPU_BUFFERUSAGE_VERTEX | SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
+        batch->indexBuffer = CreateBuffer(batch->indices.data(), batch->indices.size() * sizeof(unsigned),
+                                          SDL_GPU_BUFFERUSAGE_INDEX);
+        batch->vertices = {};
+        batch->indices = {};
+        return batch->vertexBuffer && batch->indexBuffer;
+    }
+
+    // Gives up the vertices that only this list had, and those that no list had for a while.
+    void ForgetVertices(bool isLoaded) {
+        for (LoadedVertices* vertices : m_newVertices) {
+            vertices->batch = nullptr;
+        }
+        if (!isLoaded) {
+            drawings.vertices.clear();
+        }
+        if (++drawings.listCount % kListsToKeep == 0) {
+            std::erase_if(drawings.vertices, [](const auto& entry) {
+                return drawings.listCount - entry.second.lastList > kListsToKeep;
+            });
+        }
+    }
+
     bool Fail(const std::string& reason) {
         if (m_error.empty()) {
             m_error = reason + ": " + SDL_GetError();
@@ -323,6 +376,41 @@ private:
         if (std::none_of(missingFeatures.begin(), missingFeatures.end(), isSame)) {
             missingFeatures.push_back(feature);
         }
+    }
+
+    // Reads the vertices of a draw, unless they are on the graphics card or an earlier draw of the list has the same.
+    // A lit draw has three of its own for each triangle.
+    const LoadedVertices* FindVertices(bool isIndexed, bool isLit) {
+        std::vector<unsigned> key = DescribeVertices(state, isIndexed);
+        key.push_back(isLit);
+        const auto [found, isNew] = drawings.vertices.try_emplace(std::move(key));
+        LoadedVertices& loaded = found->second;
+        loaded.lastList = drawings.listCount;
+        if (loaded.batch) {
+            return &loaded;
+        }
+        Vertices vertices;
+        if (!ReadVertices(state, isIndexed, &vertices, &m_error)) {
+            drawings.vertices.erase(found);
+            return nullptr;
+        }
+        if (isLit) {
+            SeparateVertices(&vertices);
+        }
+        if (isNew) {
+            m_newVertices.push_back(&loaded);
+        }
+        loaded.batch = isNew ? m_passing : m_lasting;
+        loaded.inputs = vertices.inputs;
+        loaded.firstVertex = static_cast<unsigned>(loaded.batch->vertices.size());
+        loaded.firstIndex = static_cast<unsigned>(loaded.batch->indices.size());
+        loaded.indexCount = static_cast<unsigned>(vertices.indices.size());
+        loaded.memory = std::move(vertices.memory);
+        std::vector<Vector>& values = loaded.batch->vertices;
+        std::vector<unsigned>& indices = loaded.batch->indices;
+        values.insert(values.end(), vertices.values.begin(), vertices.values.end());
+        indices.insert(indices.end(), vertices.indices.begin(), vertices.indices.end());
+        return &loaded;
     }
 
     bool FindPicture(unsigned address, const Settings& settings, bool isDepth) {
@@ -459,6 +547,20 @@ private:
         const unsigned outputCount = std::min(registers[kOutputCount] & 7, 7u);
         const std::vector<unsigned> outputs(&registers[kOutputCount + 1], &registers[kOutputCount + 1] + outputCount);
         key.insert(key.end(), outputs.begin(), outputs.end());
+        if (drawings.currentCode != state.codeVersion) {
+            drawings.currentCode = state.codeVersion;
+            drawings.currentShaders.clear();
+        }
+        const VertexShader*& current = drawings.currentShaders[key];
+        if (!current) {
+            current = TranslateProgram(std::move(key), outputs, inputs, isLit);
+        }
+        return current;
+    }
+
+    // Two programs with the same code are the same one, whichever was in the chip between them.
+    const VertexShader* TranslateProgram(std::vector<unsigned> key, const std::vector<unsigned>& outputs,
+                                         unsigned inputs, bool isLit) {
         key.insert(key.end(), state.descriptors.begin(), state.descriptors.end());
         key.insert(key.end(), state.code.begin(), state.code.end());
         const auto found = drawings.vertexShaders.find(key);
@@ -667,8 +769,7 @@ private:
         return SDL_BeginGPURenderPass(commands, &colorTarget, 1, &depthTarget);
     }
 
-    void RunDraws(SDL_GPUCommandBuffer* commands, SDL_GPUBuffer* vertices, SDL_GPUBuffer* indices,
-                  SDL_GPUBuffer* tables) {
+    void RunDraws(SDL_GPUCommandBuffer* commands, SDL_GPUBuffer* tables) {
         SDL_GPURenderPass* pass = nullptr;
         const Draw* last = nullptr;
         for (const Draw& draw : m_draws) {
@@ -677,14 +778,16 @@ private:
                     SDL_EndGPURenderPass(pass);
                 }
                 pass = BeginPass(commands, draw);
-                const SDL_GPUBufferBinding binding{indices, 0};
-                SDL_BindGPUIndexBuffer(pass, &binding, SDL_GPU_INDEXELEMENTSIZE_32BIT);
             }
             last = &draw;
-            const SDL_GPUBufferBinding binding{vertices, draw.firstVertex * static_cast<Uint32>(sizeof(Vector))};
+            const Batch& batch = *draw.vertices->batch;
+            const SDL_GPUBufferBinding vertices{batch.vertexBuffer,
+                                                draw.vertices->firstVertex * static_cast<Uint32>(sizeof(Vector))};
+            const SDL_GPUBufferBinding indices{batch.indexBuffer, 0};
             SDL_BindGPUGraphicsPipeline(pass, draw.pipeline);
-            SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
-            SDL_BindGPUVertexStorageBuffers(pass, 0, &vertices, 1);
+            SDL_BindGPUVertexBuffers(pass, 0, &vertices, 1);
+            SDL_BindGPUIndexBuffer(pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            SDL_BindGPUVertexStorageBuffers(pass, 0, &batch.vertexBuffer, 1);
             SDL_BindGPUFragmentStorageBuffers(pass, 0, &tables, 1);
             SDL_BindGPUFragmentSamplers(pass, 0, draw.textures, kTextureCount);
             SDL_SetGPUViewport(pass, &draw.viewport);
@@ -693,14 +796,15 @@ private:
             SDL_SetGPUStencilReference(pass, draw.stencilReference);
             SDL_PushGPUVertexUniformData(commands, 0, &draw.vertexData, sizeof(draw.vertexData));
             SDL_PushGPUFragmentUniformData(commands, 0, &draw.pixelData, sizeof(draw.pixelData));
-            SDL_DrawGPUIndexedPrimitives(pass, draw.indexCount, 1, draw.firstIndex, 0, 0);
+            SDL_DrawGPUIndexedPrimitives(pass, draw.vertices->indexCount, 1, draw.vertices->firstIndex, 0, 0);
         }
         SDL_EndGPURenderPass(pass);
     }
 
     std::vector<Draw> m_draws;
-    std::vector<Vector> m_vertices;
-    std::vector<unsigned> m_indices;
+    std::shared_ptr<Batch> m_passing = std::make_shared<Batch>(); // the vertices that no list had before
+    std::shared_ptr<Batch> m_lasting = std::make_shared<Batch>(); // the others that are not on the graphics card yet
+    std::vector<LoadedVertices*> m_newVertices;                   // those of the first one
     std::vector<unsigned> m_tables{0}; // starts with a gap, so that none is at 0
     std::array<unsigned, kLightTableCount + 1> m_tableStarts{}; // that of the fog is the last one
     std::string m_error;
@@ -762,13 +866,21 @@ bool FillGraphicsMemory(unsigned address, unsigned end, unsigned value, int valu
                      end);
         return false;
     }
-    for (unsigned i = 0; i < end - address; i++) {
-        memory[i] = static_cast<unsigned char>(value >> (8 * (i % static_cast<unsigned>(valueSize))));
+    const unsigned size = end - address;
+    unsigned filled = 0;
+    for (; filled < std::min(static_cast<unsigned>(valueSize), size); filled++) {
+        memory[filled] = static_cast<unsigned char>(value >> (8 * filled));
     }
-    FlushGraphicsMemory(address, end - address);
+    // Each time twice as much is there, always with whole values in front.
+    while (filled < size) {
+        const unsigned next = std::min(filled, size - filled);
+        std::memcpy(memory + filled, memory, next);
+        filled += next;
+    }
+    FlushGraphicsMemory(address, size);
     for (auto& [start, picture] : drawings.pictures) {
-        const unsigned size = static_cast<unsigned>(picture.width * picture.height) * picture.bytesPerPixel;
-        if (start >= address && start + size <= end) {
+        const unsigned pictureSize = static_cast<unsigned>(picture.width * picture.height) * picture.bytesPerPixel;
+        if (start >= address && start + pictureSize <= end) {
             picture.needsClearing = true;
         }
     }
@@ -776,13 +888,18 @@ bool FillGraphicsMemory(unsigned address, unsigned end, unsigned value, int valu
 }
 
 void FlushGraphicsMemory(unsigned address, unsigned size) {
+    const auto isChanged = [&](const MemoryRange& range) {
+        return range.address < address ? address - range.address < range.size : range.address - address < size;
+    };
     std::erase_if(drawings.textures, [&](const auto& entry) {
-        const unsigned start = entry.first[0];
-        const bool isChanged = start < address ? address - start < entry.second.size : start - address < size;
-        if (isChanged) {
-            SDL_ReleaseGPUTexture(GetDevice(), entry.second.texture);
+        if (!isChanged({entry.first[0], entry.second.size})) {
+            return false;
         }
-        return isChanged;
+        SDL_ReleaseGPUTexture(GetDevice(), entry.second.texture);
+        return true;
+    });
+    std::erase_if(drawings.vertices, [&](const auto& entry) {
+        return std::any_of(entry.second.memory.begin(), entry.second.memory.end(), isChanged);
     });
 }
 

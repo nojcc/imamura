@@ -530,10 +530,44 @@ static void Fog() {
     CloseGraphics();
 }
 
+// A lit draw needs the vertices in another form than one without light.
+static void SameVertices() {
+    OpenDevice();
+    // Two triangles of a strip over the whole picture, unturned at the bottom and turned to the light at the top. The
+    // two corners there have opposite rotations, which are the same one.
+    std::vector<Vertex> strip = {{{-1, -1, -0.5f, 1}}, {{1, -1, -0.5f, 1}}, {{-1, 1, -0.5f, 1}}, {{1, 1, -0.5f, 1}}};
+    const Rotation rotations[] = {kUnturned, kUnturned, kRight, Opposite(kRight)};
+    for (std::size_t i = 0; i < 4; i++) {
+        std::copy(rotations[i].begin(), rotations[i].end(), strip[i].color);
+    }
+    Light light;
+    light.diffuse = {200, 100, 50};
+    light.place = {1, 0, 0};
+    for (int i = 0; i < 3; i++) {
+        const Picture picture([&](CommandWriter& writer) {
+            AddSurface(writer); // for its program
+            Store(kVertices, strip.data(), strip.size() * sizeof(Vertex));
+            writer.Write(kTriangles, 1 << 8);
+            SetLight(writer, 0, light);
+            for (bool isLit : {false, true}) {
+                SetLighting(writer, 1);
+                writer.Write(kPixelLighting, isLit);
+                writer.Write(kPixelLightingOff, !isLit);
+                DrawStored(writer, 4);
+            }
+        });
+        for (int x = 0; x < kSize; x++) {
+            CHECK(picture.Has(x, 0, {200, 100, 50, 255}, 1));
+        }
+    }
+    CloseGraphics();
+}
+
 int main(int argc, char** argv) {
     const TestCase cases[] = {{"diffuse", Diffuse}, {"rotations", Rotations}, {"highlights", Highlights},
                               {"table_sides", TableSides}, {"second_highlight", SecondHighlight}, {"alphas", Alphas},
                               {"narrowing", Narrowing}, {"places", Places}, {"spots", Spots}, {"bumps", Bumps},
-                              {"tables_of_draws", TablesOfDraws}, {"fog", Fog}};
+                              {"tables_of_draws", TablesOfDraws}, {"same_vertices", SameVertices},
+                              {"fog", Fog}};
     return RunCase(cases, argc, argv);
 }

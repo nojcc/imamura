@@ -346,6 +346,74 @@ static void Indices() {
     }
 }
 
+static void VertexMemory() {
+    State state = MakeVertices();
+    auto& registers = state.registers;
+    registers[kVertexCount] = 3;
+    registers[kFirstVertex] = 2;
+    Vertices vertices;
+    std::string error;
+    const auto isAt = [&](std::size_t index, unsigned offset, unsigned size) {
+        return vertices.memory[index].address == kData + offset && vertices.memory[index].size == size;
+    };
+    // From the first byte used to the last one, for each input that has an array
+    CHECK(ReadVertices(state, false, &vertices, &error));
+    CHECK(vertices.memory.size() == 3);
+    CHECK(isAt(0, 0x1000 + 2 * 4, 3 * 4));
+    CHECK(isAt(1, 2 * 12 + 8, 2 * 12 + 4));
+    CHECK(isAt(2, 2 * 12, 2 * 12 + 3));
+
+    const std::uint16_t indices[] = {5, 1, 3};
+    Store(kData + 0x2000, indices);
+    registers[kIndices] = (kData - kMainMemory + 0x2000) | 1u << 31;
+    CHECK(ReadVertices(state, true, &vertices, &error));
+    CHECK(vertices.memory.size() == 4);
+    CHECK(isAt(0, 0x2000, 6));
+    CHECK(isAt(1, 0x1000 + 4, 5 * 4));
+    CHECK(isAt(2, 12 + 8, 4 * 12 + 4));
+    CHECK(isAt(3, 12, 4 * 12 + 3));
+}
+
+// Two draws have the same description only if they have the same vertices.
+static void DescribedVertices() {
+    State state = MakeVertices();
+    state.registers[kVertexCount] = 3;
+    state.registers[kIndices] = kData - kMainMemory + 0x2000;
+    const auto isSame = [&](unsigned id, unsigned value, bool isIndexed = false) {
+        State changed = state;
+        CHECK(changed.registers[id] != value);
+        changed.registers[id] = value;
+        return DescribeVertices(changed, isIndexed) == DescribeVertices(state, isIndexed);
+    };
+    const auto& registers = state.registers;
+    for (bool isIndexed : {false, true}) {
+        CHECK(!isSame(kVertexCount, 6, isIndexed));
+        CHECK(!isSame(kTriangles, 1 << 8, isIndexed));
+        CHECK(!isSame(kVertexBase, kMainMemory / 8 + 2, isIndexed));
+        CHECK(!isSame(kVertexBase + 1, registers[kVertexBase + 1] ^ 1, isIndexed)); // unsigned bytes
+        CHECK(!isSame(kVertexBase + 1, registers[kVertexBase + 1] ^ 4, isIndexed)); // four of them
+        CHECK(!isSame(kVertexBase + 2, registers[kVertexBase + 2] | 1 << 16, isIndexed)); // the first one fixed
+        CHECK(!isSame(kVertexBase + 2, 1 << (16 + 3) | 2u << 28, isIndexed));             // one fewer
+        CHECK(!isSame(kInputCount, 2, isIndexed));
+        CHECK(!isSame(kInputMap, 6 | 1 << 4 | 0 << 8 | 7 << 12, isIndexed));
+        CHECK(!isSame(kVertexArray0, registers[kVertexArray0] + 12, isIndexed));
+        CHECK(!isSame(kVertexArray0 + 1, 0 | 13 << 4 | 1 << 8, isIndexed)); // a gap of 8 bytes
+        CHECK(!isSame(kVertexArray0 + 2, 16 << 16 | 3u << 28, isIndexed));
+        CHECK(isSame(kCulling, 1, isIndexed));
+        CHECK(isSame(kInputMap, registers[kInputMap] | 8 << 16, isIndexed)); // more inputs than there are attributes
+        CHECK(isSame(kVertexArray0 + 9, 100, isIndexed));
+        State changed = state;
+        changed.fixedAttributes[4] = {1, 2, 3, 4};
+        CHECK(DescribeVertices(changed, isIndexed) == DescribeVertices(state, isIndexed));
+        changed.fixedAttributes[3][3] = 5;
+        CHECK(DescribeVertices(changed, isIndexed) != DescribeVertices(state, isIndexed));
+    }
+    CHECK(DescribeVertices(state, true) != DescribeVertices(state, false));
+    CHECK(!isSame(kFirstVertex, 1) && isSame(kFirstVertex, 1, true));
+    CHECK(isSame(kIndices, registers[kIndices] + 2) && !isSame(kIndices, registers[kIndices] + 2, true));
+    CHECK(!isSame(kIndices, registers[kIndices] | 1u << 31, true));
+}
+
 static void Separate() {
     Vertices vertices;
     vertices.inputs = 0b101;
@@ -378,7 +446,8 @@ static void VerticesOutside() {
 int main(int argc, char** argv) {
     const TestCase cases[] = {{"pictures", Pictures}, {"textures", Textures}, {"lighting", Lighting},
                               {"fog", Fog}, {"tests", Tests}, {"missing", Missing}, {"vertex_kinds", VertexKinds},
-                              {"indices", Indices}, {"separate_vertices", Separate},
+                              {"indices", Indices}, {"vertex_memory", VertexMemory},
+                              {"described_vertices", DescribedVertices}, {"separate_vertices", Separate},
                               {"vertices_outside", VerticesOutside}};
     return RunCase(cases, argc, argv);
 }

@@ -16,17 +16,18 @@ constexpr unsigned kMaximumVertices = 0x100000;
 
 enum class Kind { kInt8, kUint8, kInt16, kFloat };
 
-// Where the values of one attribute are. Those without an array have the same value for every vertex.
-struct Attribute {
-    const unsigned char* data = nullptr;
-    unsigned stride = 0;
-    Kind kind = Kind::kInt8;
-    int count = 0;
-};
-
 unsigned GetSize(Kind kind) {
     return kind == Kind::kFloat ? 4 : kind == Kind::kInt16 ? 2 : 1;
 }
+
+// Where the numbers of one attribute are. Those without an array have the same ones for every vertex.
+struct Attribute {
+    bool hasArray = false;
+    std::uint64_t address = 0; // of the first vertex's
+    unsigned stride = 0;
+    Kind kind = Kind::kInt8;
+    unsigned count = 0;
+};
 
 unsigned AlignUp(unsigned value, unsigned size) {
     return (value + size - 1) / size * size;
@@ -49,11 +50,19 @@ float ReadNumber(const unsigned char* data, Kind kind) {
     }
 }
 
-// Finds the arrays of the attributes, for vertices from the first to the last one.
-bool FindArrays(const State& state, unsigned first, unsigned last, std::array<Attribute, 16>* attributes) {
+unsigned GetBase(const State& state) {
+    return (state.registers[kVertexBase] & 0x1FFFFFFE) * 8;
+}
+
+std::uint64_t GetIndexAddress(const State& state) {
+    return std::uint64_t{GetBase(state)} + (state.registers[kIndices] & 0xFFFFFFF);
+}
+
+std::array<Attribute, kArrayCount> FindAttributes(const State& state) {
+    std::array<Attribute, kArrayCount> attributes;
     const auto& registers = state.registers;
-    const unsigned base = (registers[kVertexBase] & 0x1FFFFFFE) * 8;
     const std::uint64_t kinds = registers[kVertexBase + 1] | std::uint64_t{registers[kVertexBase + 2]} << 32;
+    const unsigned fixedMask = registers[kVertexBase + 2] >> 16 & 0xFFF;
     for (unsigned array = 0; array < kArrayCount; array++) {
         const unsigned* values = &registers[kVertexArray0 + 3 * array];
         const std::uint64_t parts = values[1] | std::uint64_t{values[2]} << 32;
@@ -67,29 +76,32 @@ bool FindArrays(const State& state, unsigned first, unsigned last, std::array<At
                 continue;
             }
             const unsigned description = kinds >> (4 * part) & 0xF;
-            Attribute attribute;
-            attribute.kind = static_cast<Kind>(description & 3);
-            attribute.count = static_cast<int>(description >> 2) + 1;
-            attribute.stride = stride;
-            const unsigned size = GetSize(attribute.kind) * static_cast<unsigned>(attribute.count);
-            offset = AlignUp(offset, GetSize(attribute.kind));
-            // The numbers are small enough that only the sum of all could be too large.
-            const std::uint64_t start = std::uint64_t{base} + (values[0] & 0xFFFFFFF) + offset;
-            const std::uint64_t begin = start + std::uint64_t{first} * stride;
-            const std::uint64_t length = std::uint64_t{last - first} * stride + size;
-            if (begin > 0xFFFFFFFF || length > 0xFFFFFFFF) {
-                return false;
-            }
-            const void* data = GetGraphicsMemory(static_cast<unsigned>(begin), static_cast<unsigned>(length));
-            if (!data) {
-                return false;
-            }
-            attribute.data = static_cast<const unsigned char*>(data);
-            (*attributes)[part] = attribute;
-            offset += size;
+            const auto kind = static_cast<Kind>(description & 3);
+            const unsigned size = (description >> 2) + 1;
+            offset = AlignUp(offset, GetSize(kind));
+            const std::uint64_t address = std::uint64_t{GetBase(state)} + (values[0] & 0xFFFFFFF) + offset;
+            attributes[part] = {(fixedMask >> part & 1) == 0, address, stride, kind, size};
+            offset += GetSize(kind) * size;
         }
     }
-    return true;
+    return attributes;
+}
+
+// Which attribute goes to each input of the vertex program, or -1
+std::array<int, 16> FindSources(const State& state) {
+    const auto& registers = state.registers;
+    const std::uint64_t map = registers[kInputMap] | std::uint64_t{registers[kInputMap + 1]} << 32;
+    const unsigned count = std::min(registers[kVertexBase + 2] >> 28, registers[kInputCount] & 0xF) + 1;
+    std::array<int, 16> sources;
+    sources.fill(-1);
+    for (unsigned i = 0; i < std::min(count, kArrayCount); i++) {
+        sources[map >> (4 * i) & 0xF] = static_cast<int>(i);
+    }
+    return sources;
+}
+
+unsigned GetTriangleKind(const State& state) {
+    return state.registers[kTriangles] >> 8 & 3;
 }
 
 // Turns strips and fans into separate triangles. In a strip every other triangle is the other way round.
@@ -109,6 +121,35 @@ std::vector<unsigned> SeparateTriangles(const std::vector<unsigned>& order, unsi
 
 } // namespace
 
+std::vector<unsigned> DescribeVertices(const State& state, bool isIndexed) {
+    const auto low = [](std::uint64_t number) { return static_cast<unsigned>(number); };
+    const std::uint64_t indices = GetIndexAddress(state);
+    std::vector<unsigned> numbers = {isIndexed, GetTriangleKind(state), state.registers[kVertexCount]};
+    if (isIndexed) {
+        numbers.insert(numbers.end(), {state.registers[kIndices] >> 31, low(indices), low(indices >> 32)});
+    } else {
+        numbers.push_back(state.registers[kFirstVertex]);
+    }
+    const std::array<Attribute, kArrayCount> attributes = FindAttributes(state);
+    const std::array<int, 16> sources = FindSources(state);
+    for (unsigned input = 0; input < sources.size(); input++) {
+        if (sources[input] < 0) {
+            continue;
+        }
+        const Attribute& attribute = attributes[sources[input]];
+        numbers.insert(numbers.end(), {input, attribute.hasArray});
+        if (attribute.hasArray) {
+            numbers.insert(numbers.end(), {low(attribute.address), low(attribute.address >> 32), attribute.stride,
+                                           static_cast<unsigned>(attribute.kind), attribute.count});
+        } else {
+            for (float number : state.fixedAttributes[sources[input]]) {
+                numbers.push_back(std::bit_cast<unsigned>(number));
+            }
+        }
+    }
+    return numbers;
+}
+
 bool ReadVertices(const State& state, bool isIndexed, Vertices* vertices, std::string* error) {
     const auto fail = [&](const char* reason) {
         *error = reason;
@@ -124,13 +165,19 @@ bool ReadVertices(const State& state, bool isIndexed, Vertices* vertices, std::s
         return true;
     }
 
+    // Null when it is not all in the graphics memory
+    const auto find = [&](std::uint64_t address, std::uint64_t size) -> const unsigned char* {
+        if (address > 0xFFFFFFFF || size > 0xFFFFFFFF) {
+            return nullptr;
+        }
+        const MemoryRange range{static_cast<unsigned>(address), static_cast<unsigned>(size)};
+        vertices->memory.push_back(range);
+        return static_cast<const unsigned char*>(GetGraphicsMemory(range.address, range.size));
+    };
     std::vector<unsigned> order(count);
     if (isIndexed) {
         const unsigned size = registers[kIndices] >> 31 ? 2 : 1;
-        const std::uint64_t address =
-            std::uint64_t{(registers[kVertexBase] & 0x1FFFFFFE) * 8} + (registers[kIndices] & 0xFFFFFFF);
-        const auto* data = static_cast<const unsigned char*>(
-            address <= 0xFFFFFFFF ? GetGraphicsMemory(static_cast<unsigned>(address), count * size) : nullptr);
+        const unsigned char* data = find(GetIndexAddress(state), std::uint64_t{count} * size);
         if (!data) {
             return fail("a draw's indices are not in the graphics memory");
         }
@@ -148,21 +195,24 @@ bool ReadVertices(const State& state, bool isIndexed, Vertices* vertices, std::s
     if (vertexCount > kMaximumVertices) {
         return fail("a draw has too many vertices");
     }
-    std::array<Attribute, 16> attributes;
-    if (!FindArrays(state, start, *last, &attributes)) {
-        return fail("a draw's vertices are not in the graphics memory");
-    }
 
-    // Which attribute goes to which input
-    const std::uint64_t map = registers[kInputMap] | std::uint64_t{registers[kInputMap + 1]} << 32;
-    const unsigned fixedMask = registers[kVertexBase + 2] >> 16 & 0xFFF;
-    const unsigned attributeCount = std::min(registers[kVertexBase + 2] >> 28, registers[kInputCount] & 0xF) + 1;
-    std::array<int, 16> sources;
-    sources.fill(-1);
-    for (unsigned i = 0; i < std::min(attributeCount, kArrayCount); i++) {
-        const unsigned input = map >> (4 * i) & 0xF;
-        sources[input] = static_cast<int>(i);
+    const std::array<Attribute, kArrayCount> attributes = FindAttributes(state);
+    const std::array<int, 16> sources = FindSources(state);
+    std::array<const unsigned char*, kArrayCount> arrays{};
+    for (unsigned input = 0; input < sources.size(); input++) {
+        if (sources[input] < 0) {
+            continue;
+        }
         vertices->inputs |= 1u << input;
+        const Attribute& attribute = attributes[sources[input]];
+        if (attribute.hasArray) {
+            const unsigned size = GetSize(attribute.kind) * attribute.count;
+            arrays[sources[input]] = find(attribute.address + std::uint64_t{start} * attribute.stride,
+                                          std::uint64_t{vertexCount - 1} * attribute.stride + size);
+            if (!arrays[sources[input]]) {
+                return fail("a draw's vertices are not in the graphics memory");
+            }
+        }
     }
 
     vertices->count = static_cast<int>(vertexCount);
@@ -173,14 +223,14 @@ bool ReadVertices(const State& state, bool isIndexed, Vertices* vertices, std::s
                 continue;
             }
             const Attribute& attribute = attributes[source];
-            if (fixedMask >> source & 1 || !attribute.data) {
+            if (!attribute.hasArray) {
                 vertices->values.push_back(state.fixedAttributes[source]);
                 continue;
             }
             Vector value{0, 0, 0, 1};
-            const unsigned char* data = attribute.data + std::size_t{vertex} * attribute.stride;
-            for (int i = 0; i < attribute.count; i++) {
-                value[i] = ReadNumber(data + static_cast<unsigned>(i) * GetSize(attribute.kind), attribute.kind);
+            const unsigned char* data = arrays[source] + std::size_t{vertex} * attribute.stride;
+            for (unsigned i = 0; i < attribute.count; i++) {
+                value[i] = ReadNumber(data + i * GetSize(attribute.kind), attribute.kind);
             }
             vertices->values.push_back(value);
         }
@@ -188,7 +238,7 @@ bool ReadVertices(const State& state, bool isIndexed, Vertices* vertices, std::s
     for (unsigned& index : order) {
         index -= start;
     }
-    vertices->indices = SeparateTriangles(order, registers[kTriangles] >> 8 & 3);
+    vertices->indices = SeparateTriangles(order, GetTriangleKind(state));
     return true;
 }
 
