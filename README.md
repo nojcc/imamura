@@ -142,7 +142,7 @@ prints how many functions are provided, answered or only recorded.
 | `CMake/` | build modules |
 | `tests/` | tests; `tests/game/` runs files of the decompilation against libimamura |
 | `tools/` | scripts |
-| `docs/` | [what compiles](docs/compile_report.md), [what a 64-bit system breaks](docs/64bit_layouts.md), [the changes mm3d-decomp needs for it](docs/decomp_changes.md), [static constructors](docs/static_constructors.md), [what the game's start needs](docs/start_up.md), [reading the game's files](docs/asset_tools.md), [the game's textures](docs/textures.md), [how the game draws](docs/graphics.md), [rooms and scenes](docs/scenes.md) and [the 3DS functions the game calls](docs/3ds_functions.md) |
+| `docs/` | [what compiles](docs/compile_report.md), [what a 64-bit system breaks](docs/64bit_layouts.md), [the changes mm3d-decomp needs for it](docs/decomp_changes.md), [static constructors](docs/static_constructors.md), [what the game's start needs](docs/start_up.md), [reading the game's files](docs/asset_tools.md), [the game's textures](docs/textures.md), [how the game draws](docs/graphics.md), [rooms and scenes](docs/scenes.md), [sound and save data](docs/sound_and_saves.md) and [the 3DS functions the game calls](docs/3ds_functions.md) |
 
 ## Name
 

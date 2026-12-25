@@ -14,6 +14,12 @@ set(LIBIMAMURA_SANITIZER "" CACHE STRING "Sanitizer for libimamura and its tests
 
 include(cmake/SDL3.cmake)
 
+if(WIN32)
+    set(LIBIMAMURA_SAVE_SYSTEM src/save/system_windows.cpp)
+else()
+    set(LIBIMAMURA_SAVE_SYSTEM src/save/system_posix.cpp)
+endif()
+
 add_library(libimamura STATIC
     src/audio/audio.cpp
     src/file/file.cpp
@@ -37,6 +43,9 @@ add_library(libimamura STATIC
     src/os/light.cpp
     src/os/scheduler.cpp
     src/record/record.cpp
+    src/save/disk.cpp
+    src/save/save.cpp
+    ${LIBIMAMURA_SAVE_SYSTEM}
     src/storage/storage.cpp
     src/system/system.cpp
     src/time/time.cpp

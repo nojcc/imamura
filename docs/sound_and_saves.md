@@ -1,0 +1,104 @@
+# Sound and save data
+
+How libimamura takes the place of the 3DS's save memory and of its sound chip. The addresses and figures are for the USA
+1.1 version. They come from the game's code and from mm3d-decomp. No content of the game is in this page.
+
+## In short
+
+- On the 3DS, a program reaches both through **requests** to a service: small functions such as `FSFILE_Write` or
+  `DSP_LoadComponent`, each of which sends one message. libimamura answers these requests.
+- Everything above them comes from mm3d-decomp: the game's own code and the parts of Nintendo's library in it. The port
+  does not write those again.
+- One level lower is the system call that carries every message. It cannot be used, because a message holds addresses in
+  32 bits and half of a 64-bit pointer would be lost before it arrives.
+
+## What is built
+
+- The folder for save data, `imamura/save.h` in libimamura.
+
+Nothing of the game uses it yet, because the functions between are not matched. Nothing answers the requests to the sound
+chip yet: libimamura plays silence or a test tone.
+
+## Save data
+
+### What the game does
+
+A save is the first 79,384 bytes of the game's `gCommonData`, in one of three files: `data:/save0.bin` to `save2.bin`. It
+holds a checksum of itself.
+
+- **Every job** goes through a thread for files (`0x107B60`). It opens `data:`, does the one job and closes it. When
+  opening fails because the save memory is not formatted or is damaged (descriptions 340 to 399 of the file service), it
+  formats it for three files and tries again.
+- **Write** (`0x5A4E9C`): open the file, or make it; set its size; write everything; close; **commit**. It then waits until
+  a second has passed since it began.
+- **Erase** (`0x5A5188`): delete the file and commit.
+- **Read** (`0x5A08CC`): a missing file is an ordinary result. Most other errors stop the game.
+- **A wrong checksum** makes the file selection (`0x5B671C`) fill the slot with fresh data. So a save that was written
+  halfway would look like an empty slot and not like an error.
+
+### Changes last when they are committed
+
+On the 3DS, what a program writes to its save memory only counts once it commits. libimamura keeps that rule: changes
+stay in memory, a commit writes them to the disk, and closing the save data without one drops them.
+
+A commit changes one file like this:
+
+1. The new contents go to a temporary file beside it, `save0.bin.tmp`. The program waits until the disk has them and reads
+   them back.
+2. The current file is copied to `save0.bin.bak` in the same way.
+3. The temporary file takes the name `save0.bin`. The system does this in one go.
+
+So `save0.bin` is always the whole old save or the whole new one, whenever the program ends. What an interrupted commit
+left behind is removed at the next start. A file that is deleted also stays as its backup.
+
+A commit with several files does this for one after the other. If it is interrupted, some may be new and others old. The
+game changes one file for each commit.
+
+- **Closing the window** never harms the save that is on the disk. One that the game had not committed is lost.
+- **A full disk**, or any other failure, leaves the old save. The commit reports it, and the game's code then stops.
+- **A backup is never loaded by itself.** When a file and its backup differ in size, which the game's files never do, the
+  program says so on the error output.
+- **Formatting** sets files aside as backups and does not erase them. Only a folder in which nothing was ever saved counts
+  as not formatted. A folder that cannot be read or has disappeared is a failure of another kind, so the game does not
+  format it.
+- **Two programs** cannot use the same folder at once. The second is refused.
+- Nothing else in the program runs while a commit waits for the disk.
+
+### Names
+
+The names may have the letters a to z, digits, `_`, `-` and `.`. Capital letters are refused, because some systems see
+`A` and `a` as the same file and the 3DS does not. The game's names fit.
+
+### Where it goes
+
+`save` is a folder beside `game`, where [`imamura_extract`](asset_tools.md) puts the game's files. It is not inside it,
+because extracting again replaces all of `game`.
+
+| System | Folder |
+|---|---|
+| macOS | `~/Library/Application Support/Imamura/save/` |
+| Windows | `%APPDATA%\Imamura\save\` |
+| Linux | `$XDG_DATA_HOME/Imamura/save/`, which is `~/.local/share/Imamura/save/` unless the variable is set |
+
+libimamura takes any folder. `imamura` does not choose one yet, because it does not run the game.
+
+## Tests
+
+None of these needs a file of the game, and each works in a folder inside the build folder.
+
+- **Stopped programs.** The test starts itself again as a second program that saves, and ends that one without warning
+  before every single operation on the disk. Each time the old or the new save has to be there, whole. The same is done
+  for making, deleting and formatting. This cannot show what a power failure does: that depends on the disk keeping what
+  it confirmed.
+- **Refusals.** Every operation fails once, and the save has to survive and be possible to repeat.
+- **The rest:** sizes, positions, names, two programs at once, unreadable and missing folders.
+
+## Sources
+
+| For | Source |
+|---|---|
+| what the game does | the game's code and mm3d-decomp |
+| commits, flags and names of the requests | libctru |
+
+Two things here are choices of this project, because the 3DS has nothing like them: the backups, and refusing a second
+program.

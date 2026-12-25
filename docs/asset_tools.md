@@ -280,4 +280,4 @@ Three things to know:
 
 - **Tables in the game's executable,** such as the scene table at `0x69B340`, are not files. Those mm3d-decomp does not
   have as C will have to come from somewhere.
-- **Save files,** which the game writes to `data:/`. Nothing is mounted there, so the game finds no save.
+- **Save files,** which the game writes to `data:/`. [Sound and save data](sound_and_saves.md) has them.

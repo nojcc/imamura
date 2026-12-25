@@ -32,8 +32,12 @@ add_cases(light_test diffuse rotations highlights table_sides second_highlight a
     bumps tables_of_draws same_vertices fog)
 add_cases(image_test hash files refused unsafe_names damaged)
 add_cases(system_test languages choices)
+add_cases(save_test files names uncommitted format backups again damaged sizes unreadable folders
+    stopped_replacing stopped_creating stopped_deleting stopped_formatting refused_by_disk two_programs)
+set_tests_properties(save_test.sizes PROPERTIES PASS_REGULAR_EXPRESSION "a.sav has 5 bytes.*a.sav.bak, has 9"
+    FAIL_REGULAR_EXPRESSION "failed:")
 foreach(program device_test list_test draw_state_test program_test draw_test light_test image_test video_test input_test motion_test audio_test
-    system_test)
+    system_test save_test)
     target_include_directories(${program} PRIVATE ../src)
     target_link_libraries(${program} PRIVATE SDL3::SDL3-static)
 endforeach()
