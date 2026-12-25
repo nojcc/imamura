@@ -11,10 +11,16 @@ add_test(NAME extract.other_game COMMAND "${CMAKE_COMMAND}" -DWRITER=$<TARGET_FI
 add_executable(extract_test extract_test.cpp)
 target_include_directories(extract_test PRIVATE "${LIBRARY_TESTS}")
 target_link_libraries(extract_test PRIVATE assets)
-foreach(case copies replaces leaves_others refuses check)
+foreach(case copies replaces leaves_others refuses check finds)
     add_test(NAME extract.${case} COMMAND extract_test ${case})
     set_tests_properties(extract.${case} PROPERTIES TIMEOUT 60)
 endforeach()
+# The variables that move the home folder on Linux and macOS
+set(MADE_UP_HOME "${CMAKE_CURRENT_BINARY_DIR}/made_up_home")
+set(NAMED_GAME "${CMAKE_CURRENT_BINARY_DIR}/named_game")
+file(MAKE_DIRECTORY "${MADE_UP_HOME}")
+set_tests_properties(extract.finds PROPERTIES ENVIRONMENT
+    "IMAMURA_GAME=${NAMED_GAME};XDG_DATA_HOME=${MADE_UP_HOME};CFFIXED_USER_HOME=${MADE_UP_HOME}")
 
 add_executable(formats_test formats_test.cpp)
 target_include_directories(formats_test PRIVATE "${LIBRARY_TESTS}")

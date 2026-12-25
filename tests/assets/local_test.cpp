@@ -14,6 +14,7 @@
 #include "assets/model.h"
 #include "assets/scene.h"
 #include "assets/textures.h"
+#include "imamura/file.h"
 #include "test.h"
 
 using namespace Imamura;
@@ -289,6 +290,29 @@ static void Extract() {
     const std::string error = Assets::Extract(image, Assets::kUsa11, folder);
     std::printf("%s\n", error.empty() ? "extracted" : error.c_str());
     CHECK(error.empty() && Assets::CheckFolder(folder, Assets::kUsa11) == "");
+
+    // Every file is found by the name the game would use, and holds what it has in the image, unpacked.
+    CHECK(MountFolder("rom", Assets::GetFilesFolder(folder).string().c_str()));
+    const int count = GetImageFileCount(image);
+    unsigned long long total = 0;
+    std::string expected, unpacked, read;
+    for (int i = 0; i < count; i++) {
+        expected.resize(GetImageFileSize(image, i));
+        CHECK(ReadImageFile(image, i, 0, expected.data(), expected.size()));
+        if (Assets::IsPacked(expected)) {
+            CHECK(Assets::Unpack(expected, unpacked) == "");
+            expected.swap(unpacked);
+        }
+        File* file = nullptr;
+        CHECK(OpenFile((std::string("rom:") + GetImageFilePath(image, i)).c_str(), &file) == kOpened);
+        read.resize(static_cast<std::size_t>(GetFileSize(file)));
+        CHECK(ReadFile(file, 0, read.data(), GetFileSize(file)) == GetFileSize(file) && read == expected);
+        CloseFile(file);
+        total += read.size();
+    }
+    std::printf("%d files read by name, %llu bytes\n", count, total);
+    CHECK(count == 1851);
+    UnmountFolder("rom");
     CloseImage(image);
     std::filesystem::remove_all(folder);
 }

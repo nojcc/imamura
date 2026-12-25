@@ -1,6 +1,7 @@
 #include "assets/extract.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <fstream>
 #include <vector>
 
@@ -189,6 +190,22 @@ fs::path GetDefaultFolder() {
         return {};
     }
     return fs::path(reinterpret_cast<const char8_t*>(data)) / "game";
+}
+
+std::string FindFolder(const char* given, const GameVersion& version, fs::path& folder) {
+    const char* named = given ? given : std::getenv("IMAMURA_GAME");
+    const bool isNamed = named && *named;
+    folder = isNamed ? fs::path(named) : GetDefaultFolder();
+    if (folder.empty()) {
+        return "The system gives no folder for data. Name the one with the game's files with --game.";
+    }
+    const std::string error = CheckFolder(folder, version);
+    if (error.empty()) {
+        return "";
+    }
+    const std::string quoted = '"' + folder.string() + '"';
+    return "The folder " + quoted + " cannot be used: " + error + ".\nThis makes it from an image of " + version.name +
+           ":\n    imamura_extract " + (isNamed ? "--output " + quoted + " " : "") + "IMAGE";
 }
 
 fs::path GetFilesFolder(const fs::path& folder) {

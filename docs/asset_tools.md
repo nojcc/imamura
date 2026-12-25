@@ -22,9 +22,10 @@ game's code and from counting names, sizes and headers in a copy of the game. No
 - `imamura_extract IMAGE`, which copies the files to the folder below and unpacks the compressed ones.
 - Reading and writing `GAR\2` archives, in `src/assets/`. Nothing changes an archive yet; converting the `ZSI` files in
   them will need it.
+- The port's side: `imamura` finds the folder, and the game's functions for files open the ones in it. Those that only
+  serve save data record their calls and do nothing else.
 
-The `ZSI` conversion and the port's side do not exist. The conversion depends on which fields of the scene commands
-become pointers in mm3d-decomp.
+The `ZSI` conversion does not exist. It depends on which fields of the scene commands become pointers in mm3d-decomp.
 
 The rest of this page describes the whole design.
 
@@ -196,7 +197,9 @@ In this order: `--game FOLDER`, the variable `IMAMURA_GAME`, the folder above. T
 with the command to run if the folder is missing, for another version of the game, or made by an older converter.
 
 The game asks for `rom:/scenes/...`. The part of libimamura that provides the 3DS's file functions maps `rom:/` to
-`romfs/`.
+`romfs/`. It compares names exactly, as the 3DS does, so a name in the wrong case is missing on every system. Of the 727
+complete names in the game's code, 676 are files in the copy. Of the others, 50 are archives of objects that the
+cartridge does not have, and one is a folder.
 
 ### Its shape in the repository
 
@@ -256,4 +259,4 @@ Three things to decide or to know:
 
 - **Tables in the game's executable,** such as the scene table at `0x69B340`, are not files. Those mm3d-decomp does not
   have as C will have to come from somewhere.
-- **Save files,** which the game writes to `data:/`.
+- **Save files,** which the game writes to `data:/`. Nothing is mounted there, so the game finds no save.

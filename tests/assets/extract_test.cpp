@@ -152,10 +152,43 @@ static void Check() {
     CHECK(fails("another version of the program"));
 }
 
+// Tells which of the folders is used, by the one that holds what a program needs. The environment moves the usual one.
+static void Finds() {
+    const Assets::GameVersion version = {"Made-up Game 1.0", "test-1.0", 0, "", ""};
+    const fs::path usual = Assets::GetDefaultFolder();
+    const fs::path named = std::getenv("IMAMURA_GAME");
+    CHECK(usual.string().find("made_up_home") != std::string::npos && !named.empty());
+    fs::path found;
+    const auto finds = [&](const char* given, const fs::path& expected) {
+        return Assets::FindFolder(given, version, found) == "" && found == expected;
+    };
+    const auto fails = [&](const char* given, const std::string& expected) {
+        const std::string error = Assets::FindFolder(given, version, found);
+        return error.find(expected) != std::string::npos;
+    };
+    for (const fs::path& folder : {usual, named, fs::path("given game")}) {
+        fs::remove_all(folder);
+    }
+    CHECK(fails("given game", "\"given game\" cannot be used: it does not hold the game's files"));
+    CHECK(fails(nullptr, named.string() + "\" cannot be used"));
+    Write(usual / "manifest.txt", "imamura-game 2\ntest-1.0\n");
+    CHECK(finds("", usual) && fails(nullptr, "imamura_extract --output \"" + named.string() + "\" IMAGE"));
+    Write(named / "manifest.txt", "imamura-game 2\ntest-1.0\n");
+    CHECK(finds(nullptr, named) && fails("given game", "imamura_extract --output \"given game\" IMAGE"));
+    Write("given game/manifest.txt", "imamura-game 2\ntest-1.0\n");
+    CHECK(finds("given game", "given game") && finds(nullptr, named));
+
+    // The usual folder needs no name in the command.
+    Write(usual / "manifest.txt", "imamura-game 1\ntest-1.0\n");
+    CHECK(fails("", "made by another version of the program.\nThis makes it from an image of Made-up Game 1.0:\n"
+                    "    imamura_extract IMAGE"));
+    fs::remove_all(usual);
+}
+
 int main(int argc, char** argv) {
     const TestCase cases[] = {
         {"copies", Copies},   {"replaces", Replaces}, {"leaves_others", LeavesOthers},
-        {"refuses", Refuses}, {"check", Check},
+        {"refuses", Refuses}, {"check", Check},       {"finds", Finds},
     };
     return RunCase(cases, argc, argv);
 }

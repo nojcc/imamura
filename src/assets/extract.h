@@ -25,6 +25,11 @@ std::string CheckFolder(const std::filesystem::path& folder, const GameVersion& 
 // The folder the programs use when they are not given one. Empty when the system has no place for data.
 std::filesystem::path GetDefaultFolder();
 
+// The folder a program reads the game's files from: the one it is given, or else the one the variable IMAMURA_GAME
+// names, or else GetDefaultFolder's. Returns why that one cannot be used and the command that makes it, or an empty
+// string.
+std::string FindFolder(const char* given, const GameVersion& version, std::filesystem::path& folder);
+
 // Where Extract puts the files themselves in the folder it makes.
 std::filesystem::path GetFilesFolder(const std::filesystem::path& folder);
 

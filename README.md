@@ -6,8 +6,9 @@ Imamura is a port of *The Legend of Zelda: Majora's Mask 3D*, built on the
 [mm3d-decomp](https://github.com/nojcc/mm3d-decomp) decompilation. It is cross-platform by design; macOS on Apple
 Silicon is the first supported platform.
 
-**The game does not run yet.** The build produces a program that only reports its version, and a
-[sample program](libimamura/README.md#the-sample-program) that shows the two screens, the input and the sound working.
+**The game does not run yet.** The build produces a program, `imamura`, that finds the files of your copy and stops
+there, and a [sample program](libimamura/README.md#the-sample-program) that shows the two screens, the input and the
+sound working.
 
 Imamura needs your own copy of the game. This repository contains no game code, models, textures, sounds or other
 game data, and none may be added to it; CI checks every commit with `tools/check_game_files.py`.
@@ -35,7 +36,8 @@ unpacks the game's files, 711 MB, to a folder outside the repository, and never 
 ```
 
 The folder is `Imamura/game` where the system keeps applications' data: `~/Library/Application Support` on macOS,
-`~/.local/share` on Linux. `--output FOLDER` names another. `--list` shows the files without copying them.
+`~/.local/share` on Linux. `--output FOLDER` names another, and then every program that reads it needs `--game FOLDER`
+or the variable `IMAMURA_GAME`. `--list` shows the files without copying them.
 
 [docs/asset_tools.md](docs/asset_tools.md) describes the formats of the files. To run the tests that need the game
 too, name the image. They print counts only, and are skipped without it:

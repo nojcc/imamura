@@ -74,7 +74,7 @@ int Show(const std::filesystem::path& folder) {
 } // namespace
 
 int main(int argc, char** argv) {
-    const char* folderName = std::getenv("IMAMURA_GAME");
+    const char* folderName = nullptr;
     int nameCount = 0;
     for (int i = 1; i < argc; i++) {
         if (std::strcmp(argv[i], "--game") == 0 && i + 1 < argc) {
@@ -90,11 +90,9 @@ int main(int argc, char** argv) {
             return Usage();
         }
     }
-    const std::filesystem::path folder = folderName && *folderName ? folderName : Assets::GetDefaultFolder();
-    if (const std::string error = Assets::CheckFolder(folder, Assets::kUsa11); !error.empty()) {
-        std::fprintf(stderr, "The folder \"%s\" cannot be used: %s.\n"
-                             "imamura_extract makes it from an image of the game.\n",
-                     folder.string().c_str(), error.c_str());
+    std::filesystem::path folder;
+    if (const std::string error = Assets::FindFolder(folderName, Assets::kUsa11, folder); !error.empty()) {
+        std::fprintf(stderr, "%s\n", error.c_str());
         return 1;
     }
     if (!Imamura::OpenGraphics()) {
