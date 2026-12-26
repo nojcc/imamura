@@ -261,7 +261,11 @@ static void Press(SDL_Scancode key) {
 static void PlayPanel() {
     static int step = 0;
     CHECK(Imamura::UpdateWindow());
-    if (!SDL_TextInputActive(SDL_GetWindows(nullptr)[0])) {
+    SDL_Window** windows = SDL_GetWindows(nullptr);
+    CHECK(windows && windows[0]);
+    const bool isOpen = SDL_TextInputActive(windows[0]);
+    SDL_free(windows);
+    if (!isOpen) {
         return;
     }
     if (step++ == 0) {
