@@ -318,7 +318,12 @@ the last one have to be in the memory, without the last gap.
 **Halving and turning over.** No source says how the chip rounds the mean of two or four pixels, or whether it turns a
 picture over before or after making it smaller. **Chosen:** the mean is rounded down, on the processor and on the
 graphics card, so that both give the same bytes. The picture is made smaller first. The order only shows for an odd
-height, and the game turns nothing over.
+height.
+
+**The game never turns a picture over.** `0x148FAC` sends the transfers that wait in a queue, and takes this from bit 6 of
+an entry's settings. Five functions put transfers there. `0x11B184`, `0x136BEC` (through `0x148E8C`) and `0x16AE84` always
+clear the bit. `0x136868` (through `0x148AB0`) sets it when its caller asks for it, and its only caller, `0x1254B0`, passes
+on what `0x115A30` gives, which is 0 in all three places.
 
 ## Arrays of vertices
 
@@ -415,8 +420,9 @@ for Metal, fed by the same decoded program.
   gives 0 for 0 times infinity, and the translation has to as well.
 - **The larger and the smaller of two numbers** (`max`, `min`). nihstro has the instructions' names, which say what they
   do. When neither number is the larger one, they are equal, or one of them is not a number. **Chosen:** the result is
-  the one that is a number, which is what Metal's precise `fmax` and `fmin` give. Only `GzwShader` uses either, `max` five
-  times: four times against 0, and once to take a depth without its sign.
+  the one that is a number, which is what Metal's precise `fmax` and `fmin` give. The game's five programs have `max` in
+  nine places and `min` in none. `GzwShader` has five: four against 0, and one that takes a depth without its sign.
+  `LayoutShader` has one and the geometry program in `LineShader` three, all to take numbers without their signs.
 - **Depth.** The chip's depth goes from -1 to 0 where the card's goes from 0 to 1. The last instruction of every
   translated program converts it.
 - **The geometry program** can't be translated, because SDL's GPU API has vertex and fragment programs only. It would
