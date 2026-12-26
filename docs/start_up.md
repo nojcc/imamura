@@ -87,9 +87,21 @@ These are not reached by the start:
 | `0x5D07FC`, `0x5D0B24`, `0x5D0698`, `0x115420` | load, prepare, start and end one of the system's programs over the game | success, and the program ends at once |
 | `0x1D8804`, `0x12DA54`, `0x1C1254` | share memory with another program, and end that | success without a handle, and nothing |
 
-**The game cannot ask for a name yet.** It uses the 3DS's keyboard for that, at `0x5B9014` in the file selection. Here
-the keyboard closes at once and leaves its result at -1. The game only takes a name when the result is 2, so it goes on
-as if the player had cancelled. The program that sets a Circle Pad Pro up closes at once as well.
+**The game cannot ask for a name yet.** It uses the 3DS's keyboard for that, at `0x5B9014` in the file selection. The
+functions above close it at once and leave its result at -1. The game only takes a name when the result is 2, so it goes
+on as if the player had cancelled. The program that sets a Circle Pad Pro up closes at once as well.
+
+libimamura has a keyboard, which answers the requests below these functions (`imamura/applet_requests.h`). The game can
+use it once these functions come from mm3d-decomp and send the requests:
+
+- `0x5D017C` asks for up to 8 characters, not empty and not only spaces, with two buttons and a hint from the game's
+  messages. It sets the filter for bad words, which has no effect here.
+- `0x5D0B24` and `0x5D0698` send `APT_PrepareToStartLibraryApplet` and `APT_StartLibraryApplet`, and `0x154B20` waits for
+  the answer with `APT_ReceiveParameter`.
+- The text comes back in the memory `0x1D5FE8` shares. The game takes the place it starts at as a number of characters,
+  and libctru as a number of bytes. It is always 0 here, which is the same for both.
+
+The game's font for its messages has every letter the panel can enter.
 
 ### Input
 
@@ -99,7 +111,6 @@ as if the player had cancelled. The program that sets a Circle Pad Pro up closes
 | `0x108518` | makes the gyroscope's reader | puts the motion back to its start |
 | `0x114618` | sets how strongly the zero drift works | nothing. The game only asks for the strength the library has |
 | `0x13C47C`, `0x13C4BC`, `0x1CABE4`, `0x1CB5F4` | end the connection to a Circle Pad Pro | the 3DS's error for no connection. The last is its own code |
-
 | `0x1D536C` | opens the connection to a Circle Pad Pro | the same error. The game gives up then |
 | `0x1D5A00`, `0x1D5D44`, `0x1D5E64`, `0x1D016C`, `0x1D5CA8` | look for one, send, receive, let go of what was received, and how the connection is | the same error, nothing received, and 0 for not connected |
 | `0x1CFD04`, `0x1D55AC`, `0x1D5D00` | give the events of that connection | nothing |

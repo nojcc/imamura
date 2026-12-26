@@ -15,6 +15,7 @@
 #include "graphics/finish.h"
 #include "imamura/video.h"
 #include "input/input.h"
+#include "keyboard/keyboard.h"
 
 namespace Imamura {
 namespace Video {
@@ -53,6 +54,14 @@ SDL_Renderer* renderer = nullptr; // null when the graphics card draws the windo
 SDL_GPUDevice* card = nullptr;
 SDL_GPUTexture* pointerColors[2] = {}; // a black pixel and a white one
 
+// The picture of the panel for entering text, in one of these, used on the main thread only
+struct {
+    int width = 0;
+    int height = 0;
+    SDL_Texture* texture = nullptr;
+    SDL_GPUTexture* cardTexture = nullptr;
+} panel;
+
 bool Fail(const char* what) {
     std::fprintf(stderr, "%s: %s\n", what, SDL_GetError());
     return false;
@@ -77,6 +86,36 @@ void DrawScreen(Screen& screen, const Area& area) {
     const SDL_FRect target{static_cast<float>(area.x), static_cast<float>(area.y), static_cast<float>(area.width),
                            static_cast<float>(area.height)};
     SDL_RenderTexture(renderer, screen.texture, nullptr, &target);
+}
+
+SDL_Texture* CreateTexture(int width, int height) {
+    SDL_Texture* texture =
+        SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBX32, SDL_TEXTUREACCESS_STREAMING, width, height);
+    if (texture) {
+        SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+        SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
+    }
+    return texture;
+}
+
+// Covers the touch screen while the panel is open. It has the window's own pixels.
+void DrawPanel(const Area& area) {
+    bool isNew = false;
+    const Keyboard::Image* image = Keyboard::GetImage(area.width, area.height, &isNew);
+    if (!image) {
+        return;
+    }
+    if (!panel.texture || panel.width != area.width || panel.height != area.height) {
+        SDL_DestroyTexture(panel.texture);
+        panel = {area.width, area.height, CreateTexture(area.width, area.height), nullptr};
+        isNew = true;
+    }
+    if (isNew) {
+        SDL_UpdateTexture(panel.texture, nullptr, image->pixels.data(), image->width * kBytesPerPixel);
+    }
+    const SDL_FRect target{static_cast<float>(area.x), static_cast<float>(area.y), static_cast<float>(area.width),
+                           static_cast<float>(area.height)};
+    SDL_RenderTexture(renderer, panel.texture, nullptr, &target);
 }
 
 // The pointer is a white square with a black edge, 5 of the touch screen's pixels wide.
@@ -106,13 +145,14 @@ void Draw() {
     SDL_RenderClear(renderer);
     std::lock_guard lock(mutex);
     needsDrawing = false;
+    const Layout layout = GetLayout();
     if (!isBlack) {
-        const Layout layout = GetLayout();
         DrawScreen(top, layout.top);
         DrawScreen(touch, layout.touch);
-        if (hasPointer) {
-            DrawPointer(layout);
-        }
+    }
+    DrawPanel(layout.touch);
+    if (hasPointer && (!isBlack || Keyboard::IsOpen())) {
+        DrawPointer(layout);
     }
 }
 
@@ -127,30 +167,35 @@ void Clear(SDL_GPUCommandBuffer* commands, SDL_GPUTexture* texture, float level)
     SDL_EndGPURenderPass(SDL_BeginGPURenderPass(commands, &target, 1, nullptr));
 }
 
-// Images that came as pixels go to the card first.
-void UploadPixels(SDL_GPUCommandBuffer* commands, Screen& screen) {
-    if (!screen.hasChanged) {
-        return;
-    }
+bool Upload(SDL_GPUCommandBuffer* commands, const std::vector<unsigned char>& pixels, SDL_GPUTexture* texture,
+            int width, int height) {
     SDL_GPUTransferBufferCreateInfo description{};
     description.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-    description.size = static_cast<Uint32>(screen.pixels.size());
+    description.size = static_cast<Uint32>(pixels.size());
     SDL_GPUTransferBuffer* buffer = SDL_CreateGPUTransferBuffer(card, &description);
-    if (void* memory = buffer ? SDL_MapGPUTransferBuffer(card, buffer, false) : nullptr) {
-        std::memcpy(memory, screen.pixels.data(), screen.pixels.size());
+    void* memory = buffer ? SDL_MapGPUTransferBuffer(card, buffer, false) : nullptr;
+    if (memory) {
+        std::memcpy(memory, pixels.data(), pixels.size());
         SDL_UnmapGPUTransferBuffer(card, buffer);
         const SDL_GPUTextureTransferInfo source{buffer, 0, 0, 0};
         SDL_GPUTextureRegion target{};
-        target.texture = screen.cardTexture;
-        target.w = static_cast<Uint32>(screen.width);
-        target.h = static_cast<Uint32>(screen.height);
+        target.texture = texture;
+        target.w = static_cast<Uint32>(width);
+        target.h = static_cast<Uint32>(height);
         target.d = 1;
         SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(commands);
         SDL_UploadToGPUTexture(pass, &source, &target, false);
         SDL_EndGPUCopyPass(pass);
-        screen.hasChanged = false;
     }
     SDL_ReleaseGPUTransferBuffer(card, buffer);
+    return memory;
+}
+
+// Images that came as pixels go to the card first.
+void UploadPixels(SDL_GPUCommandBuffer* commands, Screen& screen) {
+    if (screen.hasChanged) {
+        screen.hasChanged = !Upload(commands, screen.pixels, screen.cardTexture, screen.width, screen.height);
+    }
 }
 
 // Scales a texture into a part of a larger one. Every pixel becomes a square of its own colour. What lies outside of
@@ -181,17 +226,37 @@ void Place(SDL_GPUCommandBuffer* commands, SDL_GPUTexture* texture, int width, i
     SDL_BlitGPUTexture(commands, &blit);
 }
 
-void DrawWithCard(SDL_GPUCommandBuffer* commands, SDL_GPUTexture* target, int width, int height) {
-    Clear(commands, target, 0);
-    if (isBlack) {
+void DrawPanelWithCard(SDL_GPUCommandBuffer* commands, SDL_GPUTexture* target, int width, int height,
+                       const Area& area) {
+    bool isNew = false;
+    const Keyboard::Image* image = Keyboard::GetImage(area.width, area.height, &isNew);
+    if (!image) {
         return;
     }
-    const Layout layout = FitScreens(width, height);
-    for (auto [screen, area] : {std::pair{&top, layout.top}, std::pair{&touch, layout.touch}}) {
-        UploadPixels(commands, *screen);
-        Place(commands, screen->cardTexture, screen->width, screen->height, target, width, height, area);
+    if (!panel.cardTexture || panel.width != area.width || panel.height != area.height) {
+        SDL_ReleaseGPUTexture(card, panel.cardTexture);
+        panel = {area.width, area.height, nullptr, nullptr};
+        panel.cardTexture = Graphics::CreateTexture(Graphics::kColorFormat, SDL_GPU_TEXTUREUSAGE_SAMPLER, area.width,
+                                                    area.height, 1);
+        isNew = true;
     }
-    for (int i = 0; hasPointer && i < 2; i++) {
+    if (!panel.cardTexture || (isNew && !Upload(commands, image->pixels, panel.cardTexture, area.width, area.height))) {
+        return;
+    }
+    Place(commands, panel.cardTexture, area.width, area.height, target, width, height, area);
+}
+
+void DrawWithCard(SDL_GPUCommandBuffer* commands, SDL_GPUTexture* target, int width, int height) {
+    Clear(commands, target, 0);
+    const Layout layout = FitScreens(width, height);
+    if (!isBlack) {
+        for (auto [screen, area] : {std::pair{&top, layout.top}, std::pair{&touch, layout.touch}}) {
+            UploadPixels(commands, *screen);
+            Place(commands, screen->cardTexture, screen->width, screen->height, target, width, height, area);
+        }
+    }
+    DrawPanelWithCard(commands, target, width, height, layout.touch);
+    for (int i = 0; hasPointer && (!isBlack || Keyboard::IsOpen()) && i < 2; i++) {
         Place(commands, pointerColors[i], 1, 1, target, width, height,
               GetPointerSquare(layout, kPointerSquares[i].reach));
     }
@@ -230,20 +295,10 @@ bool SDLCALL OnEvent(void*, SDL_Event* event) {
     return true;
 }
 
-SDL_Texture* CreateTexture(const Screen& screen) {
-    SDL_Texture* texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBX32, SDL_TEXTUREACCESS_STREAMING,
-                                             screen.width, screen.height);
-    if (texture) {
-        SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
-        SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
-    }
-    return texture;
-}
-
 bool MakeRenderer() {
     renderer = SDL_CreateRenderer(window, nullptr);
-    top.texture = renderer ? CreateTexture(top) : nullptr;
-    touch.texture = renderer ? CreateTexture(touch) : nullptr;
+    top.texture = renderer ? CreateTexture(top.width, top.height) : nullptr;
+    touch.texture = renderer ? CreateTexture(touch.width, touch.height) : nullptr;
     return top.texture && touch.texture;
 }
 
@@ -283,6 +338,8 @@ void LeaveCard() {
     for (SDL_GPUTexture*& color : pointerColors) {
         SDL_ReleaseGPUTexture(card, std::exchange(color, nullptr));
     }
+    SDL_ReleaseGPUTexture(card, panel.cardTexture);
+    panel = {};
     SDL_ReleaseWindowFromGPUDevice(card, window);
     card = nullptr;
 }
@@ -448,6 +505,7 @@ void CloseWindow() {
     SDL_DestroyRenderer(renderer); // and the textures with it
     SDL_DestroyWindow(window);
     top.texture = touch.texture = nullptr;
+    panel = {};
     renderer = nullptr;
     window = nullptr;
     if (std::exchange(hasSubsystem, false)) {
@@ -460,6 +518,7 @@ bool UpdateWindow() {
     bool isExposed = false;
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
+        Keyboard::HandleEvent(event);
         Input::HandleEvent(event);
         if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
             isOpen = false;
@@ -468,9 +527,10 @@ bool UpdateWindow() {
         }
     }
     Input::Update();
+    Keyboard::Update(Input::GetPanelControls(), window);
     if ((renderer || card) && !(SDL_GetWindowFlags(window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED))) {
         std::unique_lock lock(mutex);
-        const bool draw = needsDrawing || isExposed;
+        const bool draw = needsDrawing || isExposed || Keyboard::NeedsDrawing();
         lock.unlock();
         if (draw) {
             Present();

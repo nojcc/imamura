@@ -15,6 +15,7 @@ A library that stands in for the Nintendo 3DS, so that code written for it can r
 | `imamura/graphics_queues.h` | the memory the graphics service shares with a program: interrupts, pictures for the screens and work |
 | `imamura/texture.h` | turns textures from the forms the 3DS's graphics chip takes into plain pixels |
 | `imamura/input.h` | the buttons, Circle Pad, touch screen and motion sensors, from a keyboard, a mouse and controllers, by a table the user can change |
+| `imamura/applet_requests.h` | the requests that start another program of the 3DS over this one. The keyboard is a panel over the touch screen, and any other ends at once |
 | `imamura/file.h` | files found by the 3DS's names, such as `rom:/a.bin`, in folders of this system |
 | `imamura/image.h` | reads the files of a game from a decrypted image of its cartridge |
 | `imamura/sha256.h` | the SHA-256 of a stream of bytes |
@@ -63,6 +64,30 @@ touched, a tone.
 | Motion | hold Left Shift and move the mouse | its own sensors |
 
 `--map FILE` writes that table to a file, if the file does not exist, and uses what it says from then on.
+
+## Entering a name
+
+When a program asks for the 3DS's keyboard, a panel opens over the touch screen. `imamura_name` asks for a name the way a
+3DS program does, prints it and asks again until the panel is cancelled. `--length COUNT` sets how long the name may be.
+
+```bash
+./build/sample/imamura_name
+```
+
+| | Keyboard | Mouse, or a touchpad | Controller |
+|---|---|---|---|
+| A letter | type it | click on it | D-pad or left stick, then A |
+| Delete | Backspace | Delete | B |
+| Capitals | Shift | Capitals | X |
+| OK | Return | OK | Start |
+| Cancel | Escape | Cancel | Cancel on the panel |
+
+The panel has the letters, digits and signs of ASCII, and the accented letters of Western Europe. OK is grey while the
+program does not allow the text, for example because it is empty. The panel speaks English, French or Spanish, as the
+system does, with letters drawn by the library itself. It does not look for bad words.
+
+While it is open, the program gets no input. A key or button that is still held when it closes only reaches the program
+once it was let go. Closing the window ends the program, as always.
 
 ## License
 

@@ -17,6 +17,7 @@ add_cases(os_test priority give_way sleep interrupt sleep_length numbers frame f
 add_cases(video_test layout pixels update touch close save)
 add_cases(input_test keys taps circle_pad dead_zones mouse focus map map_mistakes controller stick touchpad pointer
     sensors mouse_motion reconnect)
+add_cases(keyboard_test rules text touches marks characters pictures keys mouse controller window requests)
 add_cases(motion_test turns level drift zero_play steep mouse pause)
 add_cases(audio_test blocks silence tone limit replace rate missing)
 add_cases(voice_test pcm adpcm rates resampling curves low_pass two_pole positions queue loops histories changes
@@ -29,7 +30,7 @@ add_cases(memory_test areas pointers shared)
 add_cases(graphics_requests_test registration rights registers memory black priorities pictures)
 add_cases(screens_test interrupts full lost swaps clock)
 add_cases(work_test order chain copies fills lists transfers frame drawn)
-add_cases(straight_test pictures scaled threads requests)
+add_cases(straight_test pictures scaled threads requests panels)
 add_cases(list_test memory registers long_commands numbers tables jumps damaged shader_files)
 add_cases(draw_state_test pictures textures lighting fog tests missing vertex_kinds indices vertex_memory
     described_vertices separate_vertices vertices_outside)
@@ -49,7 +50,7 @@ set_tests_properties(save_test.sizes PROPERTIES PASS_REGULAR_EXPRESSION "a.sav h
     FAIL_REGULAR_EXPRESSION "failed:")
 foreach(program device_test list_test draw_state_test program_test draw_test light_test image_test video_test input_test
     motion_test audio_test system_test save_test file_requests_test voice_test
-    mixer_test sound_requests_test graphics_requests_test screens_test work_test straight_test)
+    mixer_test sound_requests_test graphics_requests_test screens_test work_test straight_test keyboard_test)
     target_include_directories(${program} PRIVATE ../src)
     target_link_libraries(${program} PRIVATE SDL3::SDL3-static)
 endforeach()

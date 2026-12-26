@@ -14,6 +14,7 @@
 #include "imamura/video.h"
 #include "input/map.h"
 #include "input/motion.h"
+#include "keyboard/keyboard.h"
 #include "video/window.h"
 
 namespace Imamura {
@@ -66,17 +67,24 @@ struct State {
     unsigned int buttonsRead = 0; // held at the last read
     unsigned int buttonsSeen = 0; // pressed since then
     bool wasTouched = false;      // whether a touch began since the last read
+
+    // While the panel for entering text is open, all input is for it. What is still held when it closes only reaches
+    // the program once it was let go.
+    Keyboard::Controls panelControls = {};
+    unsigned int blockedButtons = 0;
+    bool isCircleBlocked = false;
+    bool isTouchBlocked = false;
 };
 State& state = *new State; // never destroyed, because a program may end while other threads still run
 bool isListening = false; // used on the main thread only
 
-float GetValue(Control control) {
+float GetValue(Control control, bool usesKeys = true) {
     float value = 0;
     for (const Binding& binding : state.map) {
         if (binding.control != control) {
             continue;
         }
-        if (binding.kind == Kind::Key) {
+        if (binding.kind == Kind::Key && usesKeys) {
             value = std::max(value, state.keys[binding.code] ? 1.0f : 0.0f);
         }
         for (const Controller& controller : state.controllers) {
@@ -91,9 +99,9 @@ float GetValue(Control control) {
 }
 
 // The position of a stick made of four controls, inside a circle of radius 1. The dead zone is taken out of it.
-void GetStick(Control right, Control left, Control up, Control down, float* x, float* y) {
-    *x = GetValue(right) - GetValue(left);
-    *y = GetValue(up) - GetValue(down);
+void GetStick(Control right, Control left, Control up, Control down, float* x, float* y, bool usesKeys = true) {
+    *x = GetValue(right, usesKeys) - GetValue(left, usesKeys);
+    *y = GetValue(up, usesKeys) - GetValue(down, usesKeys);
     const float length = std::sqrt(*x * *x + *y * *y);
     if (length <= kStickDeadZone) {
         *x = *y = 0;
@@ -104,41 +112,76 @@ void GetStick(Control right, Control left, Control up, Control down, float* x, f
     *y *= wanted / length;
 }
 
-// Works out what the devices make on the 3DS.
-void Refresh() {
+struct Pad {
+    unsigned int buttons = 0;
+    int x = 0;
+    int y = 0;
+};
+
+Pad GetPad(bool usesKeys) {
     float x = 0;
     float y = 0;
-    GetStick(kCircleRight, kCircleLeft, kCircleUp, kCircleDown, &x, &y);
-    state.circleX = static_cast<int>(std::lround(x * kCirclePadRange));
-    state.circleY = static_cast<int>(std::lround(y * kCirclePadRange));
-
-    unsigned int buttons = 0;
+    GetStick(kCircleRight, kCircleLeft, kCircleUp, kCircleDown, &x, &y, usesKeys);
+    Pad pad;
+    pad.x = static_cast<int>(std::lround(x * kCirclePadRange));
+    pad.y = static_cast<int>(std::lround(y * kCirclePadRange));
     for (int button = 0; button < kButtonCount; button++) {
-        buttons |= GetValue(static_cast<Control>(button)) >= kPressed ? 1u << button : 0;
+        pad.buttons |= GetValue(static_cast<Control>(button), usesKeys) >= kPressed ? 1u << button : 0;
     }
-    buttons |= state.circleX >= kCirclePadThreshold ? kCirclePadRight : 0;
-    buttons |= state.circleX <= -kCirclePadThreshold ? kCirclePadLeft : 0;
-    buttons |= state.circleY >= kCirclePadThreshold ? kCirclePadUp : 0;
-    buttons |= state.circleY <= -kCirclePadThreshold ? kCirclePadDown : 0;
-    state.buttonsSeen |= buttons & ~state.buttons;
-    state.buttons = buttons;
+    pad.buttons |= pad.x >= kCirclePadThreshold ? kCirclePadRight : 0;
+    pad.buttons |= pad.x <= -kCirclePadThreshold ? kCirclePadLeft : 0;
+    pad.buttons |= pad.y >= kCirclePadThreshold ? kCirclePadUp : 0;
+    pad.buttons |= pad.y <= -kCirclePadThreshold ? kCirclePadDown : 0;
+    return pad;
+}
 
-    TouchState touch = state.touch;
-    touch.isTouched = false;
+TouchState GetTouch(bool usesKeys) {
     if (state.isMouseDown) {
-        touch = {true, state.mouseX, state.mouseY};
-    } else if (GetValue(kPointerTouch) >= kPressed) {
-        touch = {true, static_cast<int>(state.pointerX), static_cast<int>(state.pointerY)};
-    } else {
-        for (const Controller& controller : state.controllers) {
-            if (controller.isTouched) {
-                touch = {true, controller.touchX, controller.touchY};
-            }
+        return {true, state.mouseX, state.mouseY};
+    }
+    if (GetValue(kPointerTouch, usesKeys) >= kPressed) {
+        return {true, static_cast<int>(state.pointerX), static_cast<int>(state.pointerY)};
+    }
+    TouchState touch = {false, state.touch.x, state.touch.y};
+    for (const Controller& controller : state.controllers) {
+        if (controller.isTouched) {
+            touch = {true, controller.touchX, controller.touchY};
         }
     }
+    return touch;
+}
+
+// Works out what the devices make on the 3DS.
+void Refresh() {
+    Pad pad = GetPad(true);
+    TouchState touch = GetTouch(true);
+    const bool isPanelOpen = Keyboard::IsOpen();
+    if (isPanelOpen) {
+        const TouchState panelTouch = GetTouch(false);
+        state.panelControls = {GetPad(false).buttons, panelTouch.isTouched, panelTouch.x, panelTouch.y};
+        state.buttonsSeen = 0;
+        state.wasTouched = false;
+    }
+    const bool isPushed = pad.x != 0 || pad.y != 0;
+    state.blockedButtons = isPanelOpen ? pad.buttons : state.blockedButtons & pad.buttons;
+    state.isCircleBlocked = isPushed && (isPanelOpen || state.isCircleBlocked);
+    state.isTouchBlocked = touch.isTouched && (isPanelOpen || state.isTouchBlocked);
+    if (state.isCircleBlocked) {
+        pad.x = pad.y = 0;
+        pad.buttons &= ~(kCirclePadRight | kCirclePadLeft | kCirclePadUp | kCirclePadDown);
+    }
+    pad.buttons &= ~state.blockedButtons;
+    if (state.isTouchBlocked) {
+        touch = {false, state.touch.x, state.touch.y};
+    }
+
+    state.circleX = pad.x;
+    state.circleY = pad.y;
+    state.buttonsSeen |= pad.buttons & ~state.buttons;
+    state.buttons = pad.buttons;
     state.wasTouched |= touch.isTouched && !state.touch.isTouched;
     state.touch = touch;
-    state.isTurnedByMouse = GetValue(kMouseMotion) >= kPressed;
+    state.isTurnedByMouse = !isPanelOpen && GetValue(kMouseMotion) >= kPressed;
 }
 
 Controller* FindController(SDL_JoystickID id) {
@@ -245,12 +288,13 @@ void MovePointer(Nanoseconds now) {
     const float time = std::min(static_cast<float>(now - state.lastUpdate) / 1e9f, 0.1f);
     float x = 0;
     float y = 0;
-    GetStick(kPointerRight, kPointerLeft, kPointerUp, kPointerDown, &x, &y);
+    const bool usesKeys = !Keyboard::IsOpen();
+    GetStick(kPointerRight, kPointerLeft, kPointerUp, kPointerDown, &x, &y, usesKeys);
     if (x != 0 || y != 0) {
         state.pointerX = std::clamp(state.pointerX + x * kPointerSpeed * time, 0.0f, kTouchWidth - 1.0f);
         state.pointerY = std::clamp(state.pointerY - y * kPointerSpeed * time, 0.0f, kTouchHeight - 1.0f);
     }
-    if (x != 0 || y != 0 || GetValue(kPointerTouch) >= kPressed) {
+    if (x != 0 || y != 0 || GetValue(kPointerTouch, usesKeys) >= kPressed) {
         state.pointerEnd = now + kPointerTime;
     }
     Video::ShowPointer(now < state.pointerEnd, static_cast<int>(state.pointerX), static_cast<int>(state.pointerY));
@@ -319,6 +363,11 @@ void Update() {
     if (window && SDL_GetWindowRelativeMouseMode(window) != state.isTurnedByMouse) {
         SDL_SetWindowRelativeMouseMode(window, state.isTurnedByMouse);
     }
+}
+
+Keyboard::Controls GetPanelControls() {
+    std::lock_guard lock(state.mutex);
+    return state.panelControls;
 }
 
 } // namespace Input

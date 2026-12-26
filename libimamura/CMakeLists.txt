@@ -21,6 +21,7 @@ else()
 endif()
 
 add_library(libimamura STATIC
+    src/applet/requests.cpp
     src/audio/audio.cpp
     src/audio/chip.cpp
     src/audio/filter.cpp
@@ -51,6 +52,9 @@ add_library(libimamura STATIC
     src/input/input.cpp
     src/input/map.cpp
     src/input/motion.cpp
+    src/keyboard/keyboard.cpp
+    src/keyboard/letters.cpp
+    src/keyboard/panel.cpp
     src/memory/memory.cpp
     src/os/handles.cpp
     src/os/light.cpp

@@ -13,6 +13,7 @@
 #include "imamura/graphics_requests.h"
 #include "imamura/time.h"
 #include "imamura/video.h"
+#include "keyboard/keyboard.h"
 #include "video/window.h"
 
 using namespace Imamura::Graphics;
@@ -291,8 +292,69 @@ static void Requests() {
     CheckWindow(&coarse, &touch);
 }
 
+// The panel for entering text covers the touch screen with the window's own pixels.
+static void CheckPanel(const Keyboard::Panel& panel, const Image& top) {
+    SDL_Surface* surface = Video::ReadWindow();
+    const Video::Layout layout = Video::FitScreens(surface->w, surface->h);
+    const Video::Area& area = layout.touch;
+    Keyboard::Image image{area.width, area.height, std::vector<unsigned char>(area.width * area.height * 4)};
+    panel.Draw(image);
+    const auto isSame = [&](int x, int y, const unsigned char* expected) {
+        const auto* pixel = static_cast<const unsigned char*>(surface->pixels) + y * surface->pitch + x * 4;
+        return std::memcmp(pixel, expected, 3) == 0;
+    };
+    for (int y = 0; y < area.height; y++) {
+        for (int x = 0; x < area.width; x++) {
+            CHECK(isSame(area.x + x, area.y + y, &image.pixels[(y * area.width + x) * 4]));
+        }
+    }
+    const unsigned char black[3] = {};
+    CHECK(isSame(area.x - 1, area.y + 9, black) && isSame(layout.top.x, layout.top.y, top.data()));
+    SDL_DestroySurface(surface);
+}
+
+static void Panels() {
+    Open(1000, 1100);
+    DrawPicture(false);
+    const Image top = GetExpected(false);
+    CHECK(Show(false));
+    const Keyboard::Question question{u"Name", 8, Keyboard::Rule::Anything, {}, {}};
+    Keyboard::Panel expected(question);
+    static bool isClosed = false;
+    CHECK(Keyboard::Open(question, [](bool, const std::u16string&) { isClosed = true; }) && UpdateWindow());
+    CheckPanel(expected, top);
+    SDL_Event event{};
+    event.type = SDL_EVENT_TEXT_INPUT;
+    event.text.text = "a";
+    CHECK(SDL_PushEvent(&event) && UpdateWindow());
+    expected.Type(u'a');
+    CheckPanel(expected, top);
+    SetScreensBlack(true);
+    Video::ShowPointer(true, 100, 50);
+    SDL_Surface* surface = Video::ReadWindow();
+    const Video::Layout layout = Video::FitScreens(surface->w, surface->h);
+    Uint8 red = 0;
+    CHECK(SDL_ReadSurfacePixel(surface, layout.touch.x + 100 * layout.scale, layout.touch.y + 50 * layout.scale, &red,
+                               nullptr, nullptr, nullptr) && red == 255);
+    SDL_DestroySurface(surface);
+    Video::ShowPointer(false, 0, 0);
+    SetScreensBlack(false);
+    // At another size, and in a new window
+    CloseWindow();
+    Open(400, 480);
+    CHECK(Show(false));
+    CheckPanel(expected, top);
+    event = {};
+    event.type = SDL_EVENT_KEY_DOWN;
+    event.key.scancode = SDL_SCANCODE_ESCAPE;
+    event.key.down = true;
+    CHECK(SDL_PushEvent(&event) && UpdateWindow() && isClosed);
+    CHECK(Show(false));
+    CheckWindow(&top, nullptr);
+}
+
 int main(int argc, char** argv) {
     const TestCase cases[] = {
-        {"pictures", Pictures}, {"scaled", Scaled}, {"threads", Threads}, {"requests", Requests}};
+        {"pictures", Pictures}, {"scaled", Scaled}, {"threads", Threads}, {"requests", Requests}, {"panels", Panels}};
     return RunCase(cases, argc, argv);
 }
