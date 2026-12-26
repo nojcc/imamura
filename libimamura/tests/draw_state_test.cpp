@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <iterator>
+#include <string_view>
+#include <vector>
 
 #include "imamura/commands.h"
 #include "test.h"
@@ -151,7 +153,8 @@ static void Lighting() {
     registers[kLightingOff] &= ~(1u << 9);
     CHECK(ReadSettings(state, &settings).empty());
     registers[kLightingOff] &= ~(1u << 13);
-    CHECK(ReadSettings(state, &settings) == std::vector<const char*>{"spotlights"});
+    const std::vector<const char*> missing = ReadSettings(state, &settings);
+    CHECK(missing.size() == 1 && std::string_view(missing[0]) == "spotlights");
     registers[kLightingOff] |= 1u << 13;
 
     // A texture that only the lighting uses is on.
