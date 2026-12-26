@@ -84,6 +84,13 @@ code:
 | the order of the second filter's five numbers | `0x1CBE28`, `0x1B4B98`, and libctru for the chip's side |
 | the settings and the structure of the reverb and of the echo | `0x1930EC`, `0x1D9DA0`, `0x1D9B70`, `0x17B1A8`, `0x1D9A80` |
 
+**From the emulator Azahar:**
+
+- With both filters on, a sample goes through the second one, with five numbers, before the first one.
+- The numbers of the three curves are at `0xAE10` in the chip's program, which is `0x6AF3A0` in the game's memory: three
+  times 128 rows of four numbers of 16 bits. The player's copy bears this out, because the four numbers of each row add
+  up to about 32,768 there.
+
 **Chosen** for this library, because none of its sources says how the chip does it:
 
 - **Numbers** are floating-point and not rounded until the end. Between two samples a voice looks at the one before, the
@@ -232,13 +239,14 @@ count.
   `0xC8804465`. A function of an open file gives `0xE0E046BC` when there is no file.
 - After opening, the descriptions 100 to 179 of the file service mean that a file is missing. `0xC8804470`, which the
   game's own files give too, is one of them.
+- Save data that is not formatted gives `0xC8A04554`. The game's own code has this number at `0x12D644`. It returns it
+  at `0x12D2C4`, when the start of the archive with its files is too short. Its description, 340, is the lowest of those
+  after which the game formats.
 - The lowest bit of an open file's object says that something was written and not flushed. The game stops when it closes a
   file like that.
 
 **Chosen:**
 
-- Save data that is not formatted gives `0xC8A04554`. Its description, 340, is the lowest of those after which the game
-  formats.
 - Every other failure gives -1: no room, a folder that cannot be used, a file that was not opened for what is asked. It
   is not one of the 3DS's numbers. The game does not format after it or take the file for a missing one; it stops.
 - A name that libimamura refuses names no file, so it gives the result for a missing one if it isn't ASCII or has no slash
@@ -282,14 +290,14 @@ None of these needs a file of the game, and each works in a folder inside the bu
 |---|---|
 | what the game does | the game's code and mm3d-decomp |
 | commits, and the flags to open a file | libctru |
-| the kinds of samples, and how they are decoded | libctru, and the game's own sounds |
-| the voices, buses and effects | the game's code; what it does not say was chosen, see above |
+| the kinds of samples, and how they are decoded | libctru, and the behaviour of Azahar, when `samples.cpp` was written. That was before the parts below were written again. It was checked against the game's own sounds |
+| the voices, buses and effects | the game's code, and two facts from Azahar; what they do not say was chosen, see above |
 | which filters and effects the game uses | the game's code and its sequences |
 | the files that hold them | the game's files |
 | the numbers of the results | the game's code |
 
-Azahar is an emulator under the GPL. The parts that followed its source too closely were removed, and no emulator is a
-source for new code here. The keyboard's record is from libctru, whose license is in
+Azahar is an emulator under the GPL. The parts that followed its source too closely were removed, and no emulator's
+source is read for new code here. The keyboard's record is from libctru, whose license is in
 `libimamura/licenses/libctru.txt`.
 
 Two things here are choices of this project, because the 3DS has nothing like them: the backups, and refusing a second

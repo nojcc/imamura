@@ -14,10 +14,10 @@ const int kNoSuchFile = static_cast<int>(0xC8804470);
 const int kNoFile = static_cast<int>(0xE0E046BC); // the file is not open
 const int kNotAFile = static_cast<int>(0xE0C04702);
 const int kAlreadyMounted = static_cast<int>(0xC92044E7);
-
-// Chosen here. The first is the lowest of the numbers after which the game formats. The other stands for every failure
-// the game stops after, and is not one of the 3DS's.
+// The number at 0x12D644, which the game returns at 0x12D2C4 for an archive that is too short. It formats after it.
 const int kNotFormatted = static_cast<int>(0xC8A04554);
+
+// Chosen here. It stands for every failure the game stops after, and is not one of the 3DS's.
 const int kFailed = -1;
 
 // The part of a name after the colon. The game only makes them of kind 4, which is UTF-16.
