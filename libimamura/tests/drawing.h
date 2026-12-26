@@ -99,7 +99,8 @@ inline void Store(unsigned address, const void* data, std::size_t size) {
 // Draws vertices that are in the memory. Their three attributes of floats each have an array, as in the game.
 inline void DrawStored(CommandWriter& writer, unsigned count, unsigned address = kVertices) {
     const unsigned start = address - kMainMemory;
-    constexpr unsigned kOffsets[] = {offsetof(Vertex, position), offsetof(Vertex, color), offsetof(Vertex, coordinates)};
+    constexpr unsigned kOffsets[] = {offsetof(Vertex, position), offsetof(Vertex, color),
+                                     offsetof(Vertex, coordinates)};
     constexpr unsigned kForm = sizeof(Vertex) << 16 | 1u << 28;
     const unsigned arrays[] = {kMainMemory / 8,     0xF | 0xF << 4 | 7 << 8, 2u << 28,
                                start + kOffsets[0], 0,                       kForm,

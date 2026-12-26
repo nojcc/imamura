@@ -98,10 +98,11 @@ static void NoNumber() {
         builder.Add(kMove, Output(0), Input(0));
         builder.Add(kReciprocal, ToTemporary(0), Constant(0));
         builder.Add(kAdd, ToTemporary(1), Temporary(0), -Temporary(0)); // infinity less infinity
+        builder.Add(kMove, ToTemporary(2), Constant(0, "zzzz")); // only the first operand can be a constant
         builder.Add(kMaximum, Output(1, "x"), Constant(0, "yyyy"), Temporary(1));
-        builder.Add(kMaximum, Output(1, "y"), Temporary(1), Constant(0, "zzzz"));
+        builder.Add(kMaximum, Output(1, "y"), Temporary(1), Temporary(2));
         builder.Add(kMinimum, Output(1, "z"), Constant(0, "yyyy"), Temporary(1));
-        builder.Add(kMinimum, Output(1, "w"), Temporary(1), Constant(0, "zzzz"));
+        builder.Add(kMinimum, Output(1, "w"), Temporary(1), Temporary(2));
         builder.AddFlow(kEnd);
     });
     CHECK(picture.IsAll({64, 128, 64, 128}));
