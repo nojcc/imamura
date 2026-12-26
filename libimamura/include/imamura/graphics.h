@@ -11,8 +11,7 @@ bool OpenGraphics();
 // Closes a window that the card draws, too.
 void CloseGraphics();
 
-// These stand for the requests the chip takes. They need OpenGraphics, and only one thread may call them at a time. The
-// addresses are the chip's; memory.h has the memory they are in.
+// These need OpenGraphics, and only one thread may call them at a time. The addresses are those of memory.h.
 
 // Runs a command list. False, with the reason on the error output, when a part of it can't be run or drawn. What comes
 // before that part is drawn. A draw that needs something the library does not have, such as shadows, is left out.

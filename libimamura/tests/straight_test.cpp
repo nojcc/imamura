@@ -9,9 +9,8 @@
 #include "graphics/copies.h"
 #include "graphics/device.h"
 #include "graphics/pictures.h"
-#include "graphics/service.h"
-#include "imamura/graphics_requests.h"
-#include "imamura/time.h"
+#include "graphics/screens.h"
+#include "imamura/os.h"
 #include "imamura/video.h"
 #include "keyboard/keyboard.h"
 #include "video/window.h"
@@ -196,15 +195,9 @@ static void Threads() {
     CheckWindow(&top, &touch);
 }
 
-// The way through the 3DS's requests: a transfer to a place in the main memory, and a swap to that place.
-static void Requests() {
-    UseManualClock();
+// The way the game takes: a transfer to a place in the main memory, and later that place on a screen.
+static void Buffers() {
     Open(400, 480);
-    Handle memory = 0;
-    unsigned char place = 0;
-    CHECK(GSPGPU_AcquireRight(0) == 0);
-    CHECK(GSPGPU_RegisterInterruptRelayQueue(NewEvent(false), 1, &memory, &place) == kFirstRegistration);
-    auto* queues = static_cast<GraphicsQueues*>(GetSharedMemory(memory, nullptr));
     constexpr unsigned kScreens[2] = {kMainMemory + 0x1000000, kMainMemory + 0x1100000};
     const auto getBytes = [&](bool isTouch) {
         return static_cast<const unsigned char*>(GetGraphicsMemory(kScreens[isTouch], 4));
@@ -214,11 +207,8 @@ static void Requests() {
         CHECK(TransferMemory({isTouch ? kTouchPicture : kColor, kScreens[isTouch], width, height, width, height, 0,
                               form, true, false, false, isTouch ? kNotScaled : kHalfWidth}));
     };
-    const auto swap = [&](bool isTouch, unsigned form, unsigned rowSize) {
-        ScreenPictures& pictures = queues->screens[0][isTouch];
-        pictures.pictures[0] = {0, kScreens[isTouch] - kMainMemory + kProgramMainMemory, 0, rowSize, form, 0, 0};
-        GetHead(pictures.head) = 1 << 8;
-        RefreshScreens();
+    const auto show = [&](bool isTouch, unsigned form, unsigned rowSize) {
+        CHECK(ShowPicture({kScreens[isTouch], rowSize, form}, isTouch));
     };
     DrawPicture(false);
     DrawPicture(true);
@@ -228,8 +218,8 @@ static void Requests() {
     transfer(true, 0);
     DrawPicture(false, 0.5f); // already the next one
     CheckWindow(nullptr, nullptr);
-    swap(false, 0x41, 720);
-    swap(true, 0, 960);
+    show(false, 1, 720);
+    show(true, 0, 960);
     CheckWindow(&top, &touch);
     CHECK(getBytes(false)[0] == 0 && getBytes(true)[0] == 0); // it was never in the memory
 
@@ -245,17 +235,17 @@ static void Requests() {
     }
     // It is shown again from there or from the card, all the same, and as rows of another length from the memory.
     ShowImages(Image(top.size()).data(), nullptr);
-    swap(false, 0x41, 720);
+    show(false, 1, 720);
     CheckWindow(&top, &touch);
     transfer(true, 1);
-    swap(true, 0, 960); // what is there has another format, so this is read from the memory
+    show(true, 0, 960); // what is there has another format, so this is read from the memory
     CHECK(getBytes(true)[0] == touch[239 * kTouchWidth * 4 + 2]);
     // After the program has written there, the memory counts.
     transfer(false, 1);
     CHECK(FillGraphicsMemory(kScreens[0], kScreens[0] + 240 * 400 * 3, 0x302010, 3));
-    swap(false, 0x41, 720);
+    show(false, 1, 720);
     transfer(true, 0);
-    swap(true, 0, 960);
+    show(true, 0, 960);
     Image plain(top.size());
     for (std::size_t i = 0; i < plain.size(); i++) {
         plain[i] = static_cast<unsigned char>(0xFF102030 >> (8 * (i % 4)));
@@ -264,7 +254,7 @@ static void Requests() {
     // Rows of another length start elsewhere: three bytes further for each column.
     DrawPicture(false);
     transfer(false, 1);
-    swap(false, 0x41, 723);
+    show(false, 1, 723);
     SDL_Surface* surface = Video::ReadWindow();
     unsigned char red, green, blue;
     const Video::Layout layout = Video::FitScreens(surface->w, surface->h);
@@ -282,7 +272,7 @@ static void Requests() {
     // A format with fewer colours goes through the memory.
     DrawPicture(false);
     transfer(false, 2);
-    swap(false, 0x42, 480);
+    show(false, 2, 480);
     Image coarse = top;
     for (std::size_t i = 0; i < coarse.size(); i++) {
         const int bits = i % 4 == 1 ? 6 : 5;
@@ -355,6 +345,6 @@ static void Panels() {
 
 int main(int argc, char** argv) {
     const TestCase cases[] = {
-        {"pictures", Pictures}, {"scaled", Scaled}, {"threads", Threads}, {"requests", Requests}, {"panels", Panels}};
+        {"pictures", Pictures}, {"scaled", Scaled}, {"threads", Threads}, {"buffers", Buffers}, {"panels", Panels}};
     return RunCase(cases, argc, argv);
 }

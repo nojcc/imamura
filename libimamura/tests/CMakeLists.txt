@@ -25,11 +25,9 @@ add_cases(samples_test pcm adpcm)
 add_cases(voices_test priorities taken formats queues repeats rates curves filters low_pass volumes pauses together
     outputs loud buses reverbs echoes decay clock device)
 add_cases(device_test clear triangle)
-add_cases(memory_test areas pointers shared)
-add_cases(graphics_requests_test registration rights memory black pictures)
-add_cases(screens_test interrupts swaps clock)
-add_cases(work_test chain copies lists transfers frame drawn)
-add_cases(straight_test pictures scaled threads requests panels)
+add_cases(memory_test areas pointers)
+add_cases(copies_test memory transfers frame screens drawn)
+add_cases(straight_test pictures scaled threads buffers panels)
 add_cases(list_test memory registers long_commands numbers tables jumps damaged shader_files)
 add_cases(draw_state_test pictures textures lighting fog tests missing vertex_kinds indices vertex_memory
     described_vertices separate_vertices vertices_outside)
@@ -48,7 +46,7 @@ set_tests_properties(save_test.sizes PROPERTIES PASS_REGULAR_EXPRESSION "a.sav h
     FAIL_REGULAR_EXPRESSION "failed:")
 foreach(program device_test list_test draw_state_test program_test draw_test pixel_test image_test video_test input_test
     motion_test audio_test system_test save_test samples_test voices_test
-    graphics_requests_test screens_test work_test straight_test keyboard_test)
+    copies_test straight_test keyboard_test)
     target_include_directories(${program} PRIVATE ../src)
     target_link_libraries(${program} PRIVATE SDL3::SDL3-static)
 endforeach()

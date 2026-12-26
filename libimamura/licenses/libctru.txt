@@ -2,7 +2,6 @@ Some files here use names, records and tables of libctru (https://github.com/dev
 
 - include/imamura/keyboard.h: the keyboard's record and the numbers of its results
 - src/graphics/shader_file.cpp: the table of what a shader program's outputs mean, and how it is read
-- the names and arguments of the requests in include/imamura/graphics_requests.h
 
 They are altered versions, not the original software. libctru's license:
 

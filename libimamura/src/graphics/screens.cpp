@@ -1,39 +1,36 @@
+#include "graphics/screens.h"
+
 #include <cstddef>
 #include <cstdio>
-#include <mutex>
 #include <vector>
 
 #include "graphics/copies.h"
 #include "graphics/pictures.h"
-#include "graphics/service.h"
 #include "imamura/memory.h"
 #include "imamura/video.h"
 #include "video/texture.h"
 #include "video/window.h"
 
 namespace Imamura::Graphics {
-void ShowPicture(int screen, const ScreenPicture& picture) {
-    const int width = screen == 0 ? kTopWidth : kTouchWidth;
-    const int height = screen == 0 ? kTopHeight : kTouchHeight;
-    const unsigned number = picture.format & 7;
-    const PixelForm form = GetPixelForm(number);
-    // The rows of the picture are the columns of the screen, from the bottom up.
+
+bool ShowPicture(const ScreenPicture& picture, bool isTouch) {
+    const int width = isTouch ? kTouchWidth : kTopWidth;
+    const int height = isTouch ? kTouchHeight : kTopHeight;
+    const PixelForm form = GetPixelForm(picture.form);
     const unsigned long long size =
         static_cast<unsigned long long>(picture.rowSize) * (width - 1) + form.size * height;
     const auto* memory = static_cast<const unsigned char*>(
         form.size && size <= kMainMemorySize
-            ? GetProgramMemory(picture.leftAddress, static_cast<unsigned>(size)) : nullptr);
+            ? GetGraphicsMemory(picture.address, static_cast<unsigned>(size)) : nullptr);
     if (!memory) {
-        std::fprintf(stderr, "A screen has no picture at 0x%08X with rows of %u bytes in format %u\n",
-                     picture.leftAddress, picture.rowSize, number);
-        return;
+        std::fprintf(stderr, "A screen has no picture at 0x%08X with rows of %u bytes in form %u\n", picture.address,
+                     picture.rowSize, picture.form);
+        return false;
     }
-    std::unique_lock lock(GetChipMutex());
-    const unsigned address = GetChipAddress(picture.leftAddress);
-    SDL_GPUTexture* finished =
-        picture.rowSize == form.size * height ? FindFinished(address, {width, height, number}) : nullptr;
+    SDL_GPUTexture* finished = picture.rowSize == form.size * height
+                                   ? FindFinished(picture.address, {width, height, picture.form}) : nullptr;
     const bool isShown =
-        finished && Video::DrawOnScreen(screen == 1, [&](SDL_GPUCommandBuffer* commands, SDL_GPUTexture* target) {
+        finished && Video::DrawOnScreen(isTouch, [&](SDL_GPUCommandBuffer* commands, SDL_GPUTexture* target) {
             const SDL_GPUTextureLocation from{finished, 0, 0, 0, 0, 0};
             const SDL_GPUTextureLocation to{target, 0, 0, 0, 0, 0};
             SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(commands);
@@ -43,9 +40,9 @@ void ShowPicture(int screen, const ScreenPicture& picture) {
             return true;
         });
     if (isShown) {
-        return;
+        return true;
     }
-    StorePictures({address, static_cast<unsigned>(size)});
+    StorePictures({picture.address, static_cast<unsigned>(size)});
     std::vector<unsigned char> pixels(static_cast<std::size_t>(width * height * 4));
     for (int x = 0; x < width; x++) {
         const unsigned char* pixel = memory + static_cast<std::size_t>(picture.rowSize) * x;
@@ -54,8 +51,8 @@ void ShowPicture(int screen, const ScreenPicture& picture) {
             pixel += form.size;
         }
     }
-    lock.unlock();
-    ShowImages(screen == 0 ? pixels.data() : nullptr, screen == 0 ? nullptr : pixels.data());
+    ShowImages(isTouch ? nullptr : pixels.data(), isTouch ? pixels.data() : nullptr);
+    return true;
 }
 
 } // namespace Imamura::Graphics

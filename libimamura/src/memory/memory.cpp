@@ -6,66 +6,42 @@
 namespace Imamura {
 namespace {
 
-struct Area {
-    unsigned program;
-    unsigned chip;
-    unsigned size;
-};
+constexpr unsigned kStart = kVideoMemory;
+constexpr unsigned kBlockSize = kMainMemory + kMainMemorySize - kStart;
 
-constexpr Area kAreas[] = {
-    {kProgramMainMemory, kMainMemory, kMainMemorySize},
-    {kProgramVideoMemory, kVideoMemory, kVideoMemorySize},
-};
-constexpr unsigned kBlockSize = kProgramVideoMemory + kVideoMemorySize - kProgramMainMemory;
-
-// The areas are as far apart as on the 3DS. The end of the first is then not the start of the second. Made when first
-// used and never freed. The system gives it real memory only where something is written.
+// Both areas, as far apart as their addresses. Made when first used and never freed. The system gives it real memory
+// only where something is written.
 unsigned char* GetBlock() {
     static unsigned char* const block = static_cast<unsigned char*>(std::calloc(kBlockSize, 1));
     return block;
 }
 
-// The area an address is in, or at the end of
-const Area* FindArea(unsigned address, unsigned Area::*start) {
-    for (const Area& area : kAreas) {
-        if (address >= area.*start && address - area.*start <= area.size) {
-            return &area;
-        }
+// How much of the area an address is in follows it: 0 at the area's end, and -1 outside both.
+long long GetRest(unsigned address) {
+    if (address >= kVideoMemory && address <= kVideoMemory + kVideoMemorySize) {
+        return kVideoMemory + kVideoMemorySize - address;
     }
-    return nullptr;
-}
-
-void* Find(unsigned address, unsigned size, unsigned Area::*start) {
-    const Area* area = FindArea(address, start);
-    if (!area || size > area->size - (address - area->*start) || !GetBlock()) {
-        return nullptr;
+    if (address >= kMainMemory && address <= kMainMemory + kMainMemorySize) {
+        return kMainMemory + kMainMemorySize - address;
     }
-    return GetBlock() + (area->program - kProgramMainMemory) + (address - area->*start);
+    return -1;
 }
 
 } // namespace
 
 void* GetGraphicsMemory(unsigned address, unsigned size) {
-    return Find(address, size, &Area::chip);
+    return GetRest(address) >= size && GetBlock() ? GetBlock() + (address - kStart) : nullptr;
 }
 
-void* GetProgramMemory(unsigned address, unsigned size) {
-    return Find(address, size, &Area::program);
-}
-
-unsigned GetProgramAddress(const void* pointer) {
+unsigned GetGraphicsAddress(const void* pointer) {
     // As numbers, because the pointer may be to memory that has nothing to do with the block.
-    const std::uintptr_t offset = reinterpret_cast<std::uintptr_t>(pointer) - reinterpret_cast<std::uintptr_t>(GetBlock());
+    const std::uintptr_t offset =
+        reinterpret_cast<std::uintptr_t>(pointer) - reinterpret_cast<std::uintptr_t>(GetBlock());
     if (!pointer || !GetBlock() || offset > kBlockSize) {
         return 0;
     }
-    const unsigned address = kProgramMainMemory + static_cast<unsigned>(offset);
-    return FindArea(address, &Area::program) ? address : 0;
-}
-
-unsigned GetChipAddress(unsigned programAddress) {
-    const Area* area = FindArea(programAddress, &Area::program);
-    return area ? area->chip + (programAddress - area->program) : 0;
+    const unsigned address = kStart + static_cast<unsigned>(offset);
+    return GetRest(address) >= 0 ? address : 0;
 }
 
 } // namespace Imamura
