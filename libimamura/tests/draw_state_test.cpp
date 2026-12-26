@@ -111,12 +111,12 @@ static void Lighting() {
     registers[kLightCount] = 1;
     registers[kLightOrder] = 0x57;
     registers[kLighting] = 0b01 << 2 | 4 << 4 | 1 << 22 | 1 << 27 | 1 << 28 | 1 << 30;
-    registers[kLightingOff] = 1 << 13 | 1 << 17 | 1 << 21 | 1u << 31;
+    registers[kLightingOff] = 0xFF << 8 | 1 << 17 | 1 << 21 | 1u << 31;
     registers[kLightTableSigns] = 1 << 1 | 1 << 25;
     registers[kLightTableInputs] = 2 | 4 << 8 | 3 << 24;
     registers[kLightTableScales] = 7 | 3 << 24;
     const unsigned light[] = {10 << 20 | 20 << 10 | 30, 40 << 20, 255 << 10, 7,
-                              GetFloat16(1.5f) | GetFloat16(-2) << 16, GetFloat16(0.25f), 0x1801 | 2047 << 16, 0x1FFF, 0,
+                              GetFloat16(1.5f) | GetFloat16(-2) << 16, GetFloat16(0.25f), 0, 0, 0,
                               0b0110, GetFloat20(-0.5f), GetFloat20(3)};
     std::copy(std::begin(light), std::end(light), &registers[kLight0 + 0x50]);
     registers[kLight0 + 0x79] = 0b1001;
@@ -137,15 +137,22 @@ static void Lighting() {
     CHECK(red.isOn && !red.isOneSided && red.input == 3 && red.scale == 8);
 
     const LightSettings& seventh = lighting.lights[0];
-    CHECK(seventh.number == 7 && seventh.isDirectional && !seventh.isTwoSided && seventh.hasSpot);
+    CHECK(seventh.number == 7 && seventh.isDirectional && !seventh.isTwoSided);
     CHECK(!seventh.hasDistance && !seventh.narrowsHighlights[0] && seventh.narrowsHighlights[1]);
     const LightSettings& fifth = lighting.lights[1];
-    CHECK(fifth.number == 5 && !fifth.isDirectional && fifth.isTwoSided && !fifth.hasSpot && fifth.hasDistance);
+    CHECK(fifth.number == 5 && !fifth.isDirectional && fifth.isTwoSided && fifth.hasDistance);
     CHECK(fifth.narrowsHighlights[0] && !fifth.narrowsHighlights[1]);
     CHECK(IsColor(fifth.highlights[0], 10, 20, 30) && IsColor(fifth.highlights[1], 40, 0, 0));
     CHECK(IsColor(fifth.diffuse, 0, 255, 0) && IsColor(fifth.ambient, 0, 0, 7));
     CHECK(fifth.place[0] == 1.5f && fifth.place[1] == -2 && fifth.place[2] == 0.25f);
     CHECK(fifth.distanceBias == -0.5f && fifth.distanceScale == 3);
+
+    // One of the two that are on has a cone.
+    registers[kLightingOff] &= ~(1u << 9);
+    CHECK(ReadSettings(state, &settings).empty());
+    registers[kLightingOff] &= ~(1u << 13);
+    CHECK(ReadSettings(state, &settings) == std::vector<const char*>{"spotlights"});
+    registers[kLightingOff] |= 1u << 13;
 
     // A texture that only the lighting uses is on.
     registers[kTexturesOn] = 0b011;
@@ -167,10 +174,10 @@ static void Fog() {
     Settings settings;
     CHECK(ReadSettings(state, &settings).empty() && !settings.fog.isOn);
     state.registers[kStageBuffer] = 5;
-    CHECK(ReadSettings(state, &settings).empty() && settings.fog.isOn && !settings.fog.isTurned);
+    CHECK(ReadSettings(state, &settings).empty() && settings.fog.isOn);
     CHECK(settings.fog.color[0] == 1 && settings.fog.color[1] == 2 && settings.fog.color[2] == 3);
     state.registers[kStageBuffer] = 5 | 1 << 16;
-    CHECK(ReadSettings(state, &settings).empty() && settings.fog.isOn && settings.fog.isTurned);
+    CHECK(ReadSettings(state, &settings).size() == 1);
 }
 
 static void Tests() {
@@ -226,6 +233,7 @@ static void Missing() {
     State plain = MakeState();
     plain.registers[kPixelLighting] = 1;
     plain.registers[kLighting] = 1; // with shadows, which are missing
+    plain.registers[kLightingOff] = 0xFF << 8;
     const auto with = [&](unsigned id, unsigned value) {
         State state = plain;
         state.registers[id] = value;
@@ -258,7 +266,7 @@ static void Missing() {
     state.registers[kLighting] = 8 << 4;
     state.registers[kLightTableInputs] = 5;
     CHECK(IsMissing(state, "tangents"));
-    state.registers[kLightingOff] = 1 << 16; // and the table is off
+    state.registers[kLightingOff] |= 1 << 16; // and the table is off
     CHECK(ReadSettings(state, &settings).empty());
 
     state = with(kStage0, 0x000F0003);

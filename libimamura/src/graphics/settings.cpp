@@ -151,12 +151,10 @@ void ReadLighting(const State& state, LightingSettings* lighting) {
         light.place[0] = ReadFloat16(GetBits(values[4], 0, 16));
         light.place[1] = ReadFloat16(GetBits(values[4], 16, 16));
         light.place[2] = ReadFloat16(GetBits(values[5], 0, 16));
-        // The direction of a spot was removed and is to be read again.
         light.isDirectional = GetBits(values[9], 0, 1);
         light.isTwoSided = GetBits(values[9], 1, 1);
         light.narrowsHighlights[0] = GetBits(values[9], 2, 1);
         light.narrowsHighlights[1] = GetBits(values[9], 3, 1);
-        light.hasSpot = lighting->tables[kSpot].isOn && !GetBits(off, static_cast<int>(8 + number), 1);
         light.hasDistance = !GetBits(off, static_cast<int>(24 + number), 1);
         light.distanceBias = ReadFloat20(GetBits(values[10], 0, 20));
         light.distanceScale = ReadFloat20(GetBits(values[11], 0, 20));
@@ -166,7 +164,6 @@ void ReadLighting(const State& state, LightingSettings* lighting) {
 void ReadFog(const State& state, FogSettings* fog) {
     const auto& registers = state.registers;
     fog->isOn = GetBits(registers[kStageBuffer], 0, 3) == 5;
-    fog->isTurned = GetBits(registers[kStageBuffer], 16, 1);
     for (int i = 0; i < 3; i++) {
         fog->color[i] = static_cast<float>(GetBits(registers[kFogColor], 8 * i, 8));
     }
@@ -247,12 +244,17 @@ std::vector<const char*> ReadSettings(const State& state, Settings* settings) {
         needs(registers[kLighting] & 1, "shadows in the lighting");
         needs(GetBits(registers[kLighting], 28, 2) > 1, "bump maps of tangents");
         for (int i = 0; i < kLightTableUseCount; i++) {
-            const bool isUsed = i != kSpot || std::any_of(lighting.lights, lighting.lights + lighting.lightCount,
-                                                          [](const LightSettings& light) { return light.hasSpot; });
-            needs(isUsed && lighting.tables[i].isOn && lighting.tables[i].input > 4, "highlights along tangents");
+            needs(i != kSpot && lighting.tables[i].isOn && lighting.tables[i].input > 3,
+                  "highlights by a spotlight's direction or along tangents");
         }
+        needs(lighting.tables[kSpot].isOn && std::any_of(lighting.lights, lighting.lights + lighting.lightCount,
+                                                         [&](const LightSettings& light) {
+                                                             return !(registers[kLightingOff] >> (8 + light.number) & 1);
+                                                         }),
+              "spotlights");
     }
     needs(GetBits(registers[kStageBuffer], 0, 3) == 7, "gas");
+    needs(settings->fog.isOn && GetBits(registers[kStageBuffer], 16, 1), "the other kind of depth for fog");
     needs(sources & 1 << 6, "procedural textures");
     needs(GetBits(registers[kGeometryStage], 0, 2) != 0, "geometry programs");
     needs(GetBits(registers[kDepthKind], 0, 1) == 0, "depth times w");

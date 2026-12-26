@@ -8,8 +8,9 @@
 
 namespace Imamura::Graphics {
 
-// The name of the function in the text below
+// The names of the functions in the texts below
 inline constexpr char kMetalVertexFunction[] = "RunVertexProgram";
+inline constexpr char kMetalPixelFunction[] = "ColorPixel";
 
 // The data the vertex programs get
 struct VertexData {
@@ -29,7 +30,6 @@ struct PixelData {
     StageSettings stages[kStageCount];
     unsigned bufferUpdates;
     unsigned bufferColor;
-    unsigned texturesOn; // a bit for each
     unsigned coordinates[kTextureCount];
     float levelBiases[kTextureCount];
     unsigned alphaCompare;
@@ -45,5 +45,9 @@ struct PixelData {
 // A program for lit triangles needs separate vertices, and the vertices of all draws in its second buffer.
 std::string WriteMetalVertexProgram(const Program& program, unsigned outputMask, const std::vector<unsigned>& outputs,
                                     unsigned inputs, bool isLit);
+
+// Writes the program that gives a pixel its colour. There is one for all draws. The chip has settings in place of
+// programs here, and gets them from PixelData.
+std::string WriteMetalPixelProgram();
 
 } // namespace Imamura::Graphics

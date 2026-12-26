@@ -3,7 +3,7 @@
 
 #include "imamura/texture.h"
 
-// One instruction, with its result in the colour. The colour has no sign.
+// One instruction, with its result in the colour. What is below 0 there is 0.
 static bool Gives(Operation operation, Operand a, Operand b, Pixel expected) {
     return RunProgram([&](ShaderBuilder& builder) {
                SetConstant(builder, 0, 0.5f, 0.25f, 0.125f, 0.5f);
@@ -23,7 +23,8 @@ static void Instructions() {
     const Operand a = Constant(0);  // 0.5, 0.25, 0.125, 0.5
     const Operand b = Temporary(1); // 0.25, 0.5, 0.5, 0.5
     CHECK(Gives(kAdd, a, b, {191, 191, 159, 255}));
-    CHECK(Gives(kAdd, a, -b, {64, 64, 96, 0}));
+    CHECK(Gives(kAdd, a, -b, {64, 0, 0, 0}));
+    CHECK(Gives(kAdd, -a, b, {0, 64, 96, 0}));
     CHECK(Gives(kDot3, a, b, {80, 80, 80, 80}));
     CHECK(Gives(kDot4, a, b, {143, 143, 143, 143}));
     CHECK(Gives(kDotHomogeneous, a, b, {207, 207, 207, 207}));
@@ -41,7 +42,8 @@ static void Instructions() {
     CHECK(Gives(kLogarithm, Constant(2), b, {149, 149, 149, 149}));
     CHECK(Gives(kReciprocal, Constant(2, "yxxx"), b, {64, 64, 64, 64}));
     CHECK(Gives(kReciprocalRoot, Constant(2, "zxxx"), b, {64, 64, 64, 64}));
-    CHECK(Gives(kFloor, Constant(2, "xwwx"), b, {255, 255, 255, 255})); // 1, -1, -1, 1
+    CHECK(Gives(kFloor, Constant(2, "xwwx"), b, {255, 0, 0, 255})); // 1, -1, -1, 1
+    CHECK(Gives(kMaximum, -Constant(2, "wwww"), b, {128, 128, 128, 128}));
     CHECK(Gives(kFloor, Constant(0), b, {0, 0, 0, 0}));
     CloseGraphics();
 }
@@ -52,16 +54,19 @@ static void MultiplyAdd() {
         const Picture picture = RunProgram([&](ShaderBuilder& builder) {
             SetConstant(builder, 0, 0.5f, 0.25f, 0.5f, 1);
             SetConstant(builder, 1, 0.25f, 0.5f, 0, 0.125f);
+            SetConstant(builder, 2, -1, -1, -1, 0);
             builder.Add(kMove, Output(0), Input(0));
             builder.Add(kMove, ToTemporary(0), Constant(0));
             builder.Add(kMove, ToTemporary(1), Constant(1));
-            builder.Add(kMove, Output(1), Constant(0));
-            // Leaves the last part as it was.
-            builder.AddMultiplyAdd(Output(1, "xyz"), Temporary(0), isInverted ? Temporary(1) : Constant(1),
+            builder.Add(kMove, ToTemporary(2), Constant(0));
+            // Leaves the last part as it was. The others come out below 0.
+            builder.AddMultiplyAdd(ToTemporary(2, "xyz"), Temporary(0), isInverted ? Temporary(1) : Constant(1),
                                    isInverted ? -Constant(1) : -Temporary(1));
+            builder.Add(kMove, Output(1), Temporary(2));
+            builder.Add(kMultiply, Output(1, "xyz"), Constant(2), Temporary(2));
             builder.AddFlow(kEnd);
         });
-        CHECK(picture.IsAll({32, 96, 0, 255})); // -0.125, -0.375, 0, 1
+        CHECK(picture.IsAll({32, 96, 0, 255})); // 0.125, 0.375, 0, 1
     }
     CloseGraphics();
 }
@@ -247,7 +252,7 @@ static void Outputs() {
     OpenDevice();
     const Picture picture([](CommandWriter& writer) {
         ShaderBuilder builder;
-        SetConstant(builder, 0, 0.25f, 0.5f, -0.125f, 7);
+        SetConstant(builder, 0, 0.25f, 0.5f, 0.125f, 7);
         builder.AddOutput(0, 2, 0xF);
         builder.AddOutput(2, 5, 0x7); // the colour without its alpha
         builder.Add(kMove, Output(0), Constant(0));

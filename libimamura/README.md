@@ -3,16 +3,15 @@
 A library that stands in for the Nintendo 3DS, so that code written for it can run on other systems. It uses
 [SDL3](https://www.libsdl.org) for everything it needs from the system it runs on, and knows nothing of any game.
 
-**Drawing and playing sounds do not work for now.** The program that colours the pixels, the sound chip with its shared
-memory, and most requests to the graphics service were removed, because they followed the source of the emulator Azahar
-too closely. They are to be written again.
+**Playing sounds does not work for now.** The sound chip with its shared memory, and most requests to the graphics
+service, were removed, because they followed the source of the emulator Azahar too closely. They are to be written again.
 
 | Header | Provides |
 |---|---|
 | `imamura/os.h` | threads, locks, events, message queues and handles, with the 3DS's scheduling: one thread runs at a time, the highest priority first |
 | `imamura/time.h` | the 3DS's tick counter and screen frames, on the host's clock or on one moved by hand |
 | `imamura/video.h` | the two screens, in one window at a whole-number scale. The graphics card draws it where it draws the pictures too |
-| `imamura/graphics.h` | the graphics chip: runs command lists, with vertex programs translated for the graphics card, on macOS only. **Draws nothing for now** |
+| `imamura/graphics.h` | the graphics chip: runs command lists, with vertex programs translated for the graphics card, on macOS only |
 | `imamura/memory.h` | the memory a program shares with the graphics and sound chips, and the 32-bit addresses both sides have for it |
 | `imamura/commands.h` | the registers of the graphics chip, and a writer of command lists for it |
 | `imamura/graphics_requests.h` | the requests to the 3DS's graphics service: the right to use the chip, changed memory, black screens. **Interrupts, queued work and registers fail for now** |

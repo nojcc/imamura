@@ -81,8 +81,7 @@ enum LightTableUse { kHighlight0, kHighlight1, kSpot, kFresnel, kReflectBlue, kR
 
 constexpr int kLightCountMaximum = 8;
 constexpr int kLightTableUseCount = 7;
-constexpr int kSpotTable0 = 8; // each light has one for its cone, and one for how far it reaches
-constexpr int kDistanceTable0 = 16;
+constexpr int kDistanceTable0 = 16; // each light has one for how far it reaches
 
 struct LightTableSettings {
     unsigned isOn;
@@ -96,12 +95,10 @@ struct LightSettings {
     float diffuse[3];
     float ambient[3];
     float place[3]; // as the camera sees it, or the direction to a light that has none
-    float spotDirection[3];
     unsigned number; // of the chip's eight
     unsigned isDirectional;
     unsigned isTwoSided;
     unsigned narrowsHighlights[2];
-    unsigned hasSpot;
     unsigned hasDistance;
     float distanceBias;
     float distanceScale;
@@ -121,7 +118,6 @@ struct LightingSettings {
 
 struct FogSettings {
     unsigned isOn;
-    unsigned isTurned; // the table starts with the farthest depth
     float color[3];
 };
 

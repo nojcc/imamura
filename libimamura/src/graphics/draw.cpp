@@ -599,9 +599,12 @@ private:
     }
 
     SDL_GPUGraphicsPipeline* FindPipeline(const Settings& settings, const VertexShader& shader, bool hasDepth) {
-        // The program that colours the pixels was removed and is to be written again. Until then nothing is drawn.
         if (!drawings.pixelShader) {
-            m_error = "there is no program to colour the pixels";
+            drawings.pixelShader = CreateShader(WriteMetalPixelProgram().c_str(), kMetalPixelFunction,
+                                                SDL_GPU_SHADERSTAGE_FRAGMENT, 1);
+        }
+        if (!drawings.pixelShader) {
+            Fail("the program that colours the pixels could not be made");
             return nullptr;
         }
         const auto number = [](auto value) { return static_cast<unsigned>(value); };
@@ -718,7 +721,6 @@ private:
         pixel.bufferUpdates = settings.bufferUpdates;
         pixel.bufferColor = settings.bufferColor;
         for (int i = 0; i < kTextureCount; i++) {
-            pixel.texturesOn |= settings.textures[i].isOn ? 1u << i : 0;
             pixel.coordinates[i] = static_cast<unsigned>(settings.textures[i].coordinates);
             pixel.levelBiases[i] = settings.textures[i].levelBias;
         }
@@ -739,9 +741,6 @@ private:
         }
         for (unsigned i = 0; i < lighting.lightCount; i++) {
             const int number = static_cast<int>(lighting.lights[i].number);
-            if (lighting.lights[i].hasSpot) {
-                add(kSpotTable0 + number);
-            }
             if (lighting.lights[i].hasDistance) {
                 add(kDistanceTable0 + number);
             }

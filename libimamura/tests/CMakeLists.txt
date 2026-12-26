@@ -35,6 +35,8 @@ add_cases(draw_test instructions multiply_add infinity conditions calls loops ju
     blending alpha_test depth_test stencil_test culling
     areas clipping coordinates filters levels transfer memory indices kept_vertices programs_of_draws
     drawn_textures partly_filled drawn_parts other_forms without_depth copies missing refused)
+add_cases(pixel_test operations operands scales buffer addresses diffuse rotations angles tables distances highlights
+    fresnel bump_maps fog)
 add_cases(image_test hash files refused unsafe_names damaged)
 add_cases(system_test languages choices)
 add_cases(file_requests_test jobs archives files paths failures)
@@ -42,7 +44,7 @@ add_cases(save_test files names uncommitted format backups again damaged sizes u
     stopped_replacing stopped_creating stopped_deleting stopped_formatting refused_by_disk two_programs)
 set_tests_properties(save_test.sizes PROPERTIES PASS_REGULAR_EXPRESSION "a.sav has 5 bytes.*a.sav.bak, has 9"
     FAIL_REGULAR_EXPRESSION "failed:")
-foreach(program device_test list_test draw_state_test program_test draw_test image_test video_test input_test
+foreach(program device_test list_test draw_state_test program_test draw_test pixel_test image_test video_test input_test
     motion_test audio_test system_test save_test file_requests_test samples_test
     graphics_requests_test screens_test work_test straight_test keyboard_test)
     target_include_directories(${program} PRIVATE ../src)
