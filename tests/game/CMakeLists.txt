@@ -86,6 +86,15 @@ foreach(case reads refusals lost)
 endforeach()
 set_tests_properties(game_files.lost PROPERTIES PASS_REGULAR_EXPRESSION "The file rom:/long.bin can no longer be read")
 
+# The game's save jobs and the entry of a name
+add_executable(saves_test saves_test.cpp host.cpp $<TARGET_OBJECTS:compat>)
+target_include_directories(saves_test PRIVATE "${IMAMURA_GENERATED_DIR}")
+target_link_libraries(saves_test PRIVATE bindings SDL3::SDL3-static)
+foreach(case jobs files failures name)
+    add_test(NAME game_saves.${case} COMMAND saves_test ${case})
+    set_tests_properties(game_saves.${case} PROPERTIES TIMEOUT 60)
+endforeach()
+
 # What the game does first: settings, screens, input, memory and errors.
 set(GAME_START
     13f438_is_1

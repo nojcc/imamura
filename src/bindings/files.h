@@ -5,15 +5,20 @@
 
 #include <string>
 
-#include "imamura/file.h"
-
 namespace Bindings {
 
 // What the game's file functions return, read from the game's code
 const int kNotSupported = static_cast<int>(0xE0C046F8);
 const int kNoSuchPlace = static_cast<int>(0xC8804465);
 const int kNoSuchFile = static_cast<int>(0xC8804470);
+const int kNoFile = static_cast<int>(0xE0E046BC); // the file is not open
 const int kNotAFile = static_cast<int>(0xE0C04702);
+const int kAlreadyMounted = static_cast<int>(0xC92044E7);
+
+// Chosen here. The first is the lowest of the numbers after which the game formats. The other stands for every failure
+// the game stops after, and is not one of the 3DS's.
+const int kNotFormatted = static_cast<int>(0xC8A04554);
+const int kFailed = -1;
 
 // The part of a name after the colon. The game only makes them of kind 4, which is UTF-16.
 struct GamePath {
@@ -25,16 +30,14 @@ struct GamePath {
 // Stops the program. The game calls none of the functions at the positions without a name.
 int StopAtUnknownFunction();
 
-class GameFile final {
+class GameFile {
   public:
-    GameFile(Imamura::File* file, std::string name);
-
     // Reads less than it is asked for at the end of the file.
-    virtual int Read(int* count, long long offset, void* buffer, unsigned int size);
-    virtual int Write(int* count, long long offset, const void* buffer, unsigned int size, bool flush);
+    virtual int Read(int* count, long long offset, void* buffer, unsigned int size) = 0;
+    virtual int Write(int* count, long long offset, const void* buffer, unsigned int size, bool flush) = 0;
     virtual int Unknown2() { return StopAtUnknownFunction(); }
-    virtual int GetSize(long long* size);
-    virtual int SetSize(long long size);
+    virtual int GetSize(long long* size) = 0;
+    virtual int SetSize(long long size) = 0;
     virtual int Unknown5() { return StopAtUnknownFunction(); }
     virtual int Unknown6() { return StopAtUnknownFunction(); }
     virtual int Unknown7() { return StopAtUnknownFunction(); }
@@ -43,30 +46,36 @@ class GameFile final {
     virtual int Unknown10() { return StopAtUnknownFunction(); }
     virtual int Unknown11() { return StopAtUnknownFunction(); }
     // Closes the file and frees the object.
-    virtual void Close();
+    virtual void Close() = 0;
 
-  private:
-    ~GameFile();
-
-    Imamura::File* file;
-    std::string name;
+  protected:
+    ~GameFile() = default;
 };
 
-class GameArchive final {
+// How the game opens a file: any of these together
+enum FileMode { kRead = 1, kWrite = 2, kCreate = 4 };
+
+class GameArchive {
   public:
-    explicit GameArchive(std::string place);
-
-    // The game says in mode whether it wants to read or write, which makes no difference to its own files.
-    virtual int OpenFile(GameFile** file, const GamePath* path, unsigned int mode);
+    virtual int OpenFile(GameFile** file, const GamePath* path, unsigned int mode) = 0;
     virtual int Unknown1() { return StopAtUnknownFunction(); }
-    virtual int DeleteFile(const GamePath* path);
+    virtual int DeleteFile(const GamePath* path) = 0;
 
-  private:
-    std::string place;
+  protected:
+    ~GameArchive() = default;
 };
 
-// The archive of a place libimamura has a folder for, or null. It exists until the program ends.
+// The archive of a place, or null: the save data's, or one of a place libimamura has a folder for, whose files can only
+// be read. It exists until the program ends.
 GameArchive* GetArchive(const std::string& place);
+
+// The save data. The game formats it when mounting it fails with one of the descriptions 340 to 399, treats a missing
+// file as ordinary, and stops after most other failures.
+int FormatSave();
+int MountSave(const std::string& place); // gives it a place, such as "data"
+int Commit(const std::string& place);    // makes the changes last
+
+int Unmount(const std::string& place);
 
 // The place in a name such as "rom:" or at the start of a path. Empty when there is none.
 std::string GetPlace(const char* name);

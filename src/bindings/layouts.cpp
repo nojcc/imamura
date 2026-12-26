@@ -5,6 +5,7 @@
 // A structure that changes in mm3d-decomp has to be changed here as well, after checking what it means for
 // game_calls.cpp and for the cases in docs/64bit_layouts.md.
 #include "global.h"
+#include "grezzo/class_0063acdc.h"
 #include "grezzo/class_0063b148.h"
 #include "grezzo/class_0063b344.h"
 #include "grezzo/class_0063ba7c.h"
@@ -113,6 +114,14 @@ CHECK_FIELD(TouchInput, released, 32, 36);
 CHECK_FIELD(TouchInput, holdTimer, 34, 38);
 CHECK_FIELD(TouchInput, repeatTimer, 36, 40);
 CHECK_FIELD(TouchInput, repeat, 38, 42);
+
+// An open file. mm3d-decomp's own still has 32 bits for the object on every system.
+CHECK_SIZE(GameOpenFile, 20, 24);
+CHECK_FIELD(GameOpenFile, positionLow, 4, 8);
+CHECK_FIELD(GameOpenFile, sizeLow, 12, 16);
+CHECK_SIZE(Unk13C184File, 20, 20);
+CHECK_FIELD(Unk13C184File, positionLo, 4, 4);
+CHECK_FIELD(Unk13C184File, sizeLo, 12, 12);
 
 // Lists and queues
 CHECK_SIZE(Unk6A3E14Node, 20, 32);

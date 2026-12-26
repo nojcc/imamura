@@ -98,9 +98,9 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 00129b78,graphics,,,,,,mm3d-decomp
 00129cc8,graphics,,,,,,mm3d-decomp
 00129fd4,file,IsMounted,,the function's code,,,
-0012d1f0,file,,,,,,mm3d-decomp
+0012d1f0,file,OpenSaveData,,the function's code,,,
 0012d64c,os,,nothing: only a 3DS for developers imitates a slow card,the function's code,,,
-0012d908,file,FSUSER_CloseArchive,,libctru,,it takes the session of the game and a path in a structure of its own,
+0012d908,file,,nothing: the game's archives and files are objects of the port,the function's code,,only the objects it replaces call it,
 0012da10,os,TryEnterLock,,mm3d-decomp docs/sdk.md,,,
 0012da54,os,,nothing: no memory is shared with another program,the function's code,,,
 0012dc84,system,GetLanguage,,libctru cfgu.h,,,
@@ -131,7 +131,7 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 00136e30,graphics,,,,,,mm3d-decomp
 0013735c,graphics,,,,,,mm3d-decomp
 00137634,video,WaitForNextFrame,,mm3d-decomp docs/sdk.md,,,
-0013c120,file,,,,,,mm3d-decomp
+0013c120,file,CommitSaveData,,the function's code,,,
 0013c20c,file,UnmountFolder,,the function's code,,,
 0013c47c,input,,the error for no connection: there is no Circle Pad Pro,the function's code,,,
 0013c4bc,input,,the error for no connection: there is no Circle Pad Pro,the function's code,,,
@@ -168,7 +168,7 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 0014887c,graphics,,,,,,mm3d-decomp
 00148a14,graphics,,,,,,mm3d-decomp
 0014c210,os,StopWithReport,,3dbrew SVC,,,
-001514d0,file,,,,,,mm3d-decomp
+001514d0,file,FormatSaveData,,the function's code,,,
 001517c0,os,TryWaitLightEvent,,mm3d-decomp docs/sdk.md,,,
 00151b44,os,Wait,,the function's code,,,
 00151b7c,os,SleepFor,,3dbrew SVC,,,
@@ -284,12 +284,18 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 001de188,audio,SetVoicePriority,,the function's code,,"it takes a voice, whose structure mm3d-decomp does not declare",
 002ff594,os,,the computer's own memory,the function's code,,,
 00300238,os,,the computer's own memory,the function's code,,,
-005c6c08,file,FSUSER_DeleteFile,,libctru,,it takes the session of the game and a path in a structure of its own,
-005c6db8,file,FSFILE_Write,,libctru,,it takes the session of the game and a path in a structure of its own,
+005c6690,file,DeleteSaveFile,,the function's code,deletes a file,,
+005c6c08,file,,nothing: the game's archives and files are objects of the port,the function's code,,only the objects it replaces call it,
+005c6db8,file,,nothing: the game's archives and files are objects of the port,the function's code,,only the objects it replaces call it,
+005c6ea0,file,SetSaveFileSize,,the function's code,sets the size of an open file,,
+005c6ee8,file,WriteSaveFile,,the function's code,writes to an open file,,
 005c76e4,audio,SetVoiceSampleRate,,the function's code,sets the sample rate of a voice's samples,"it takes a voice, whose structure mm3d-decomp does not declare",
 005c771c,audio,SetVoiceChannelCount,,the function's code,sets how many channels a voice's samples have,"it takes a voice, whose structure mm3d-decomp does not declare",
 005c773c,audio,SetVoiceFormat,,the function's code,sets the kind of a voice's samples,"it takes a voice, whose structure mm3d-decomp does not declare",
 005c7760,audio,SetVoiceInterpolation,,the function's code,sets what a voice plays between two samples,"it takes a voice, whose structure mm3d-decomp does not declare",
+005d0004,system,ClearKeyboard,,the function's code,sets up the keyboard's record,,
+005d00e0,system,GetKeyboardMemorySize,,the function's code,how much memory the keyboard needs,,
+005d017c,system,ShowKeyboard,,the function's code,asks the player for a text,,
 005d0398,system,,"its own code keeps the function to call, and nothing calls it",the function's code,,,
 005d03e4,system,,"false, from its own code: no other program runs",the function's code,,,
 005d0698,system,,"0, for success: the other program ends at once and changes nothing",the function's code,,,

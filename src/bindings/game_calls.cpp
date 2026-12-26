@@ -5,14 +5,17 @@
 // fatal_on_failure.cpp, heap_free.cpp, os_critical_section.cpp, service_request_0016356c.cpp and
 // share_of_range_by_type.cpp. Those define some of the same functions and must not be linked with them.
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 #include "bindings/files.h"
 #include "bindings/game_types.h"
 #include "compat/system_calls.h"
 #include "imamura/input.h"
+#include "imamura/keyboard.h"
 #include "imamura/os.h"
 #include "imamura/system.h"
 #include "imamura/video.h"
@@ -29,6 +32,20 @@ namespace {
 const int kNoSuchSetting = static_cast<int>(0xD90103FA);
 // The connection to the Circle Pad Pro is not open.
 const int kNoInfrared = static_cast<int>(0xD8210FF8);
+
+// Null when it is not open.
+Bindings::GameFile* GetFile(const GameOpenFile& file) {
+    return reinterpret_cast<Bindings::GameFile*>(file.object & ~std::uintptr_t{GameOpenFile::kNotFlushed});
+}
+
+long long GetPosition(const GameOpenFile& file) {
+    return static_cast<long long>(file.positionHigh) << 32 | file.positionLow;
+}
+
+void SetPosition(GameOpenFile& file, long long position) {
+    file.positionLow = static_cast<unsigned int>(position);
+    file.positionHigh = static_cast<int>(position >> 32);
+}
 
 } // namespace
 
@@ -697,12 +714,80 @@ GAME_FUNCTION(0x00129FD4, Bindings::GameArchive*, (const char16_t* path)) {
 }
 
 GAME_FUNCTION(0x0013C20C, int, (const char* name)) {
-    const std::string place = Bindings::GetPlace(name);
-    if (!Imamura::IsMounted(place.c_str())) {
+    return Bindings::Unmount(Bindings::GetPlace(name));
+}
+
+// Save data. The game mounts it as "data:" for each job of its thread for files, and unmounts it after that.
+
+GAME_FUNCTION(0x0012D1F0, int, (const char* name)) {
+    return Bindings::MountSave(Bindings::GetPlace(name));
+}
+
+// The numbers of files and folders do not matter: libimamura's save data has room for more than the game's three files.
+GAME_FUNCTION(0x001514D0, int, (unsigned int, unsigned int, bool)) {
+    return Bindings::FormatSave();
+}
+
+GAME_FUNCTION(0x0013C120, int, (const char* name)) {
+    return Bindings::Commit(Bindings::GetPlace(name));
+}
+
+GAME_FUNCTION(0x005C6690, int, (const char16_t* path)) {
+    Bindings::GameArchive* archive = Bindings::GetArchive(Bindings::GetPlace(path));
+    if (!archive) {
         return Bindings::kNoSuchPlace;
     }
-    Imamura::UnmountFolder(place.c_str());
-    return kSuccess;
+    while (*path++ != ':') {
+    }
+    const auto size = static_cast<unsigned int>((std::char_traits<char16_t>::length(path) + 1) * sizeof(char16_t));
+    const Bindings::GamePath name = {4, path, size};
+    return archive->DeleteFile(&name);
+}
+
+// Sets the size, and where the next bytes go is at most there.
+GAME_FUNCTION(0x005C6EA0, int, (GameOpenFile* file, long long size)) {
+    Bindings::GameFile* object = GetFile(*file);
+    const int result = object ? object->SetSize(size) : Bindings::kNoFile;
+    if (result >= 0) {
+        file->sizeLow = static_cast<unsigned int>(size);
+        file->sizeHigh = static_cast<int>(size >> 32);
+        SetPosition(*file, std::min(GetPosition(*file), size));
+    }
+    return result;
+}
+
+GAME_FUNCTION(0x005C6EE8, int, (GameOpenFile* file, int* written, const void* buffer, unsigned int size, bool flush)) {
+    *written = 0;
+    if (size == 0) {
+        return kSuccess;
+    }
+    // The game stops when it closes a file in which something was not flushed.
+    file->object = (file->object | GameOpenFile::kNotFlushed) - (flush ? 1 : 0);
+    Bindings::GameFile* object = GetFile(*file);
+    const int result = object ? object->Write(written, GetPosition(*file), buffer, size, flush) : Bindings::kNoFile;
+    SetPosition(*file, GetPosition(*file) + *written);
+    return result;
+}
+
+// The keyboard. The game sets the fields of the record itself, and takes the text when the result is 2.
+
+GAME_FUNCTION(0x005D0004, void, (Imamura::SwkbdState* state)) {
+    Imamura::ClearKeyboard(state);
+}
+
+// The memory for the answer. The 3DS's keyboard can also learn words, for which the panel needs none.
+GAME_FUNCTION(0x005D00E0, unsigned int, (const Imamura::SwkbdState* state, bool, bool)) {
+    return Imamura::GetKeyboardMemorySize(*state);
+}
+
+// Shows it and returns when the player is done. The game gives the text to start with, and nothing for what it could
+// give besides: words, what the keyboard has learnt, and a function that looks at the answer. The first argument gets
+// why the program goes on, for which 0 is the usual reason.
+GAME_FUNCTION(0x005D017C, bool,
+              (unsigned char* reason, Imamura::SwkbdState* state, void* memory, unsigned int size,
+               const unsigned short* text, const void*, const void*, const void*, const void*)) {
+    *reason = 0;
+    return Imamura::ShowKeyboard(state, memory, size, text);
 }
 
 // Sound. The game starts it, and Nintendo's library above the voices does the rest.

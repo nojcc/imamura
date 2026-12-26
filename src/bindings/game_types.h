@@ -34,6 +34,18 @@ struct GamePad {
     bool hasSecond;        // whether there is a Circle Pad Pro
 };
 
+// A file the game has open. Its Unk13C184File has the object as a number of 32 bits, which has to become one that can
+// hold a pointer before the two are joined.
+struct GameOpenFile {
+    static const unsigned int kNotFlushed = 1; // in the lowest bit of the object's address
+
+    __UINTPTR_TYPE__ object;
+    unsigned int positionLow; // where the next bytes go. The 3DS has the two halves at a multiple of 4
+    int positionHigh;
+    unsigned int sizeLow;
+    int sizeHigh;
+};
+
 // What the motion reader gives, which mm3d-decomp does not declare.
 struct GameMotion {
     float speed[3];
