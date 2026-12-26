@@ -16,6 +16,7 @@
 #include "imamura/os.h"
 #include "imamura/system.h"
 #include "imamura/video.h"
+#include "imamura/voices.h"
 
 #include "game_names.inc"
 
@@ -702,4 +703,27 @@ GAME_FUNCTION(0x0013C20C, int, (const char* name)) {
     }
     Imamura::UnmountFolder(place.c_str());
     return kSuccess;
+}
+
+// Sound. The game starts it, and Nintendo's library above the voices does the rest.
+
+GAME_FUNCTION(0x0013C860, int, ()) {
+    return kSuccess;
+}
+
+GAME_FUNCTION(0x0013C92C, void, ()) {
+}
+
+GAME_FUNCTION(0x0013D340, void, ()) {
+    Imamura::StartVoices();
+}
+
+// 0 is mono, 1 stereo and 2 surround, as in the library.
+GAME_FUNCTION(0x00151F5C, bool, (int output)) {
+    Imamura::SetSoundOutput(static_cast<Imamura::SoundOutput>(output));
+    return true;
+}
+
+GAME_FUNCTION(0x001CBAFC, void, (int bus, float volume)) {
+    Imamura::SetBusVolume(bus, volume);
 }

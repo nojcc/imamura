@@ -468,7 +468,8 @@ static void Pauses() {
     Compare(GetSide(Run(2), 0), expected);
 }
 
-// What was changed is heard with the next UpdateSound, for all voices together, also if the device takes a block before.
+// What was changed is heard with the next UpdateSound, for all voices together, also if the device takes a block
+// before.
 static void Together() {
     StartVoices();
     const Samples samples(1000, 1000);
@@ -645,7 +646,7 @@ static void Reverbs() {
         CHECK(std::fabs(high[i] - kept) <= 1);
     }
 
-    StopReverb(0);
+    StopReverbAndEcho(0);
     AddVoiceBuffer(voice, &buffer);
     CHECK(Run(1)[0] == 16000);
     // Numbers out of range are refused.
@@ -661,6 +662,49 @@ static void Reverbs() {
     static const unsigned zero[3] = {100, 0, 100};
     refuse([](ReverbSettings& wrong) { wrong.delays = zero; });
     CHECK(!StartReverb(2, &kUsualReverb) && StartReverb(1, &kUsualReverb));
+}
+
+// 10 ms are two whole blocks. Each echo is half as loud as the one before, with the sign turned, and half of each
+// sample stays for the next one.
+static void Echoes() {
+    StartVoices();
+    const Samples impulse(1, 16000);
+    SoundBuffer buffer = MakeBuffer(impulse);
+    Voice* voice = Play(buffer);
+    const float mix[12] = {0, 0, 0, 0, 1, 0, 1, 0};
+    SetVoiceMix(voice, mix);
+    EchoSettings settings = {10, 0.5f, 0.5f, true};
+    CHECK(StartEcho(0, &settings));
+    // Both channels of the left side: 1 + sqrt(1/2)
+    const double both = 1 + std::sqrt(0.5);
+    std::vector<double> expected(5 * kBlock);
+    double sample = 8000 * both;
+    for (std::size_t i = 0; i < 10; i++) {
+        expected[320 + i] = sample;
+        sample /= 2;
+        // The second echo: what went in n samples ago counts 2^-(n + 1), and that for each of the i + 1 samples.
+        expected[640 + i] = -0.25 * 8000 * both * static_cast<double>(i + 1) / std::pow(2, i);
+    }
+    const Samples heard = GetSide(Run(5), 0);
+    for (std::size_t i = 0; i < expected.size(); i++) {
+        CHECK(i % 320 >= 10 || std::fabs(heard[i] - expected[i]) <= 1);
+    }
+    // Without the rear channels, those are heard at once.
+    settings.hasRear = false;
+    settings.time = 0; // one block
+    CHECK(StartEcho(0, &settings));
+    AddVoiceBuffer(voice, &buffer);
+    const Samples front = GetSide(Run(2), 0);
+    CHECK(front[0] == 11314 && front[1] == 0 && front[160] == 8000 && front[161] == 4000);
+    // It takes the place of a reverb, and the other way round.
+    CHECK(StartReverb(0, &kUsualReverb));
+    StopReverbAndEcho(0);
+    SetVoiceVolume(voice, 0.5f);
+    Run(1);
+    AddVoiceBuffer(voice, &buffer);
+    CHECK(Run(1)[0] == 13657);
+    settings.repeats = 1.5f;
+    CHECK(!StartEcho(0, &settings) && !StartEcho(-1, &settings));
 }
 
 // The usual reverb gets quieter by 60 dB in 4 seconds.
@@ -737,12 +781,10 @@ static void Device() {
 }
 
 int main(int argc, char** argv) {
-    const TestCase cases[] = {{"priorities", Priorities}, {"taken", Taken},       {"formats", Formats},
-                              {"queues", Queues},         {"repeats", Repeats},   {"rates", Rates},
-                              {"curves", Curves},         {"filters", Filters},   {"low_pass", LowPass},
-                              {"volumes", Volumes},       {"pauses", Pauses},     {"together", Together},
-                              {"outputs", Outputs},       {"loud", Loud},         {"buses", Buses},
-                              {"reverbs", Reverbs},       {"decay", Decay},       {"clock", Clock},
-                              {"device", Device}};
+    const TestCase cases[] = {{"priorities", Priorities}, {"taken", Taken}, {"formats", Formats}, {"queues", Queues},
+                              {"repeats", Repeats}, {"rates", Rates}, {"curves", Curves}, {"filters", Filters},
+                              {"low_pass", LowPass}, {"volumes", Volumes}, {"pauses", Pauses}, {"together", Together},
+                              {"outputs", Outputs}, {"loud", Loud}, {"buses", Buses}, {"reverbs", Reverbs},
+                              {"echoes", Echoes}, {"decay", Decay}, {"clock", Clock}, {"device", Device}};
     return RunCase(cases, argc, argv);
 }

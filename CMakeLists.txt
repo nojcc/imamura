@@ -133,6 +133,7 @@ target_link_libraries(compat_test PRIVATE compat)
 add_test(NAME compat COMMAND compat_test)
 
 add_executable(bindings_test tests/bindings_test.cpp)
+target_include_directories(bindings_test PRIVATE "${IMAMURA_GENERATED_DIR}")
 target_link_libraries(bindings_test PRIVATE bindings)
 add_test(NAME bindings COMMAND bindings_test)
 

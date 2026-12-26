@@ -8,9 +8,9 @@
 #include "imamura/memory.h"
 #include "imamura/os.h"
 #include "imamura/record.h"
-#include "imamura/sound_requests.h"
 #include "imamura/system.h"
 #include "imamura/video.h"
+#include "imamura/voices.h"
 
 // The table and a check that the library has every provider it names.
 #include "function_table.inc"

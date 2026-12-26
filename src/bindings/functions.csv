@@ -6,7 +6,7 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 00105a40,os,,"nothing: only the code before main asks, and the port does not run that",the function's code,,,
 00107d7c,file,,nothing: there is no file service,the function's code,opens the file service,,
 00107e78,system,,nothing: only a 3DS for developers imitates a slow card,the function's code,,,
-001081d4,os,,"nothing: the library's locks need no preparation",the function's code,,,
+001081d4,os,,nothing: the library's locks need no preparation,the function's code,,,
 001082d0,os,,"its own code, which only the code before main calls",the function's code,,,
 00108314,os,,"nothing: only the code before main asks, and the port does not run that",the function's code,,,
 00108328,input,,"0, for success: the program opens the input before the game starts",the function's code and libctru hid.h,,,
@@ -103,7 +103,7 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 0012d908,file,FSUSER_CloseArchive,,libctru,,it takes the session of the game and a path in a structure of its own,
 0012da10,os,TryEnterLock,,mm3d-decomp docs/sdk.md,,,
 0012da54,os,,nothing: no memory is shared with another program,the function's code,,,
-0012dc84,system,GetLanguage,,"libctru cfgu.h",,,
+0012dc84,system,GetLanguage,,libctru cfgu.h,,,
 0012e8d4,input,ApplyDeadZone,,the function's code,"how far the Circle Pad is pushed on one axis, from -1 to 1",,
 0012e8dc,input,,0; there is no Circle Pad Pro,the function's code,"how far a stick is pushed on one axis, for the Circle Pad Pro's",,
 0012f7f0,system,,0: nothing sets what it reads,the function's code,,,
@@ -137,12 +137,12 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 0013c4bc,input,,the error for no connection: there is no Circle Pad Pro,the function's code,,,
 0013c6ac,os,InitLock,,mm3d-decomp docs/sdk.md,sets up a lock,,
 0013c784,system,GetLanguage,,the function's code,,,
-0013c860,audio,dspInit,,libctru,,it keeps the session that the game's other requests use,
-0013c92c,audio,DSP_LoadComponent,,libctru,,it takes the program from a fixed place in the game,
+0013c860,audio,,"0, for success: there is no sound service",the function's code,,,
+0013c92c,audio,,nothing: there is no sound chip that needs a program,the function's code,,,
 0013caf0,system,StopWithReport,,"the function's code and Azahar, for the levels of results",,,
-0013d340,audio,,,,,,mm3d-decomp
-0013d3f8,audio,,,,,,mm3d-decomp
-0013d408,audio,,,,,,mm3d-decomp
+0013d340,audio,StartVoices,,the function's code,,,
+0013d3f8,audio,,nothing: loud sounds are always limited softly,the function's code,,its code in mm3d-decomp calls the driver's,
+0013d408,audio,,nothing: it is about how much sound the chip has ready,the function's code,,its code in mm3d-decomp calls the driver's,
 0013d418,movie,,,,,,
 0013d454,movie,,,,,,
 0013ecec,graphics,,,,,,mm3d-decomp
@@ -173,7 +173,7 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 00151b44,os,Wait,,the function's code,,,
 00151b7c,os,SleepFor,,3dbrew SVC,,,
 00151bac,system,,"1, the USA, which is the version of the game the port reads",libctru cfgu.h,,,
-00151f5c,audio,,,,,,mm3d-decomp
+00151f5c,audio,SetSoundOutput,,the function's code,,,
 0015209c,system,,"0, for success: there are no services",the function's code and libctru srv.h,,,
 00154020,video,SetScreensBlack,,mm3d-decomp docs/sdk.md,,,
 00154264,graphics,,,,,,mm3d-decomp
@@ -194,9 +194,9 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 001622ec,system,StopWithReport,,the function's code,stops the game,,
 00162568,system,,"0, for success: there are no services",the function's code,,,
 00162874,system,,"0, from its own code: no service was opened",the function's code,,,
-0016296c,audio,,,,,,mm3d-decomp
-00162984,audio,,,,,,mm3d-decomp
-00162ef0,audio,,,,,,mm3d-decomp
+0016296c,audio,GetBusEffect,,the function's code,,its code in mm3d-decomp reads or calls the driver's,
+00162984,audio,SetMainVolume,,the function's code,,its code in mm3d-decomp reads or calls the driver's,
+00162ef0,audio,GetSoundOutput,,the function's code,,its code in mm3d-decomp reads or calls the driver's,
 0016356c,system,,"0, for success: there are no services",the function's code and libctru srv.h,,,
 001635a0,movie,,,,,,
 001635bc,movie,,,,,,
@@ -232,28 +232,39 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 00192c40,os,LeaveLock,,mm3d-decomp docs/sdk.md,,,
 00192c60,os,GetGraphicsMemory,,the function's code,,it belongs to the one at 0x17A9B8,
 00192e1c,system,StopWithReport,,the function's code,,,
-001938f0,audio,,,,,,mm3d-decomp
+00193060,audio,StartReverb,,the function's code,turns the sound chip's reverb for a bus on or off,it takes the settings in a structure mm3d-decomp does not declare,
+001938f0,audio,SetBusEffect,,the function's code,,its code in mm3d-decomp calls the driver's,
 00193954,system,,"0, for success: there are no services",the function's code and libctru srv.h,,,
 0019410c,os,,"its own code, which needs nothing of the 3DS",the function's code,,,
-001b4448,audio,DSP_FlushDataCache,,libctru,,it takes the session that 0x13C860 keeps,
+001b4448,audio,,"0, for success: the voices read the same memory as the program",the function's code,,it takes the session that the driver keeps,
 001bde88,graphics,,,,,,mm3d-decomp
 001bed60,os,NewEvent,,3dbrew SVC,,,
 001c1254,os,,nothing: no memory is shared with another program,the function's code,,,
-001c12b0,audio,,,,,,mm3d-decomp
-001c1520,audio,,,,,,mm3d-decomp
+001c12b0,audio,,1: the voices run once they were started,the function's code,,its code in mm3d-decomp reads the driver's memory,
+001c1520,audio,StopReverbAndEcho,,the function's code,,its code in mm3d-decomp calls the driver's,
+001c1530,audio,StopReverbAndEcho,,the function's code,ends the sound chip's reverb for a bus,it takes the settings in a structure mm3d-decomp does not declare,
 001c1608,audio,,,,,,mm3d-decomp
-001c17e8,audio,,,,,,mm3d-decomp
-001c17f8,audio,,,,,,mm3d-decomp
+001c17e8,audio,SetBusEffect,,the function's code,,its code in mm3d-decomp calls the driver's,
+001c17f8,audio,StartReverb,,the function's code,,it takes the settings in a structure mm3d-decomp does not declare,
+001c1968,audio,TurnVoiceFilter,,the function's code,turns a voice's other filter on or off,"it takes a voice, whose structure mm3d-decomp does not declare",
+001c1988,audio,SetVoiceLowPass,,the function's code,sets the frequency of a voice's simple filter,"it takes a voice, whose structure mm3d-decomp does not declare",
+001c1a14,audio,SetVoiceSpeed,,the function's code,sets a voice's speed,"it takes a voice, whose structure mm3d-decomp does not declare",
 001cabe4,input,,the error for no connection: there is no Circle Pad Pro,the function's code,,,
 001cb5f4,input,,"the error for no connection: there is no Circle Pad Pro, from its own code",the function's code,,,
-001cbafc,audio,,,,,,mm3d-decomp
-001cbb0c,audio,,,,,,mm3d-decomp
-001cbb20,audio,,,,,,mm3d-decomp
+001cbaa0,audio,UpdateSound,,the function's code,"hands what was changed to the sound chip, once for each sound frame","its thread is part of the driver, which mm3d-decomp has not matched",
+001cbafc,audio,SetBusVolume,,the function's code,,,
+001cbb0c,audio,StartEcho,,the function's code,,it takes the settings in a structure mm3d-decomp does not declare,
+001cbb20,audio,StartReverb,,the function's code,,it takes the settings in a structure mm3d-decomp does not declare,
+001cbddc,audio,TurnVoiceLowPass,,the function's code,turns a voice's simple filter on or off,"it takes a voice, whose structure mm3d-decomp does not declare",
+001cbe28,audio,SetVoiceFilter,,the function's code,sets the five numbers of a voice's other filter,"it takes a voice, whose structure mm3d-decomp does not declare",
+001cbea0,audio,SetVoiceVolume,,the function's code,sets a voice's volume for all of them,"it takes a voice, whose structure mm3d-decomp does not declare",
 001cc85c,os,SignalLightEvent,,mm3d-decomp docs/sdk.md,,,
 001cdc6c,audio,,,,,,mm3d-decomp
 001cfd04,input,,nothing: there is no Circle Pad Pro,the function's code,,,
 001d016c,input,,the error for no connection: there is no Circle Pad Pro,the function's code,,,
-001d0554,audio,,,,,,mm3d-decomp
+001d04a8,audio,WaitForSoundFrame,,the function's code,waits for the next sound frame,"its thread is part of the driver, which mm3d-decomp has not matched",
+001d0554,audio,,"1, for success: the game only turns this echo of the chip off",the function's code,,it takes the settings in a structure mm3d-decomp does not declare,
+001d0950,audio,SetVoiceMix,,the function's code,sets a voice's twelve volumes,"it takes a voice, whose structure mm3d-decomp does not declare",
 001d536c,input,,the error for no connection: there is no Circle Pad Pro,the function's code,,,
 001d55ac,input,,nothing: there is no Circle Pad Pro,the function's code,,,
 001d5a00,input,,the error for no connection: there is no Circle Pad Pro,the function's code,,,
@@ -261,19 +272,24 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 001d5d00,input,,nothing: there is no Circle Pad Pro,the function's code,,,
 001d5d44,input,,the error for no connection: there is no Circle Pad Pro,the function's code,,,
 001d5e64,input,,"the error for no connection, and nothing received: there is no Circle Pad Pro",the function's code,,,
-001d60d0,audio,,,,,,mm3d-decomp
-001d67c0,audio,,,,,,mm3d-decomp
-001d67d0,audio,,,,,,mm3d-decomp
-001d688c,audio,,,,,,mm3d-decomp
-001d698c,audio,,,,,,mm3d-decomp
+001d60d0,audio,TakeVoice,,the function's code,,"it takes a voice, whose structure mm3d-decomp does not declare",
+001d67c0,audio,GiveVoiceBack,,the function's code,,"it takes a voice, whose structure mm3d-decomp does not declare",
+001d67d0,audio,SetVoiceCoefficients,,the function's code,,"it takes a voice, whose structure mm3d-decomp does not declare",
+001d67e8,audio,ClearVoiceBuffers,,the function's code,clears a voice's buffers,"it takes a voice, whose structure mm3d-decomp does not declare",
+001d688c,audio,SetVoiceState,,the function's code,,"it takes a voice, whose structure mm3d-decomp does not declare",
+001d698c,audio,AddVoiceBuffer,,the function's code,,"it takes a voice, whose structure mm3d-decomp does not declare",
 001d8804,os,,"0, for success, and no handle: there is no other program to share memory with",the function's code and libctru svc.h,,,
 001d9918,audio,,,,,,mm3d-decomp
-001dccc4,audio,,,,,,mm3d-decomp
-001de188,audio,,,,,,mm3d-decomp
+001dccc4,audio,UpdateSound,,the function's code,,"it takes a voice, whose structure mm3d-decomp does not declare",
+001de188,audio,SetVoicePriority,,the function's code,,"it takes a voice, whose structure mm3d-decomp does not declare",
 002ff594,os,,the computer's own memory,the function's code,,,
 00300238,os,,the computer's own memory,the function's code,,,
 005c6c08,file,FSUSER_DeleteFile,,libctru,,it takes the session of the game and a path in a structure of its own,
 005c6db8,file,FSFILE_Write,,libctru,,it takes the session of the game and a path in a structure of its own,
+005c76e4,audio,SetVoiceSampleRate,,the function's code,sets the sample rate of a voice's samples,"it takes a voice, whose structure mm3d-decomp does not declare",
+005c771c,audio,SetVoiceChannelCount,,the function's code,sets how many channels a voice's samples have,"it takes a voice, whose structure mm3d-decomp does not declare",
+005c773c,audio,SetVoiceFormat,,the function's code,sets the kind of a voice's samples,"it takes a voice, whose structure mm3d-decomp does not declare",
+005c7760,audio,SetVoiceInterpolation,,the function's code,sets what a voice plays between two samples,"it takes a voice, whose structure mm3d-decomp does not declare",
 005d0398,system,,"its own code keeps the function to call, and nothing calls it",the function's code,,,
 005d03e4,system,,"false, from its own code: no other program runs",the function's code,,,
 005d0698,system,,"0, for success: the other program ends at once and changes nothing",the function's code,,,

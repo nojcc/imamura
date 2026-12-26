@@ -71,6 +71,7 @@ struct Bus {
     BusEffect effect = nullptr;
     void* argument = nullptr;
     std::unique_ptr<Sound::Reverb> reverb;
+    std::unique_ptr<Sound::Echo> echo;
 };
 
 struct Block {
@@ -149,6 +150,8 @@ Block FinishBlock(Mixer& mixer, Mix (&mixes)[kMixCount]) {
         Mix& mix = mixes[1 + i];
         if (bus.reverb) {
             RunReverb(*bus.reverb, mix);
+        } else if (bus.echo) {
+            bus.echo->Run(mix.channels);
         }
         for (int channel = 0; channel < kSoundChannelCount; channel++) {
             for (int j = 0; j < kSoundBlockLength; j++) {
@@ -521,21 +524,32 @@ void GetBusEffect(int bus, BusEffect* effect, void** argument) {
     *argument = IsBus(bus) ? GetMixer().buses[bus].argument : nullptr;
 }
 
+// The old ones are freed after the lock is, because the parameters outlive it.
+static void SetEffects(int bus, std::unique_ptr<Sound::Reverb> reverb, std::unique_ptr<Sound::Echo> echo) {
+    const std::lock_guard lock(GetMixer().mutex);
+    std::swap(GetMixer().buses[bus].reverb, reverb);
+    std::swap(GetMixer().buses[bus].echo, echo);
+}
+
 bool StartReverb(int bus, const ReverbSettings* settings) {
     if (!IsBus(bus) || !Sound::Reverb::IsInRange(*settings)) {
         return false;
     }
-    auto reverb = std::make_unique<Sound::Reverb>(*settings);
-    const std::lock_guard lock(GetMixer().mutex);
-    GetMixer().buses[bus].reverb = std::move(reverb);
+    SetEffects(bus, std::make_unique<Sound::Reverb>(*settings), nullptr);
     return true;
 }
 
-void StopReverb(int bus) {
-    std::unique_ptr<Sound::Reverb> old;
-    const std::lock_guard lock(GetMixer().mutex);
+bool StartEcho(int bus, const EchoSettings* settings) {
+    if (!IsBus(bus) || !Sound::Echo::IsInRange(*settings)) {
+        return false;
+    }
+    SetEffects(bus, nullptr, std::make_unique<Sound::Echo>(*settings));
+    return true;
+}
+
+void StopReverbAndEcho(int bus) {
     if (IsBus(bus)) {
-        old = std::move(GetMixer().buses[bus].reverb);
+        SetEffects(bus, nullptr, nullptr);
     }
 }
 

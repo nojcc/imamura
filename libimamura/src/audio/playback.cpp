@@ -165,7 +165,8 @@ float Playback::Filter(int side, float sample) {
     FilterState& state = filters[side];
     if (settings.hasFilter) {
         const FilterNumbers& numbers = settings.filter;
-        const float result = (static_cast<float>(numbers.b0) * sample + static_cast<float>(numbers.b1) * state.inputs[0] +
+        const float result = (static_cast<float>(numbers.b0) * sample +
+                              static_cast<float>(numbers.b1) * state.inputs[0] +
                               static_cast<float>(numbers.b2) * state.inputs[1] +
                               static_cast<float>(numbers.a1) * state.outputs[0] +
                               static_cast<float>(numbers.a2) * state.outputs[1]) / 16384;

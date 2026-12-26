@@ -22,7 +22,7 @@ add_cases(motion_test turns level drift zero_play steep mouse pause)
 add_cases(audio_test blocks silence tone limit replace rate missing)
 add_cases(samples_test pcm adpcm)
 add_cases(voices_test priorities taken formats queues repeats rates curves filters low_pass volumes pauses together
-    outputs loud buses reverbs decay clock device)
+    outputs loud buses reverbs echoes decay clock device)
 add_cases(device_test clear triangle)
 add_cases(memory_test areas pointers shared)
 add_cases(graphics_requests_test registration rights memory black pictures)

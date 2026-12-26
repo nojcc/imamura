@@ -1,5 +1,5 @@
-// What a voice does with its buffers: reads the samples, plays them faster or slower, filters them, and adds them to the
-// mixes. The library's own; programs use imamura/voices.h.
+// What a voice does with its buffers: reads the samples, plays them faster or slower, filters them, and adds them to
+// the mixes. The library's own; programs use imamura/voices.h.
 #pragma once
 
 #include <array>
