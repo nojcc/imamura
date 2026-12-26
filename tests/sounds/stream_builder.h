@@ -13,7 +13,7 @@ constexpr unsigned kGroup = 14; // samples in 8 bytes
 
 struct MadeStream {
     unsigned channels = 2;
-    unsigned rate = 32728; // the chip's own, so that it plays every sample as it is
+    unsigned rate = 32728; // the output's, so that every sample is heard as it is
     unsigned blockGroups = 24;
     unsigned length = 24 * kGroup * 3 + 73;
     bool loops = false;
@@ -39,9 +39,7 @@ struct MadeStream {
         return static_cast<int>(number * 2246822519u >> 28) - 8;
     }
 
-    // The samples of a channel from the start of a block on, going round the loop until there are enough of them. Where
-    // it loops, the state of the loop also takes the place of the last two samples, which the chip has read but not
-    // played by then. In a real recording they are nearly the same.
+    // The samples of a channel from the start of a block on, going round the loop until there are enough of them.
     std::vector<int> Decode(unsigned channel, unsigned block, std::size_t count) const {
         std::vector<int> samples;
         int last = block ? GetBlockState(block, channel) : GetStartState(channel);
@@ -52,8 +50,6 @@ struct MadeStream {
                 }
                 position = loopBlock * GetBlockLength();
                 last = GetLoopState(channel);
-                samples[samples.size() - 2] = 0;
-                samples.back() = last;
             }
             last = Repeats(position) ? last : GetNumber(channel, position) * 512;
             samples.push_back(last);

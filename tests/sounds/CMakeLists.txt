@@ -18,7 +18,7 @@ foreach(case lists keys shows make)
 endforeach()
 set_tests_properties(sounds.make PROPERTIES FIXTURES_SETUP sounds_folder)
 
-# The program itself, with the chip's thread, for a second
+# The program itself, with its thread for sound, for a second
 add_test(NAME sounds.program COMMAND imamura_sounds --game made_up_sounds_program --frames 60 loop)
 set_tests_properties(sounds.program PROPERTIES FAIL_REGULAR_EXPRESSION "cannot|could not|no stream|not in memory")
 add_test(NAME sounds.list COMMAND imamura_sounds --game made_up_sounds_program --list)

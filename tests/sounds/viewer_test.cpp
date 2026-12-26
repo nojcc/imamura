@@ -9,7 +9,7 @@
 #include <SDL3/SDL.h>
 
 #include "assets/version.h"
-#include "audio/requests.h"
+#include "audio/voices.h"
 #include "imamura/audio.h"
 #include "imamura/time.h"
 #include "imamura/video.h"
@@ -79,7 +79,6 @@ static void Lists() {
     CHECK(Sounds::FormatTime(754.99f) == "12:34.9");
 }
 
-// Comes before the player, which would start the chip's thread if the clock was not manual.
 struct Screens {
     Screens() {
         UseManualClock();
@@ -95,7 +94,7 @@ struct Session : Screens {
         RunFrames(1);
     }
 
-    // About as many blocks as the chip makes in a frame
+    // About as many blocks as are heard in a frame
     void RunFrames(int count) {
         for (int i = 0; i < count; i++) {
             CHECK(UpdateWindow());
@@ -103,7 +102,7 @@ struct Session : Screens {
             for (int block = 0; block < 4; block++) {
                 player.RunTurn();
                 short samples[kSoundBlockLength * 2];
-                Sound::MakeNextBlock(samples);
+                Sound::TakeBlock(samples);
                 isHeard = std::ranges::any_of(samples, [](short sample) { return sample != 0; });
             }
         }

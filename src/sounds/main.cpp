@@ -10,13 +10,14 @@
 #include "imamura/input.h"
 #include "imamura/os.h"
 #include "imamura/video.h"
+#include "imamura/voices.h"
 #include "sounds/player.h"
 #include "sounds/playlist.h"
 #include "sounds/viewer.h"
 
 namespace {
 
-// The thread that talks to the sound chip comes before the one that draws, or the chip would have to wait for it.
+// The thread for sound comes before the one that draws, which takes longer than a block of sound lasts.
 constexpr int kSoundPriority = 20;
 constexpr int kViewerPriority = 48;
 
@@ -31,7 +32,7 @@ struct Session {
 void RunSound(void* argument) {
     Sounds::Player& player = *static_cast<Sounds::Player*>(argument);
     while (true) {
-        Imamura::Wait(player.GetEvent(), Imamura::kForever);
+        Imamura::WaitForSoundFrame();
         player.RunTurn();
     }
 }

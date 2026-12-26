@@ -1,5 +1,5 @@
-// Plays every stream in the player's own copy of the game, which IMAMURA_IMAGE names, through the sound chip and
-// without a sound device. Without it, the test is skipped. Prints counts only.
+// Plays every stream in the player's own copy of the game, which IMAMURA_IMAGE names, without a sound
+// device. Without it, the test is skipped. Prints counts only.
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
@@ -8,10 +8,9 @@
 
 #include "assets/extract.h"
 #include "assets/version.h"
-#include "audio/requests.h"
+#include "audio/voices.h"
 #include "imamura/audio.h"
 #include "imamura/file.h"
-#include "imamura/time.h"
 #include "sounds/player.h"
 #include "test.h"
 
@@ -39,7 +38,7 @@ static void Play(Sounds::Player& player, const Assets::StreamSource& source, Cou
     for (; turns < most; turns++) {
         player.RunTurn();
         short samples[kSoundBlockLength * 2];
-        Sound::MakeNextBlock(samples);
+        Sound::TakeBlock(samples);
         for (const short sample : samples) {
             isHeard = isHeard || sample != 0;
             counts.atLimit += sample == 32767 || sample == -32768;
@@ -72,7 +71,6 @@ int main() {
     const char* error = nullptr;
     Image* image = OpenImage(path, &error);
     CHECK(image && Assets::CheckVersion(image, Assets::kUsa11) == "");
-    UseManualClock();
     Counts counts;
     {
         const auto player = std::make_unique<Sounds::Player>();

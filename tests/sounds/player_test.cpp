@@ -1,17 +1,14 @@
-// Plays made-up streams through the sound chip, block by block, and compares every sample.
+// Plays made-up streams block by block, without a sound device, and compares every sample.
 #include "sounds/player.h"
 
 #include <algorithm>
 #include <array>
 #include <cstdlib>
-#include <memory>
 #include <string>
 #include <vector>
 
-#include "audio/requests.h"
+#include "audio/voices.h"
 #include "imamura/audio.h"
-#include "imamura/os.h"
-#include "imamura/time.h"
 #include "stream_builder.h"
 #include "test.h"
 
@@ -19,29 +16,28 @@ using namespace Imamura;
 
 typedef std::array<int, 2> Sides; // left and right
 
-constexpr std::size_t kFade = kSoundBlockLength; // a voice that starts gets louder for this long
-
-// The player and what is heard of it. The clock never moves, so nothing depends on time.
+// The player and what is heard of it.
 struct Session {
-    Session() { UseManualClock(); }
-
-    void Run(int blocks) {
-        for (int i = 0; i < blocks; i++) {
-            player->RunTurn();
-            short samples[kSoundBlockLength * 2];
-            Sound::MakeNextBlock(samples);
-            for (int j = 0; j < kSoundBlockLength; j++) {
-                heard.push_back({samples[j * 2], samples[j * 2 + 1]});
-            }
+    void Take() {
+        short samples[kSoundBlockLength * 2];
+        Sound::TakeBlock(samples);
+        for (int i = 0; i < kSoundBlockLength; i++) {
+            heard.push_back({samples[i * 2], samples[i * 2 + 1]});
         }
     }
-    void Play(const std::string& data) { CHECK(player->Play(MakeSource(data)) == ""); }
+    void Run(int blocks) {
+        for (int i = 0; i < blocks; i++) {
+            player.RunTurn();
+            Take();
+        }
+    }
+    void Play(const std::string& data) { CHECK(player.Play(MakeSource(data)) == ""); }
     bool IsSilent(std::size_t from) const {
         return std::all_of(heard.begin() + static_cast<std::ptrdiff_t>(from), heard.end(),
                            [](const Sides& sample) { return sample == Sides{0, 0}; });
     }
 
-    std::unique_ptr<Sounds::Player> player{(UseManualClock(), new Sounds::Player)};
+    Sounds::Player player;
     std::vector<Sides> heard;
 };
 
@@ -62,47 +58,26 @@ static std::vector<Sides> Expect(const MadeStream& made, unsigned block, std::si
     return sum;
 }
 
-static bool IsNear(const Sides& a, const Sides& b) {
-    // Two volumes of nearly 1 each take a little away, and this from every channel.
-    return std::abs(a[0] - b[0]) <= 6 && std::abs(a[1] - b[1]) <= 6;
+static int GetPart(int sample, std::size_t count) {
+    return sample * static_cast<int>(count) / kSoundBlockLength;
 }
 
-// Where in what was heard the samples begin. They have to be there from the end of the fade on, and to go on for as
-// long as there are any of both. A voice that starts plays two samples before the first of these.
-static std::size_t Find(const std::vector<Sides>& heard, const std::vector<Sides>& expected, std::size_t from = 0,
-                        int before = 2) {
-    for (std::size_t start = from; start + kFade + 300 < heard.size(); start++) {
-        std::size_t i = kFade;
-        while (i < kFade + 300 && IsNear(heard[start + i], expected[i])) {
-            i++;
-        }
-        if (i < kFade + 300) {
-            continue;
-        }
-        // While it fades in, the volume goes up by 409 of 65536 with every sample.
-        for (int j = 0; j < static_cast<int>(kFade); j++) {
-            const Sides& whole = expected[static_cast<std::size_t>(j)];
-            const int volume = j + before < static_cast<int>(kFade) ? (j + before) * 409 : 65536;
-            const Sides quiet = {static_cast<int>(static_cast<long long>(whole[0]) * volume / 65536),
-                                 static_cast<int>(static_cast<long long>(whole[1]) * volume / 65536)};
-            if (!IsNear(heard[start + static_cast<std::size_t>(j)], quiet)) {
-                std::fprintf(stderr, "sample %d of the fade is %d %d and not %d %d\n", j,
-                             heard[start + static_cast<std::size_t>(j)][0],
-                             heard[start + static_cast<std::size_t>(j)][1], quiet[0], quiet[1]);
+// From a place on, the samples are heard, and silence after their end. What was heard before gets quiet within a block.
+static void Compare(const std::vector<Sides>& heard, const std::vector<Sides>& expected, std::size_t from = 0) {
+    CHECK(heard.size() > from);
+    for (std::size_t i = 0; from + i < heard.size(); i++) {
+        for (std::size_t side = 0; side < 2; side++) {
+            int sample = i < expected.size() ? expected[i][side] : 0;
+            if (from > 0 && i < kSoundBlockLength) {
+                sample += GetPart(heard[from - 1][side], kSoundBlockLength - 1 - i);
+            }
+            if (std::abs(heard[from + i][side] - sample) > 1) {
+                std::fprintf(stderr, "sample %zu of side %zu is %d and not %d\n", i, side, heard[from + i][side],
+                             sample);
                 CHECK(false);
             }
         }
-        for (; i < expected.size() && start + i < heard.size(); i++) {
-            if (!IsNear(heard[start + i], expected[i])) {
-                std::fprintf(stderr, "sample %zu is %d %d and not %d %d\n", i, heard[start + i][0],
-                             heard[start + i][1], expected[i][0], expected[i][1]);
-                CHECK(false);
-            }
-        }
-        return start;
     }
-    std::fprintf(stderr, "it was not heard\n");
-    std::_Exit(1);
 }
 
 static void Reads() {
@@ -181,7 +156,7 @@ static void Damaged() {
     const std::string whole = MakeStream({});
     for (std::size_t size = 0; size < whole.size(); size++) {
         const std::string cut = whole.substr(0, size);
-        CHECK(session.player->Play(MakeSource(cut)) != "");
+        CHECK(session.player.Play(MakeSource(cut)) != "");
     }
     Assets::Stream stream;
     CHECK(Assets::ReadStream(MakeSource(whole), stream) == "");
@@ -190,7 +165,7 @@ static void Damaged() {
         for (const int change : {0x01, 0x80, 0xFF}) {
             std::string data = whole;
             data[i] = static_cast<char>(data[i] ^ change);
-            if (session.player->Play(MakeSource(data)) == "") {
+            if (session.player.Play(MakeSource(data)) == "") {
                 playedCount++;
                 session.Run(4);
             }
@@ -207,22 +182,22 @@ static void Plays() {
         const std::string data = MakeStream(made);
         Session session;
         session.Play(data);
-        CHECK(session.player->GetStream().GetChannelCount() == channels);
+        CHECK(session.player.GetStream().GetChannelCount() == channels);
         session.Run(5);
-        CHECK(!session.player->GetStatus().hasEnded && session.player->GetStatus().position > 0);
+        CHECK(!session.player.GetStatus().hasEnded && session.player.GetStatus().position > 0);
         session.Run(10);
         const std::vector<Sides> expected = Expect(made, 0, 100000);
         CHECK(expected.size() == made.length);
-        const std::size_t start = Find(session.heard, expected);
         // All of it, once, and then nothing
-        CHECK(session.heard.size() > start + made.length && session.IsSilent(start + made.length));
-        const Sounds::Player::Status status = session.player->GetStatus();
+        CHECK(session.heard.size() > made.length);
+        Compare(session.heard, expected);
+        const Sounds::Player::Status status = session.player.GetStatus();
         CHECK(status.hasEnded && !status.isBroken && status.position == made.length);
         CHECK(status.gaps == 0 && status.loops == 0 && status.buffers == 3);
     }
 }
 
-// Half as many samples a second take twice as long, with one more between every two.
+// Half as many samples a second take twice as long, with one more between every two, on a curve through four.
 static void Rates() {
     MadeStream made;
     made.rate = 32728 / 2;
@@ -230,15 +205,20 @@ static void Rates() {
     Session session;
     session.Play(data);
     session.Run(20);
+    std::vector<Sides> samples = Expect(made, 0, 100000);
+    samples.insert(samples.begin(), Sides{});
+    samples.resize(samples.size() + 2);
     std::vector<Sides> expected;
-    const std::vector<Sides> samples = Expect(made, 0, 100000);
-    for (std::size_t i = 0; i + 1 < samples.size(); i++) {
-        const Sides& next = samples[i + 1];
+    for (std::size_t i = 1; i + 2 < samples.size(); i++) {
         expected.push_back(samples[i]);
-        expected.push_back({(samples[i][0] + next[0]) / 2, (samples[i][1] + next[1]) / 2});
+        Sides& middle = expected.emplace_back();
+        for (std::size_t side = 0; side < 2; side++) {
+            middle[side] = (9 * (samples[i][side] + samples[i + 1][side]) - samples[i - 1][side] -
+                            samples[i + 2][side]) / 16;
+        }
     }
-    Find(session.heard, expected, 0, 4);
-    CHECK(session.player->GetStatus().hasEnded && session.player->GetStatus().position == made.length);
+    Compare(session.heard, expected);
+    CHECK(session.player.GetStatus().hasEnded && session.player.GetStatus().position == made.length);
 }
 
 static void Loops() {
@@ -251,13 +231,13 @@ static void Loops() {
         Session session;
         session.Play(data);
         session.Run(60);
-        Find(session.heard, Expect(made, 0, 60 * 160));
-        const Sounds::Player::Status status = session.player->GetStatus();
-        // The chip's last answer is from after 58 blocks.
+        Compare(session.heard, Expect(made, 0, 60 * 160));
+        const Sounds::Player::Status status = session.player.GetStatus();
+        // The last turn has seen what the 59 before it played.
         const unsigned again = made.length - loopBlock * 336;
-        const unsigned read = 58 * 160 - made.length;
+        const unsigned read = 59 * 160 - made.length;
         CHECK(!status.hasEnded && status.gaps == 0 && status.loops == static_cast<int>(read / again) + 1);
-//POS        CHECK(status.position == loopBlock * 336 + read % again);
+        CHECK(status.position == loopBlock * 336 + read % again);
         CHECK(status.buffers > status.loops);
     }
 }
@@ -269,34 +249,31 @@ static void Pauses() {
     Session session;
     session.Play(data);
     session.Run(10);
-    const std::vector<Sides> expected = Expect(made, 0, 100000);
-    const std::size_t start = Find(session.heard, expected);
-    session.player->SetPaused(true);
-    session.Run(1);
+    std::vector<Sides> expected = Expect(made, 0, 100000);
+    Compare(session.heard, expected);
+    session.player.SetPaused(true);
     const std::size_t pausedAt = session.heard.size();
-    session.Run(4);
-    // One block in which it gets quiet, then nothing
-    CHECK(!session.IsSilent(pausedAt) && session.IsSilent(pausedAt + 160));
-    for (std::size_t i = pausedAt; i < pausedAt + 160; i++) {
-        CHECK(std::abs(session.heard[i][0]) <= std::abs(expected[i - start][0]) + 6);
-    }
-    CHECK(session.player->GetStatus().isPaused && !session.player->GetStatus().hasEnded);
-    const unsigned position = session.player->GetStatus().position;
-    session.Run(5);
-    CHECK(session.player->GetStatus().position == position);
-    session.player->SetPaused(false);
     session.Run(10);
-    // It goes on with the very next sample.
-    const std::size_t gone = pausedAt + 160 - start;
-    const std::vector<Sides> rest(expected.begin() + static_cast<std::ptrdiff_t>(gone), expected.end());
-    Find(session.heard, rest, pausedAt, 0);
-    CHECK(!session.player->GetStatus().isPaused);
+    // It gets quiet and stays where it is.
+    Compare(session.heard, {}, pausedAt);
+    CHECK(session.player.GetStatus().isPaused && !session.player.GetStatus().hasEnded);
+    CHECK(session.player.GetStatus().position == pausedAt);
+    session.player.SetPaused(false);
+    const std::size_t resumedAt = session.heard.size();
+    session.Run(10);
+    // It goes on with the very next sample, and gets louder within a block.
+    expected.erase(expected.begin(), expected.begin() + static_cast<std::ptrdiff_t>(pausedAt));
+    for (std::size_t i = 0; i < kSoundBlockLength; i++) {
+        expected[i] = {GetPart(expected[i][0], i + 1), GetPart(expected[i][1], i + 1)};
+    }
+    Compare(session.heard, expected, resumedAt);
+    CHECK(!session.player.GetStatus().isPaused);
     // Pressed twice, while it gets quiet
-    session.player->SetPaused(true);
+    session.player.SetPaused(true);
     session.Run(1);
-    session.player->SetPaused(false);
+    session.player.SetPaused(false);
     session.Run(8);
-    CHECK(session.player->GetStatus().position > position + 15 * 160 && session.player->GetStatus().gaps == 0);
+    CHECK(session.player.GetStatus().position == 27 * 160 && session.player.GetStatus().gaps == 0);
     CHECK(!session.IsSilent(session.heard.size() - 160));
 }
 
@@ -307,44 +284,44 @@ static void Jumps() {
     made.loopBlock = 4;
     const std::string data = MakeStream(made);
     Session session;
-    session.player->GoTo(5); // nothing is there to go to
+    session.player.GoTo(5); // nothing is there to go to
     session.Run(2);
     session.Play(data);
-    session.player->GoTo(336 * 18 + 100); // before it has begun
-    CHECK(session.player->GetStatus().position == 336 * 18);
+    session.player.GoTo(336 * 18 + 100); // before it has begun
+    CHECK(session.player.GetStatus().position == 336 * 18);
     session.Run(12);
     // From the start of the block, and then round the loop
-    Find(session.heard, Expect(made, 18, 100000 / 10));
-    CHECK(session.player->GetStatus().loops == 1);
+    Compare(session.heard, Expect(made, 18, 10000), 2 * 160);
+    CHECK(session.player.GetStatus().loops == 1);
     const std::size_t jumpedAt = session.heard.size();
-    session.player->GoTo(336 * 7);
-    CHECK(session.player->GetStatus().position == 336 * 7);
+    session.player.GoTo(336 * 7);
+    CHECK(session.player.GetStatus().position == 336 * 7);
     session.Run(12);
-    Find(session.heard, Expect(made, 7, 10000), jumpedAt);
-    CHECK(session.player->GetStatus().loops == 0);
+    Compare(session.heard, Expect(made, 7, 10000), jumpedAt);
+    CHECK(session.player.GetStatus().loops == 0);
     // While it is paused, it stays so.
-    session.player->SetPaused(true);
-    session.player->GoTo(0xFFFFFFFF);
+    session.player.SetPaused(true);
+    session.player.GoTo(0xFFFFFFFF);
     session.Run(4);
-    CHECK(session.IsSilent(session.heard.size() - 160) && session.player->GetStatus().position == 336 * 19);
+    CHECK(session.IsSilent(session.heard.size() - 160) && session.player.GetStatus().position == 336 * 19);
     const std::size_t resumedAt = session.heard.size();
-    session.player->SetPaused(false);
+    session.player.SetPaused(false);
     session.Run(8);
-    Find(session.heard, Expect(made, 19, 10000), resumedAt);
+    // Nothing of it was heard yet, so it does not have to get louder.
+    Compare(session.heard, Expect(made, 19, 10000), resumedAt);
 
     // After the end
     MadeStream other;
     const std::string ends = MakeStream(other);
     session.Play(ends);
     session.Run(20);
-    CHECK(session.player->GetStatus().hasEnded);
+    CHECK(session.player.GetStatus().hasEnded);
     const std::size_t againAt = session.heard.size();
-    session.player->GoTo(0);
-    CHECK(!session.player->GetStatus().hasEnded);
+    session.player.GoTo(0);
+    CHECK(!session.player.GetStatus().hasEnded);
     session.Run(20);
-    // A voice that has ended by itself keeps its volume, so this does not fade in.
-    Find(session.heard, Expect(other, 0, 10000), againAt, 160);
-    CHECK(session.player->GetStatus().hasEnded && session.player->GetStatus().gaps == 0);
+    Compare(session.heard, Expect(other, 0, 10000), againAt);
+    CHECK(session.player.GetStatus().hasEnded && session.player.GetStatus().gaps == 0);
 }
 
 static void Switches() {
@@ -360,12 +337,12 @@ static void Switches() {
     for (const std::size_t i : {0, 1, 2}) {
         const std::size_t startedAt = session.heard.size();
         session.Play(data[i]);
-        CHECK(session.player->GetStream().GetChannelCount() == made[i].channels);
-        CHECK(session.player->GetStatus().position == 0);
+        CHECK(session.player.GetStream().GetChannelCount() == made[i].channels);
+        CHECK(session.player.GetStatus().position == 0);
         session.Run(12);
-        Find(session.heard, Expect(made[i], 0, 100000), startedAt);
+        Compare(session.heard, Expect(made[i], 0, 100000), startedAt);
     }
-    // One after the other, before the chip has answered: only the last is left.
+    // Each takes the place of the one before, even if nothing of that was heard.
     session.Play(data[0]);
     session.Run(1);
     session.Play(data[1]);
@@ -376,12 +353,12 @@ static void Switches() {
     session.Play(data[3]);
     const std::size_t startedAt = session.heard.size();
     session.Run(12);
-    Find(session.heard, Expect(made[3], 0, 100000), startedAt);
+    Compare(session.heard, Expect(made[3], 0, 100000), startedAt);
     // One that is refused changes nothing.
     const std::string nothing = "nothing";
-    CHECK(session.player->Play(MakeSource(nothing)) != "");
+    CHECK(session.player.Play(MakeSource(nothing)) != "");
     session.Run(1);
-    CHECK(session.player->GetStatus().position > 0 && !session.IsSilent(session.heard.size() - 160));
+    CHECK(session.player.GetStatus().position > 0 && !session.IsSilent(session.heard.size() - 160));
 }
 
 // What is left of a file that becomes shorter is played to its end.
@@ -394,22 +371,21 @@ static void Shortened() {
     session.Run(4);
     data.resize(data.size() - 192 * 2 * 22); // 8 blocks are left
     session.Run(30);
-    const Sounds::Player::Status status = session.player->GetStatus();
+    const Sounds::Player::Status status = session.player.GetStatus();
     CHECK(status.isBroken && status.hasEnded && status.gaps == 0);
-    const std::vector<Sides> expected = Expect(made, 0, 336 * 8);
-    CHECK(session.IsSilent(Find(session.heard, expected) + 336 * 8));
+    Compare(session.heard, Expect(made, 0, 336 * 8));
     // Nothing is left of it.
     data.clear();
-    session.player->GoTo(0);
+    session.player.GoTo(0);
     session.Run(4);
-    CHECK(session.player->GetStatus().isBroken && session.player->GetStatus().hasEnded);
+    CHECK(session.player.GetStatus().isBroken && session.player.GetStatus().hasEnded);
     const std::string other = MakeStream({});
     session.Play(other);
     session.Run(5);
-    CHECK(!session.player->GetStatus().isBroken && !session.IsSilent(session.heard.size() - 160));
+    CHECK(!session.player.GetStatus().isBroken && !session.IsSilent(session.heard.size() - 160));
 }
 
-// Blocks shorter than what the chip makes at once run out of the queue. It says so and goes on.
+// Five blocks of 28 samples are shorter than what is heard in a turn. The player says so and goes on.
 static void Gaps() {
     MadeStream made;
     made.blockGroups = 2;
@@ -417,64 +393,57 @@ static void Gaps() {
     const std::string data = MakeStream(made);
     Session session;
     session.Play(data);
-    session.Run(60);
-    const Sounds::Player::Status status = session.player->GetStatus();
-    CHECK(status.gaps > 1 && status.hasEnded && status.position == made.length);
-    CHECK(status.buffers == 39 - status.gaps); // the first after a gap is a new start
+    session.Run(10);
+    std::vector<Sides> expected = Expect(made, 0, 100000);
+    for (std::size_t start = 140; start < expected.size(); start += 160) {
+        expected.insert(expected.begin() + static_cast<std::ptrdiff_t>(start), 20, Sides{});
+    }
+    Compare(session.heard, expected);
+    const Sounds::Player::Status status = session.player.GetStatus();
+    CHECK(status.gaps == 7 && status.hasEnded && status.position == made.length && status.buffers == 39);
 }
 
-// A program that is late: the chip has made a block more by the time the turn is over, and has signalled it. libimamura
-// takes that signal back, or a turn would come before the chip has read what the last one wrote.
-static void LateTurns(void* argument) {
-    Session& session = *static_cast<Session*>(argument);
+// The device needs two blocks for each turn of the program. The voices make the second one by themselves. A turn sees
+// where they were after the first one of the turn before.
+static void Late() {
     MadeStream made;
-    made.length = 336 * 60;
+    made.length = 336 * 80;
     const std::string data = MakeStream(made);
-    const auto run = [&](int blocks) {
-        for (int i = 0; i < blocks; i++) {
-            short samples[kSoundBlockLength * 2];
-            Sound::MakeNextBlock(samples);
-            CHECK(Wait(session.player->GetEvent(), 0) == kSignalled);
-            Sound::MakeNextBlock(samples);
-            session.player->RunTurn();
-            CHECK(Wait(session.player->GetEvent(), 0) == kTimedOut);
-        }
-    };
+    Session session;
     session.Play(data);
-    run(8);
-    for (const unsigned block : {20u, 40u, 5u, 30u}) {
-        session.player->GoTo(336 * block);
-        run(6);
-        session.Run(25); // begins with a turn too many, after which the chip's answers are one turn old
-        CHECK(!session.IsSilent(session.heard.size() - 160));
-        const Sounds::Player::Status status = session.player->GetStatus();
-        CHECK(status.gaps == 0 && status.position > 336 * block && status.position < 336 * (block + 18));
+    for (const unsigned block : {0u, 20u, 40u, 5u, 30u}) {
+        session.player.GoTo(336 * block);
+        const std::size_t startedAt = session.heard.size();
+        for (int i = 0; i < 25; i++) {
+            session.player.RunTurn();
+            session.Take();
+            session.Take();
+        }
+        Compare(session.heard, Expect(made, block, 100000), startedAt);
+        CHECK(session.player.GetStatus().gaps == 0 && session.player.GetStatus().position == 336 * block + 47 * 160);
     }
 }
 
-static void Late() {
-    Session session;
-    CHECK(RunProgram(LateTurns, &session, 30, [] {}) == 0);
-}
-
-// Two turns before the chip has seen the first: what it says in the second is about the stream before.
+// The program is five blocks ahead of the device, which changes nothing about what is heard.
 static void Early() {
     MadeStream made;
     made.length = 336 * 30;
     const std::string data = MakeStream(made);
     Session session;
     session.Play(data);
-    session.Run(9);
     for (const unsigned block : {0u, 11u}) {
-        session.player->GoTo(336 * block);
-        session.Run(1); // in which the one before gets quiet
+        session.player.GoTo(336 * block);
         const std::size_t startedAt = session.heard.size();
-        session.player->RunTurn();
-        session.Run(12);
-        Find(session.heard, Expect(made, block, 100000), startedAt);
-        const Sounds::Player::Status status = session.player->GetStatus();
-        // It gets no further than one that is a turn behind.
-        CHECK(status.gaps == 0 && status.position == 336 * block + 9 * 160);
+        for (int i = 0; i < 4; i++) {
+            for (int turn = 0; turn < 5; turn++) {
+                session.player.RunTurn();
+            }
+            for (int turn = 0; turn < 5; turn++) {
+                session.Take();
+            }
+        }
+        Compare(session.heard, Expect(made, block, 100000), startedAt);
+        CHECK(session.player.GetStatus().gaps == 0 && session.player.GetStatus().position == 336 * block + 19 * 160);
     }
 }
 
