@@ -17,10 +17,10 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 00108518,input,ResetMotion,,mm3d-decomp docs/motion.md,,,
 001087b8,system,,"0, for success: nothing sends the messages it would wait for",the function's code,,,
 0010894c,os,,nothing: the C++ library's heap is the computer's,the function's code,,,
-0010edd8,graphics,,,,,,
-0010eea0,graphics,,,,,,
-0010f000,graphics,,,,,,
-0010f0c8,graphics,,,,,,
+0010edd8,graphics,,,,,,mm3d-decomp
+0010eea0,graphics,,,,,,mm3d-decomp
+0010f000,graphics,,,,,,mm3d-decomp
+0010f0c8,graphics,,,,,,mm3d-decomp
 0010f5d0,os,,"nothing: only the code before main asks, and the port does not run that",the function's code,,,
 0010fde0,os,GetThreadNumber,,3dbrew SVC,,,
 0010fdf8,os,,"0, for success, and no address: only the code before main asks, and the port does not run that",the function's code and libctru svc.h,,,
@@ -34,22 +34,22 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 00114870,input,ResetMotion,,mm3d-decomp docs/motion.md,,,
 00114b20,input,ApplyDeadZone,,the function's code,sets where the Circle Pad's dead zone starts and ends,,
 00114b88,system,,"0, for success: there are no services",the function's code,,,
-00114ff0,graphics,,,,,,
+00114ff0,graphics,,,,,,mm3d-decomp
 00115420,system,,"0, for success: no other program was started","the function's code and Azahar, for what it asks",,,
-001175e8,graphics,,,,,,
-00117a04,graphics,,,,,,
-00117ac0,graphics,,,,,,
-00117bd8,graphics,,,,,,
-00117cf8,graphics,,,,,,
-00117e70,graphics,,,,,,
-0011990c,graphics,,,,,,
-0011add0,graphics,,,,,,
-0011ae00,graphics,,,,,,
-0011b02c,graphics,,,,,,
-0011b050,graphics,,,,,,
-0011b184,graphics,,,,,,
-0011be28,graphics,,,,,,
-0011be70,graphics,,,,,,
+001175e8,graphics,,,,,,mm3d-decomp
+00117a04,graphics,,,,,,mm3d-decomp
+00117ac0,graphics,,,,,,mm3d-decomp
+00117bd8,graphics,,,,,,mm3d-decomp
+00117cf8,graphics,,,,,,mm3d-decomp
+00117e70,graphics,,,,,,mm3d-decomp
+0011990c,graphics,,,,,,mm3d-decomp
+0011add0,graphics,,,,,,mm3d-decomp
+0011ae00,graphics,,,,,,mm3d-decomp
+0011b02c,graphics,,,,,,mm3d-decomp
+0011b050,graphics,,,,,,mm3d-decomp
+0011b184,graphics,,,,,,mm3d-decomp
+0011be28,graphics,,,,,,mm3d-decomp
+0011be70,graphics,,,,,,mm3d-decomp
 0011d8a4,os,CopyHandle,,3dbrew SVC,,,
 00120e74,file,IsMounted,,the function's code,,,
 00120fd0,file,OpenFile,,the function's code,,,
@@ -75,28 +75,28 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 001246b8,system,,"0, from its own code: nothing sets what it reads",the function's code,,,
 001246d8,system,,"0, for success: there is no HOME Menu to tell",the function's code,,,
 00124784,system,,nothing: the game has the screens from the start,the function's code,takes the screens over when the game starts,,
-001285a4,graphics,,,,,,
-001286f0,graphics,,,,,,
-001287ec,graphics,,,,,,
-00128ad0,graphics,,,,,,
-00128b94,graphics,,,,,,
-00128dcc,graphics,,,,,,
-00129004,graphics,,,,,,
-00129154,graphics,,,,,,
-00129288,graphics,,,,,,
-00129390,graphics,,,,,,
-0012947c,graphics,,,,,,
-001294b8,graphics,,,,,,
-0012961c,graphics,,,,,,
-001297d8,graphics,,,,,,
-00129910,graphics,,,,,,
-001299a4,graphics,,,,,,
-001299ec,graphics,,,,,,
-00129a04,graphics,,,,,,
-00129a44,graphics,,,,,,
-00129ad0,graphics,,,,,,
-00129b78,graphics,,,,,,
-00129cc8,graphics,,,,,,
+001285a4,graphics,,,,,,mm3d-decomp
+001286f0,graphics,,,,,,mm3d-decomp
+001287ec,graphics,,,,,,mm3d-decomp
+00128ad0,graphics,,,,,,mm3d-decomp
+00128b94,graphics,,,,,,mm3d-decomp
+00128dcc,graphics,,,,,,mm3d-decomp
+00129004,graphics,,,,,,mm3d-decomp
+00129154,graphics,,,,,,mm3d-decomp
+00129288,graphics,,,,,,mm3d-decomp
+00129390,graphics,,,,,,mm3d-decomp
+0012947c,graphics,,,,,,mm3d-decomp
+001294b8,graphics,,,,,,mm3d-decomp
+0012961c,graphics,,,,,,mm3d-decomp
+001297d8,graphics,,,,,,mm3d-decomp
+00129910,graphics,,,,,,mm3d-decomp
+001299a4,graphics,,,,,,mm3d-decomp
+001299ec,graphics,,,,,,mm3d-decomp
+00129a04,graphics,,,,,,mm3d-decomp
+00129a44,graphics,,,,,,mm3d-decomp
+00129ad0,graphics,,,,,,mm3d-decomp
+00129b78,graphics,,,,,,mm3d-decomp
+00129cc8,graphics,,,,,,mm3d-decomp
 00129fd4,file,IsMounted,,the function's code,,,
 0012d1f0,file,,,,,,mm3d-decomp
 0012d64c,os,,nothing: only a 3DS for developers imitates a slow card,the function's code,,,
@@ -118,18 +118,18 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 0012fe90,system,,nothing: the 3DS is never closed,the function's code and libctru apt.h,lets the 3DS sleep if it is closed,,
 001302ec,system,,"0, for success: the game always has the screens",the function's code and libctru apt.h,,,
 001303c0,system,,"0, from its own code: only the function for sleep asks, which nothing calls",the function's code,,,
-001366cc,graphics,,,,,,
-001367ac,graphics,,,,,,
-00136868,graphics,,,,,,
-001368b4,graphics,,,,,,
-00136954,graphics,,,,,,
-001369f4,graphics,,,,,,
-00136b5c,graphics,,,,,,
-00136bec,graphics,,,,,,
-00136c28,graphics,,,,,,
-00136e00,graphics,,,,,,
-00136e30,graphics,,,,,,
-0013735c,graphics,,,,,,
+001366cc,graphics,,,,,,mm3d-decomp
+001367ac,graphics,,,,,,mm3d-decomp
+00136868,graphics,,,,,,mm3d-decomp
+001368b4,graphics,,,,,,mm3d-decomp
+00136954,graphics,,,,,,mm3d-decomp
+001369f4,graphics,,,,,,mm3d-decomp
+00136b5c,graphics,,,,,,mm3d-decomp
+00136bec,graphics,,,,,,mm3d-decomp
+00136c28,graphics,,,,,,mm3d-decomp
+00136e00,graphics,,,,,,mm3d-decomp
+00136e30,graphics,,,,,,mm3d-decomp
+0013735c,graphics,,,,,,mm3d-decomp
 00137634,video,WaitForNextFrame,,mm3d-decomp docs/sdk.md,,,
 0013c120,file,,,,,,mm3d-decomp
 0013c20c,file,UnmountFolder,,the function's code,,,
@@ -145,7 +145,7 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 0013d408,audio,,,,,,mm3d-decomp
 0013d418,movie,,,,,,
 0013d454,movie,,,,,,
-0013ecec,graphics,,,,,,
+0013ecec,graphics,,,,,,mm3d-decomp
 0013f39c,system,,"its own code sets a variable, and nothing looks at it",the function's code,,,
 0013f3fc,system,,true: the game is an application,the function's code and libctru apt.h,,,
 0013f438,system,,"0, from its own code: nothing sets what it reads",the function's code,,,
@@ -154,19 +154,19 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 0013f74c,system,,nothing: there is no HOME Menu to send a request to,the function's code,,,
 00140600,os,,"its own code, which needs nothing of the 3DS",the function's code,,,
 00140804,os,LeaveLock,,the function's code,,,
-00146f14,graphics,,,,,,
-00147750,graphics,,,,,,
-001478b0,graphics,,,,,,
-00147a70,graphics,,,,,,
-00147fc8,graphics,,,,,,
-001480f8,graphics,,,,,,
-00148234,graphics,,,,,,
-00148298,graphics,,,,,,
-001484b8,graphics,,,,,,
-0014867c,graphics,,,,,,
-001486e4,graphics,,,,,,
-0014887c,graphics,,,,,,
-00148a14,graphics,,,,,,
+00146f14,graphics,,,,,,mm3d-decomp
+00147750,graphics,,,,,,mm3d-decomp
+001478b0,graphics,,,,,,mm3d-decomp
+00147a70,graphics,,,,,,mm3d-decomp
+00147fc8,graphics,,,,,,mm3d-decomp
+001480f8,graphics,,,,,,mm3d-decomp
+00148234,graphics,,,,,,mm3d-decomp
+00148298,graphics,,,,,,mm3d-decomp
+001484b8,graphics,,,,,,mm3d-decomp
+0014867c,graphics,,,,,,mm3d-decomp
+001486e4,graphics,,,,,,mm3d-decomp
+0014887c,graphics,,,,,,mm3d-decomp
+00148a14,graphics,,,,,,mm3d-decomp
 0014c210,os,StopWithReport,,3dbrew SVC,,,
 001514d0,file,,,,,,mm3d-decomp
 001517c0,os,TryWaitLightEvent,,mm3d-decomp docs/sdk.md,,,
@@ -176,13 +176,13 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 00151f5c,audio,,,,,,mm3d-decomp
 0015209c,system,,"0, for success: there are no services",the function's code and libctru srv.h,,,
 00154020,video,SetScreensBlack,,mm3d-decomp docs/sdk.md,,,
-00154264,graphics,,,,,,
+00154264,graphics,,,,,,mm3d-decomp
 00154270,system,,false: the game is an application,the function's code and libctru apt.h,,,
 001547e0,system,,"0, for success: there is no other program to send to",the function's code,,,
 001549d4,system,,"0, for success, and false: no other program runs",the function's code and libctru apt.h,,,
 0015af6c,os,,"a place for each thread, which holds 0 at first",the function's code,,,
-0015b4c4,graphics,,,,,,
-0015bab8,graphics,,,,,,
+0015b4c4,graphics,,,,,,mm3d-decomp
+0015bab8,graphics,,,,,,mm3d-decomp
 0015cc28,os,TryTake,,mm3d-decomp docs/sdk.md,,,
 0015ccb4,os,Take,,mm3d-decomp docs/sdk.md,,the game's queue holds 32-bit entries and its size depends on the size of a pointer,
 00161fa4,input,,the error for no connection: there is no Circle Pad Pro,the function's code,closes the connection to the Circle Pad Pro,,
@@ -216,8 +216,8 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 001637f4,movie,,,,,,
 00163810,movie,,,,,,
 00165028,unassigned,,,,,,
-0016af44,graphics,,,,,,
-0016b8bc,graphics,,,,,,
+0016af44,graphics,,,,,,mm3d-decomp
+0016b8bc,graphics,,,,,,mm3d-decomp
 0016bc0c,os,TryPut,,mm3d-decomp docs/sdk.md,,the game's queue holds 32-bit entries and its size depends on the size of a pointer,
 0017a7f8,os,InitLightEvent,,mm3d-decomp docs/sdk.md,,,
 0017a82c,os,WaitLightEvent,,mm3d-decomp docs/sdk.md,,,
@@ -236,7 +236,7 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 00193954,system,,"0, for success: there are no services",the function's code and libctru srv.h,,,
 0019410c,os,,"its own code, which needs nothing of the 3DS",the function's code,,,
 001b4448,audio,DSP_FlushDataCache,,libctru,,it takes the session that 0x13C860 keeps,
-001bde88,graphics,,,,,,
+001bde88,graphics,,,,,,mm3d-decomp
 001bed60,os,NewEvent,,3dbrew SVC,,,
 001c1254,os,,nothing: no memory is shared with another program,the function's code,,,
 001c12b0,audio,,,,,,mm3d-decomp
@@ -280,6 +280,6 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 005d07fc,system,,"0, for success: there is nothing to load",the function's code,,,
 005d0b24,system,,"0, for success: there is nothing to prepare",the function's code,,,
 0060af8c,file,,,,,,mm3d-decomp
-0061bb88,graphics,,,,,,
-0061bd64,graphics,,,,,,
-0061bee8,graphics,,,,,,
+0061bb88,graphics,,,,,,mm3d-decomp
+0061bd64,graphics,,,,,,mm3d-decomp
+0061bee8,graphics,,,,,,mm3d-decomp

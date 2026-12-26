@@ -1,6 +1,6 @@
 # The game's graphics
 
-How the game draws on the 3DS, and a design for drawing the same on other systems, first on macOS. The counts are of the
+How the game draws on the 3DS, and how libimamura draws the same on other systems, first on macOS. The counts are of the
 USA 1.1 version. "The parts" says what of it exists.
 
 ## In short
@@ -10,7 +10,8 @@ USA 1.1 version. "The parts" says what of it exists.
 - The chip has no fragment programs. How a pixel gets its colour is set by registers, and the models use 1,190 different
   settings of its colour stages.
 - There are only seven shader programs, and the game loads five of them.
-- The design translates the lists, because that is the one place where everything the game draws passes.
+- libimamura translates the lists, because that is the one place where everything the game draws passes. It answers the
+  requests of the graphics service. The graphics library itself is to come from mm3d-decomp.
 - Shader programs are translated when the port starts, on the player's machine, from the player's copy.
 
 ## How the game draws
@@ -211,11 +212,50 @@ keep the address of the depth that was used last, and every test that needs it i
 | Later: more resolution | yes | yes | yes |
 | Later: wide screen, more frames a second | needs help from the game's code | easier | easier |
 
-**The port translates the lists.** Replacing the library's 78 functions alone would not do: the models
-don't use them to draw. Replacing the model code means writing 51 KB of code again before the first model is right.
+**The port translates the lists.** Replacing the library's functions alone would not do: the models don't use them to
+draw. Replacing the model code means writing 51 KB of code again before the first model is right.
 
 New code at a higher level stays possible later, one thing at a time, for what a list can't express, such as a wider
 view.
+
+## Where libimamura takes over
+
+| Layer | Whose code | Size | Where it comes from |
+|---|---|---:|---|
+| Models, materials, layouts, passes | the game's | see below | mm3d-decomp |
+| The graphics library: shaders, textures, state, the lists and their work | Nintendo's | 140 functions, 85,436 bytes | mm3d-decomp |
+| The service layer: requests, shared memory, the thread for interrupts | Nintendo's | 54 functions, 4,928 bytes | mm3d-decomp, down to the functions that send one request each |
+| The graphics service, the chip and the screens | the 3DS's | | libimamura |
+
+- **Not higher:** the game writes commands through the library's own pointer and works on its records, and 53 of its
+  functions call the library directly. Another library would have to keep all of that the same.
+- **Not lower:** the system call that carries every message can't be used, because a message holds addresses in 32 bits.
+
+The game calls 78 functions of the two Nintendo layers. The table in `src/bindings/functions.csv` marks 76 of them as
+mm3d-decomp's. The other two are still answered in their place, `0x137634` and `0x154020`. The first is not the same
+there: the game's own code waits until counters change that the refreshes raise, and the answer waits for the next frame.
+
+### What passes there
+
+| What | Where it is |
+|---|---|
+| Fifteen requests: the connection, registering for interrupts, the right to use the chip, starting work, registers, changed memory, black screens, what the screens show, and three with nothing to do | `imamura/graphics_requests.h` |
+| Shared memory of 4,096 bytes: a queue of interrupts, new pictures for the screens, a queue of work | `imamura/graphics_queues.h` |
+| Seven interrupts: five kinds for finished work, and a refresh of each screen | the same |
+| Addresses of 32 bits, for the memory both sides use | `imamura/memory.h` |
+
+- **Work.** The program puts an item into the queue and sends a request only when the queue was empty. The library does
+  the item and sends its interrupt, on which the program's own thread puts in the next one. An item counts as finished
+  when all it needs has been taken from the memory. The graphics card may still be drawing then, and the program can't
+  tell.
+- **A fill of two areas** sends one interrupt, for the first. The graphics library, libctru and Azahar agree on that.
+- **Swapping the screens** sends no request. The program leaves the address of the new picture in the shared memory, and
+  the next refresh takes it.
+- **Refreshes** come 59.83 times a second on a thread of their own. A monitor with 60 shows one picture twice about
+  every six seconds.
+- **The registers of the screens and the chip** keep what is written, and nothing follows from it.
+
+None of this has run with the game's own library yet, because it is not matched.
 
 ## The parts
 
@@ -224,11 +264,11 @@ All of them belong in libimamura, because they are about the 3DS and not about t
 | Part | What it does | Exists |
 |---|---|---|
 | Graphics memory | One block that stands for the two areas above. An address in it has a physical address of 32 bits and the other way round, so the lists stay as they are on 64-bit | yes |
-| List writer | The library's 78 functions. They write the same commands into the same list, so the order between them and the game's own is kept | no |
+| Requests | What a program asks of the graphics service, the memory it shares with it, the work and the interrupts | yes |
 | List reader | Follows a list and its jumps, keeps the registers, and gives a description of each draw. It checks every address and number | yes |
 | Vertex programs | Reads a `DVLB` and decodes its instructions. Writing them for a graphics card is a part of its own, one for each language | yes, for Metal |
 | Pixel program | One program for all materials. It gets the stages, the lighting and the fog as data | yes, without shadows and a few settings that no model uses |
-| Drawing | Pipelines, buffers and textures of SDL's GPU API, copies of pictures, the display transfers and the window | yes, but the window shows pictures that were read back |
+| Drawing | Pipelines, buffers and textures of SDL's GPU API, copies of pictures, the display transfers and the window | yes |
 
 - **One pixel program, not 1,421.** Making a program while the game runs stops the picture for a moment. With one, only
   the 47 fixed settings and the programs for vertices make different pipelines. Special versions for common materials
@@ -249,7 +289,10 @@ All of them belong in libimamura, because they are about the 3DS and not about t
   texture has it.
 - **A picture without depth** is told by its draws: nothing they do needs the depth, and there is no depth of their
   picture's size at the address in the register.
-- **The window** draws with SDL's simpler renderer now. It has to use the GPU API for both screens instead.
+- **The window** is drawn by the graphics card where the card draws the pictures too. A finished picture for a screen
+  stays on the card, under the address it was made for, and goes from there to the window. It is only written to the
+  memory when something reads it there, and the memory counts once the program has changed it. Without a card, or when no
+  program of the port opens one, SDL's simpler renderer draws the window from pixels.
 - **What is missing is named.** A draw that needs something that does not exist, such as shadows, is left out, and the
   library says what it needed. It is not drawn wrongly. That includes textures that would show a drawn picture in
   another format or width or with smaller sizes, or that show depth, and draws that read the picture they go to.
@@ -370,17 +413,19 @@ matched.
 
 | Area, most important first | Functions | Bytes | Matched bytes |
 |---|---:|---:|---:|
-| Model and material classes, `0x5E0000`-`0x5ECF00` | 270 | 51,436 | 6.3% |
-| The frame and the passes of the screens | 14 | 9,720 | 0% |
-| Writing commands, `0x1565AC`-`0x157900` and `0x16756C`-`0x168000` | 49 | 7,744 | 5.5% |
-| A material's fields and lights, `0x60AF00`-`0x611000` | 218 | 25,108 | 13.7% |
+| Model and material classes, `0x5E0000`-`0x5ECF00` | 270 | 51,436 | 9.3% |
+| The graphics library | 140 | 85,436 | 2.6% |
+| The frame and the passes of the screens | 14 | 9,720 | 0.8% |
+| Writing commands, `0x1565AC`-`0x157900` and `0x16756C`-`0x168000` | 51 | 7,744 | 6.9% |
+| The service layer | 54 | 4,928 | 4.4% |
+| A material's fields and lights, `0x60AF00`-`0x611000` | 218 | 25,108 | 16.4% |
 | Start: screens, buffers and shaders | 14 | 8,600 | 0% |
-| Layouts and text, from `LayoutDrawManager_DrawQueue` (`0x1267E8`) | 65 | 11,770 | 7.1% |
+| Layouts and text, from `LayoutDrawManager_DrawQueue` (`0x1267E8`) | 67 | 11,974 | 7.2% |
 
+- The matched bytes are those of mm3d-decomp `a7045cd`. The sizes come from following direct calls.
 - The areas given by addresses can include functions that have nothing to do with graphics.
-- `Graph_DrawFrame` reaches 539 functions by direct calls, 76,102 bytes, and 12.5% of those bytes are matched. Most of
-  the model classes are not among them, because they are called through pointers.
-- **The graphics library needs no matching.** It is 165 functions and 86,968 bytes, and libimamura takes its place.
+- `Graph_DrawFrame` reaches 605 functions by direct calls, 82,936 bytes, without the two Nintendo layers. 14.6% of those
+  bytes are matched. Most of the model classes are not among them, because they are called through pointers.
 - `Play_Draw`, `Player_Draw` (`0x1F8E28`), the effects and the vertex blend at `0x1971E0` decide what is drawn
   in each scene.
 
@@ -388,18 +433,21 @@ matched.
 
 These are on top of the cases in [64bit_layouts.md](64bit_layouts.md):
 
-- `0x13EF14` takes an address of 32 bits, and knows only the 3DS's two areas. The port's own version has to use the
-  graphics memory.
-- `0x14867C` returns the start of video memory as a fixed number.
-- `GxCmdlist` and `GxRequest` keep addresses in 32 bits. The library's functions are the ones that use them, so the
-  port can keep its own.
+- What the chip and its service read keeps addresses of 32 bits: commands, `GxRequest`, the work and the pictures in the
+  shared memory. A pointer first has to be turned into the program's address, with `GetProgramAddress`.
+- `0x13EF14` makes the chip's address of that one, for the commands, by adding a number. It works as it is once it gets
+  the program's address.
+- `0x14867C` returns the start of video memory as a fixed number, which has to become a pointer, with `GetProgramMemory`.
+
+[decomp_changes.md](decomp_changes.md) lists what mm3d-decomp has to change for that.
 
 ## Sources
 
 | What | Source |
 |---|---|
 | Registers and their names | libctru (`registers.h`, `enums.h`); Azahar (`regs_*.h`) for behaviour |
-| Requests, the frame, the two lists | mm3d-decomp (`docs/frame.md`, `include/z3Dgfx.h`) |
+| The work in a list, the frame, the two lists | mm3d-decomp (`docs/frame.md`, `include/z3Dgfx.h`) |
+| The requests, the shared memory and the interrupts | libctru (`gspgpu.h`, `gspgpu.c`, `gx.c`), Azahar for behaviour, and the game's code |
 | Shader files | libctru (`shbin.h`, `shbin.c`) |
 | How an instruction is encoded | [nihstro](https://github.com/neobrain/nihstro) |
 | What an instruction does | nihstro; Azahar for its edges, such as 0 times infinity |

@@ -1,7 +1,8 @@
 # Changes mm3d-decomp needs for a 64-bit system
 
 These changes to mm3d-decomp's source remove the cases in [64bit_layouts.md](64bit_layouts.md), under the same numbers.
-None of them is made here: `mm3d-decomp/` is a submodule and is never changed in this repository.
+Cases 8 and 9 are what the graphics and sound chips and shared memory need, and are described here alone. None of the
+changes is made here: `mm3d-decomp/` is a submodule and is never changed in this repository.
 
 **Every change marked "same bytes" was compiled with the compilers of the original,** armcc 5.04 build 82, or 4.1 build
 1049 for `src/sdk/`, with mm3d-decomp's own options. The 95 files the changes touch or could affect, and a sample of 30
@@ -149,3 +150,47 @@ copy the argument and call the entry; the 3DS's stack is not needed.
 
 `include/unk_17f1f4.h` still declares that class as `char unk_000[0x59C]`, so its size does not grow until the pointers
 in it are named. `z_en_guard_nuts.h` keeps one as `char[0x59C]` and should use the class.
+
+## 8. Addresses the graphics and sound chips read
+
+The chips and the graphics service read addresses of 32 bits from memory, and those stay that way. A pointer has to be
+turned into one where it is stored, and back where it is read. That takes two conversions in `include/types.h`:
+
+```cpp
+#ifdef __ARMCC_VERSION
+#define TO_ADDRESS(pointer) ((u32)(pointer))
+#define FROM_ADDRESS(address) ((void*)(address))
+#endif
+```
+
+On the 3DS both are plain casts. Elsewhere the port has to define them, with libimamura's `GetProgramAddress` and
+`GetProgramMemory`. **The number is always the address a program on the 3DS would have,** so the game's own checks and
+sums on it stay right, among them those that make the chip's address of it.
+
+The figures and files in this case are for mm3d-decomp `a7045cd`.
+
+| Place | Now | Change | 3DS |
+|---|---|---|---|
+| `virtual_to_physical.cpp`, `_2.cpp` and `_3.cpp`: `FUN_0013ef14`, `FUN_0013ef10`, `FUN_00148678` | take the address as `u32` | take `const void*`, and use `TO_ADDRESS` once, in the first | same bytes |
+| the 8 callers of `0x148678`: `0x105F54`, `0x109B5C`, `0x141930`, `0x145D60`, `0x156B98`, `0x159ADC`, `0x1675B0`, `0x5E6688` | no matched code | pass the pointer | not tried |
+| `0x14867C`, the start of a bank of video memory | no matched code; declared to return `char*`, which `set_up_two_heaps.cpp` uses | return `FROM_ADDRESS` of the fixed number | not tried |
+| `D_006A403C`, the start and size of main graphics memory | see case 5 | see case 5 | same bytes |
+| `GxRequest`, and `buffer` in `GxCmdlist`, in `include/z3Dgfx.h` | `u32` fields | what the service reads stays `u32`, stored with `TO_ADDRESS`. `buffer` is read by the program as well: a pointer if its code writes through it, and otherwise the same | not tried: the functions that use them are not matched |
+| `0x13ECEC`, `0x13EDDC`, `0x13ED6C`, `0x13F18C`, `0x13EEAC`: put a copy, a list, a fill, a transfer or a copy of a picture into the queue | no matched code | take pointers, and store them with `TO_ADDRESS`; or take `u32` from `GxRequest` as it is | not tried |
+| `0x164D90`, gives a screen its new picture | no matched code | the two addresses as pointers, stored with `TO_ADDRESS` | not tried |
+| `0x1DE20C`, `0x1DE418`, give a voice its samples | no matched code | `TO_ADDRESS` before the sum that makes the chip's address | not tried |
+
+- **The queues of the graphics service** are changed with the processor's exclusive reads and writes, in `0x164D90` and
+  the functions around it. The matched code has to use armcc's intrinsics for them, `__ldrex` and `__strex`, and not
+  inline assembly, so that another compiler can be given its own.
+- **There will be more places,** because most records of the graphics library are not declared yet. The rule is the same
+  for each: a field the chip or the service reads is a number, and every other one is a pointer.
+
+## 9. Memory shared with the system and other programs
+
+| Place | Now | Change | 3DS |
+|---|---|---|---|
+| `0x13C6C8`, maps the shared memory of a service | no matched code | The 3DS's program chooses the address, and the system call `0x1F` maps the memory there. A computer can't, so the function has to take the place from libimamura's `GetSharedMemory` outside the 3DS | not tried |
+| `0x1D8804`, makes memory to share, for the keyboard | no matched code | the address in the system call `0x1E` is a pointer, which `NewSharedMemory` takes | not tried |
+| `0x1D5FE8`, calls it | no matched code | checks the address's lowest 12 bits: `uintptr_t` instead of `u32` | not tried |
+| the object all three work on: the address at `0x08`, the size at `0x0C` and the handle at `0x14` | not declared | one structure with a pointer | not tried |
