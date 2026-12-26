@@ -2,6 +2,7 @@
 // way in, as for the game.
 #pragma once
 
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <functional>
@@ -95,11 +96,16 @@ inline void Store(unsigned address, const void* data, std::size_t size) {
     FlushGraphicsMemory(address, static_cast<unsigned>(size));
 }
 
-// Draws vertices that are in the memory. They are three attributes of floats in one array.
+// Draws vertices that are in the memory. Their three attributes of floats each have an array, as in the game.
 inline void DrawStored(CommandWriter& writer, unsigned count, unsigned address = kVertices) {
-    const unsigned arrays[] = {kMainMemory / 8,       0xF | 0xF << 4 | 7 << 8, 2u << 28,
-                               address - kMainMemory, 0x210,                   sizeof(Vertex) << 16 | 3u << 28};
-    writer.WriteFollowing(kVertexBase, arrays, 6);
+    const unsigned start = address - kMainMemory;
+    constexpr unsigned kOffsets[] = {offsetof(Vertex, position), offsetof(Vertex, color), offsetof(Vertex, coordinates)};
+    constexpr unsigned kForm = sizeof(Vertex) << 16 | 1u << 28;
+    const unsigned arrays[] = {kMainMemory / 8,     0xF | 0xF << 4 | 7 << 8, 2u << 28,
+                               start + kOffsets[0], 0,                       kForm,
+                               start + kOffsets[1], 1,                       kForm,
+                               start + kOffsets[2], 2,                       kForm};
+    writer.WriteFollowing(kVertexBase, arrays, 12);
     writer.Write(kInputCount, 2);
     writer.Write(kInputMap, 0x210);
     writer.Write(kFirstVertex, 0);

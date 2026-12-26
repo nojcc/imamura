@@ -29,10 +29,6 @@ struct Attribute {
     unsigned count = 0;
 };
 
-unsigned AlignUp(unsigned value, unsigned size) {
-    return (value + size - 1) / size * size;
-}
-
 float ReadNumber(const unsigned char* data, Kind kind) {
     switch (kind) {
         case Kind::kInt8: return static_cast<signed char>(*data);
@@ -58,33 +54,43 @@ std::uint64_t GetIndexAddress(const State& state) {
     return std::uint64_t{GetBase(state)} + (state.registers[kIndices] & 0xFFFFFFF);
 }
 
-std::array<Attribute, kArrayCount> FindAttributes(const State& state) {
+struct Layout {
     std::array<Attribute, kArrayCount> attributes;
-    const auto& registers = state.registers;
-    const std::uint64_t kinds = registers[kVertexBase + 1] | std::uint64_t{registers[kVertexBase + 2]} << 32;
-    const unsigned fixedMask = registers[kVertexBase + 2] >> 16 & 0xFFF;
+    const char* problem = nullptr; // why the draw can't be read
+};
+
+// The game gives every attribute an array of its own, so others are refused. See docs/graphics.md.
+Layout ReadLayout(const State& state) {
+    Layout layout;
+    const unsigned lowKinds = state.registers[kVertexBase + 1];
+    const unsigned highKinds = state.registers[kVertexBase + 2] & 0xFFFF;
+    const unsigned fixed = state.registers[kVertexBase + 2] >> 16 & 0xFFF;
     for (unsigned array = 0; array < kArrayCount; array++) {
-        const unsigned* values = &registers[kVertexArray0 + 3 * array];
-        const std::uint64_t parts = values[1] | std::uint64_t{values[2]} << 32;
-        const unsigned stride = values[2] >> 16 & 0xFF;
-        const unsigned count = std::min(values[2] >> 28, kArrayCount);
-        unsigned offset = 0;
-        for (unsigned i = 0; i < count; i++) {
-            const unsigned part = parts >> (4 * i) & 0xF;
-            if (part >= kArrayCount) { // a gap of 4, 8, 12 or 16 bytes
-                offset = AlignUp(offset, 4) + (part - kArrayCount + 1) * 4;
-                continue;
-            }
-            const unsigned description = kinds >> (4 * part) & 0xF;
-            const auto kind = static_cast<Kind>(description & 3);
-            const unsigned size = (description >> 2) + 1;
-            offset = AlignUp(offset, GetSize(kind));
-            const std::uint64_t address = std::uint64_t{GetBase(state)} + (values[0] & 0xFFFFFFF) + offset;
-            attributes[part] = {(fixedMask >> part & 1) == 0, address, stride, kind, size};
-            offset += GetSize(kind) * size;
+        const unsigned start = state.registers[kVertexArray0 + 3 * array];
+        const unsigned number = state.registers[kVertexArray0 + 3 * array + 1];
+        const unsigned form = state.registers[kVertexArray0 + 3 * array + 2];
+        const unsigned attributeCount = form >> 28;
+        if (attributeCount == 0) {
+            continue;
         }
+        if (attributeCount > 1) {
+            layout.problem = "an array of vertices has several attributes";
+        } else if (number >= kArrayCount) {
+            layout.problem = "an array of vertices is for no attribute";
+        } else if (layout.attributes[number].hasArray || fixed >> number & 1) {
+            layout.problem = "an attribute of the vertices is given twice";
+        }
+        if (layout.problem) {
+            break;
+        }
+        const unsigned kind = (number < 8 ? lowKinds >> 4 * number : highKinds >> 4 * (number - 8)) & 0xF;
+        layout.attributes[number] = {.hasArray = true,
+                                     .address = std::uint64_t{GetBase(state)} + start,
+                                     .stride = form >> 16 & 0xFFF,
+                                     .kind = static_cast<Kind>(kind & 3),
+                                     .count = (kind >> 2) + 1};
     }
-    return attributes;
+    return layout;
 }
 
 // Which attribute goes to each input of the vertex program, or -1
@@ -130,13 +136,14 @@ std::vector<unsigned> DescribeVertices(const State& state, bool isIndexed) {
     } else {
         numbers.push_back(state.registers[kFirstVertex]);
     }
-    const std::array<Attribute, kArrayCount> attributes = FindAttributes(state);
+    const Layout layout = ReadLayout(state);
+    numbers.push_back(layout.problem != nullptr);
     const std::array<int, 16> sources = FindSources(state);
     for (unsigned input = 0; input < sources.size(); input++) {
         if (sources[input] < 0) {
             continue;
         }
-        const Attribute& attribute = attributes[sources[input]];
+        const Attribute& attribute = layout.attributes[sources[input]];
         numbers.insert(numbers.end(), {input, attribute.hasArray});
         if (attribute.hasArray) {
             numbers.insert(numbers.end(), {low(attribute.address), low(attribute.address >> 32), attribute.stride,
@@ -196,7 +203,11 @@ bool ReadVertices(const State& state, bool isIndexed, Vertices* vertices, std::s
         return fail("a draw has too many vertices");
     }
 
-    const std::array<Attribute, kArrayCount> attributes = FindAttributes(state);
+    const Layout layout = ReadLayout(state);
+    if (layout.problem) {
+        return fail(layout.problem);
+    }
+    const std::array<Attribute, kArrayCount>& attributes = layout.attributes;
     const std::array<int, 16> sources = FindSources(state);
     std::array<const unsigned char*, kArrayCount> arrays{};
     for (unsigned input = 0; input < sources.size(); input++) {

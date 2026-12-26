@@ -277,7 +277,7 @@ static void Missing() {
     CHECK(IsMissing(state, "cube"));
 }
 
-// Two attributes of a vertex in one array with a gap, one in an array of its own, and one fixed
+// Three attributes with arrays, two of which lie in the same memory, and one fixed. Attribute 1 has the third array.
 static State MakeVertices() {
     State state;
     auto& registers = state.registers;
@@ -286,11 +286,14 @@ static State MakeVertices() {
     registers[kVertexBase + 1] = (0 | 2 << 2) | (2 | 1 << 2) << 4 | (3 | 0 << 2) << 8;
     registers[kVertexBase + 2] = 1 << (16 + 3) | 3u << 28;
     registers[kVertexArray0] = kData - kMainMemory;
-    registers[kVertexArray0 + 1] = 0 | 12 << 4 | 1 << 8; // attribute 0, a gap of 4 bytes, attribute 1
-    registers[kVertexArray0 + 2] = 12 << 16 | 3u << 28;
+    registers[kVertexArray0 + 1] = 0;
+    registers[kVertexArray0 + 2] = 12 << 16 | 1u << 28;
     registers[kVertexArray0 + 3] = kData - kMainMemory + 0x1000;
     registers[kVertexArray0 + 4] = 2;
     registers[kVertexArray0 + 5] = 4 << 16 | 1u << 28;
+    registers[kVertexArray0 + 6] = kData - kMainMemory + 8;
+    registers[kVertexArray0 + 7] = 1;
+    registers[kVertexArray0 + 8] = 12 << 16 | 1u << 28;
     registers[kInputCount] = 3;
     registers[kInputMap] = 5 | 1 << 4 | 0 << 8 | 7 << 12;
     state.fixedAttributes[3] = {9, 8, 7, 6};
@@ -302,7 +305,7 @@ static State MakeVertices() {
         bytes[12 * i] = static_cast<unsigned char>(i);
         bytes[12 * i + 1] = static_cast<unsigned char>(-i);
         bytes[12 * i + 2] = 127;
-        std::memcpy(&bytes[12 * i + 8], numbers, 4); // 3 bytes, 1 to get to a multiple of 4, a gap of 4
+        std::memcpy(&bytes[12 * i + 8], numbers, 4);
         floats[i] = 0.5f * static_cast<float>(i);
     }
     Store(kData, bytes);
@@ -415,8 +418,8 @@ static void DescribedVertices() {
         CHECK(!isSame(kInputCount, 2, isIndexed));
         CHECK(!isSame(kInputMap, 6 | 1 << 4 | 0 << 8 | 7 << 12, isIndexed));
         CHECK(!isSame(kVertexArray0, registers[kVertexArray0] + 12, isIndexed));
-        CHECK(!isSame(kVertexArray0 + 1, 0 | 13 << 4 | 1 << 8, isIndexed)); // a gap of 8 bytes
-        CHECK(!isSame(kVertexArray0 + 2, 16 << 16 | 3u << 28, isIndexed));
+        CHECK(!isSame(kVertexArray0 + 1, 4, isIndexed)); // for another attribute
+        CHECK(!isSame(kVertexArray0 + 2, 16 << 16 | 1u << 28, isIndexed));
         CHECK(isSame(kCulling, 1, isIndexed));
         CHECK(isSame(kInputMap, registers[kInputMap] | 8 << 16, isIndexed)); // more inputs than there are attributes
         CHECK(isSame(kVertexArray0 + 9, 100, isIndexed));
@@ -461,11 +464,31 @@ static void VerticesOutside() {
     CHECK(refuses(kVertexCount, 0xFFFFFFFF, true, "too many"));
 }
 
+// Each attribute has one array or one value, and each array one attribute. The game has nothing else.
+static void RefusedArrays() {
+    const State state = MakeVertices();
+    const auto refuses = [&](unsigned id, unsigned value, const char* reason) {
+        State changed = state;
+        changed.registers[kVertexCount] = 3;
+        changed.registers[id] = value;
+        Vertices vertices;
+        std::string error;
+        return !ReadVertices(changed, false, &vertices, &error) && error.find(reason) != std::string::npos &&
+               DescribeVertices(changed, false) != DescribeVertices(state, false);
+    };
+    CHECK(refuses(kVertexArray0 + 2, 12 << 16 | 2u << 28, "several attributes"));
+    CHECK(refuses(kVertexArray0 + 2, 12 << 16 | 12u << 28, "several attributes"));
+    CHECK(refuses(kVertexArray0 + 1, 12, "no attribute"));
+    CHECK(refuses(kVertexArray0 + 1, 0 | 1 << 4, "no attribute"));
+    CHECK(refuses(kVertexArray0 + 1, 2, "twice"));                                         // two arrays
+    CHECK(refuses(kVertexBase + 2, state.registers[kVertexBase + 2] | 1 << 16, "twice")); // an array and a value
+}
+
 int main(int argc, char** argv) {
     const TestCase cases[] = {{"pictures", Pictures}, {"textures", Textures}, {"lighting", Lighting},
                               {"fog", Fog}, {"tests", Tests}, {"missing", Missing}, {"vertex_kinds", VertexKinds},
                               {"indices", Indices}, {"vertex_memory", VertexMemory},
                               {"described_vertices", DescribedVertices}, {"separate_vertices", Separate},
-                              {"vertices_outside", VerticesOutside}};
+                              {"vertices_outside", VerticesOutside}, {"refused_arrays", RefusedArrays}};
     return RunCase(cases, argc, argv);
 }

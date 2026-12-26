@@ -30,9 +30,9 @@ add_cases(copies_test memory transfers frame screens drawn)
 add_cases(straight_test pictures scaled threads buffers panels)
 add_cases(list_test memory registers long_commands numbers tables jumps damaged shader_files)
 add_cases(draw_state_test pictures textures lighting fog tests missing vertex_kinds indices vertex_memory
-    described_vertices separate_vertices vertices_outside)
+    described_vertices separate_vertices vertices_outside refused_arrays)
 add_cases(program_test instructions registers flow jumps refused metal)
-add_cases(draw_test instructions multiply_add infinity conditions calls loops jumps outputs
+add_cases(draw_test instructions multiply_add infinity no_number conditions calls loops jumps outputs
     blending alpha_test depth_test stencil_test culling
     areas clipping coordinates filters levels transfer memory indices kept_vertices programs_of_draws
     drawn_textures partly_filled drawn_parts other_forms without_depth copies missing refused)
