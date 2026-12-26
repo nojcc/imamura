@@ -68,6 +68,9 @@ constexpr Color kFaint{96, 116, 120};
 } // namespace
 
 Panel::Panel(Question asked) : question(std::move(asked)) {
+    for (const char16_t character : question.text) {
+        Type(character);
+    }
     MakeKeys();
 }
 

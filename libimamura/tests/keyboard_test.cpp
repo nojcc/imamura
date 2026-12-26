@@ -1,4 +1,4 @@
-// Enters text with the events of a keyboard and a mouse and SDL's virtual controller, and through the 3DS's requests.
+// Enters text with the events of a keyboard and a mouse and SDL's virtual controller, and as a program asks for it.
 #include <algorithm>
 #include <cstring>
 #include <iterator>
@@ -6,8 +6,9 @@
 
 #include <SDL3/SDL.h>
 
-#include "imamura/applet_requests.h"
 #include "imamura/input.h"
+#include "imamura/keyboard.h"
+#include "imamura/os.h"
 #include "imamura/time.h"
 #include "imamura/video.h"
 #include "keyboard/keyboard.h"
@@ -57,6 +58,12 @@ static void Text() {
     CHECK(panel.GetText() == u"a\u00E9");
     panel.Cancel();
     CHECK(panel.GetOutcome() == Outcome::Cancelled);
+    // One that is there at the start can be changed and accepted.
+    Panel other({u"Name", 3, Rule::NotEmpty, {}, {}, u"\u3042abcd"});
+    CHECK(other.GetText() == u"abc");
+    other.Delete();
+    other.Accept();
+    CHECK(other.GetText() == u"ab" && other.GetOutcome() == Outcome::Accepted);
 }
 
 // The middle of a key: 10 across and 4 down, then a row of four and one of three
@@ -539,10 +546,95 @@ static void Window() {
     CHECK(getColor(42, 242) == 0xFFFFFF);
 }
 
+// A program that asks one time after the other. The host loop is the player.
+
+constexpr unsigned short kHint[] = {'N', 'a', 'm', 'e', 0};
+static unsigned short answer[16];
+
+static SwkbdState MakeState() {
+    SwkbdState state;
+    ClearKeyboard(&state);
+    CHECK(state.num_buttons_m1 == 1 && state.max_text_len == 65000 && state.multiline && state.result == -1);
+    CHECK(state.initial_text_offset == -1 && state.text_offset == -1 && state.hint_text[0] == 0);
+    state.valid_input = 2;
+    state.filter_flags = 1u << 4;
+    state.max_text_len = 8;
+    state.multiline = false;
+    std::copy(std::begin(kHint), std::end(kHint), state.hint_text);
+    CHECK(GetKeyboardMemorySize(state) == 0x1000);
+    return state;
+}
+
+static void CheckRefused(void (*change)(SwkbdState& state)) {
+    SwkbdState state = MakeState();
+    change(state);
+    CHECK(!ShowKeyboard(&state, answer, sizeof(answer), nullptr));
+    CHECK(state.result == SWKBD_INVALID_INPUT && !Keyboard::IsOpen());
+}
+
+static std::u16string GetText(const unsigned short* text) {
+    return {text, std::find(text, text + std::size(answer), 0)};
+}
+
+static int turns; // of a second thread, which runs while the first one waits
+
+static void RunOther(void*) {
+    while (true) {
+        turns++;
+        SleepFor(kMillisecond);
+    }
+}
+
+static void AskTwice(void*) {
+    CHECK(StartThread("other", RunOther, nullptr, 40) != 0);
+    std::fill(std::begin(answer), std::end(answer), static_cast<unsigned short>(0x7777));
+    SwkbdState state = MakeState();
+    CHECK(ShowKeyboard(&state, answer, 18, kHint)); // the player deletes one letter and adds one
+    CHECK(state.result == SWKBD_D1_CLICK1 && state.text_offset == 0 && state.text_length == 4);
+    CHECK(GetText(answer) == u"Nam\u00E9" && answer[5] == 0x7777 && turns > 0);
+    state = MakeState();
+    CHECK(ShowKeyboard(&state, answer, 18, nullptr)); // the player cancels
+    CHECK(state.result == SWKBD_D1_CLICK0 && state.text_length == 0 && GetText(answer) == u"Nam\u00E9");
+
+    CheckRefused([](SwkbdState& state) { state.type = 1; });
+    CheckRefused([](SwkbdState& state) { state.num_buttons_m1 = 0; });
+    CheckRefused([](SwkbdState& state) { state.valid_input = 5; });
+    CheckRefused([](SwkbdState& state) { state.password_mode = 1; });
+    CheckRefused([](SwkbdState& state) { state.filter_flags = 1; });
+    CheckRefused([](SwkbdState& state) { state.max_text_len = 0; });
+    CheckRefused([](SwkbdState& state) { state.max_text_len = 17; });
+    CheckRefused([](SwkbdState& state) { state.multiline = true; });
+    state = MakeState();
+    CHECK(!ShowKeyboard(&state, answer, 17, nullptr) && !ShowKeyboard(&state, nullptr, 18, nullptr));
+    CHECK(Keyboard::Open({u"Other", 8, Rule::Anything, {}, {}}, [](bool, const std::u16string&) {}));
+    CHECK(!ShowKeyboard(&state, answer, 18, nullptr) && state.result == SWKBD_INVALID_INPUT);
+    ExitProgram(7);
+}
+
+static void PlayProgram() {
+    static int answers = 0;
+    if (answers < 2 && Keyboard::IsOpen()) { // the third one stays open
+        CHECK(UpdateWindow()); // the panel is there from now on
+        if (answers++ == 0) {
+            Tap(SDL_SCANCODE_BACKSPACE);
+            SendText("\xC3\xA9");
+            Tap(SDL_SCANCODE_RETURN);
+        } else {
+            Tap(SDL_SCANCODE_ESCAPE);
+        }
+    }
+    CHECK(UpdateWindow());
+}
+
+static void Program() {
+    OpenAll();
+    CHECK(RunProgram(AskTwice, nullptr, 30, PlayProgram) == 7);
+}
+
 int main(int argc, char** argv) {
     const TestCase cases[] = {{"rules", Rules},         {"text", Text},         {"touches", Touches},
                               {"marks", Marks},         {"characters", Characters}, {"pictures", Pictures},
                               {"keys", Keys},           {"mouse", Mouse},       {"controller", Controller},
-                              {"window", Window}};
+                              {"window", Window},       {"program", Program}};
     return RunCase(cases, argc, argv);
 }

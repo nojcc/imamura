@@ -17,6 +17,7 @@ struct Question {
     Rule rule;
     std::u16string cancel; // the names of the two buttons, or empty for the panel's own
     std::u16string accept;
+    std::u16string text = {}; // that is there at the start. What can't be entered is left out
 };
 
 constexpr int kMaxLength = 16; // of what the panel has room for

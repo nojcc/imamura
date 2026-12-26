@@ -1,15 +1,12 @@
 // Asks for a name the way a 3DS program does, to try the panel by hand, and shows the answer.
-//
-// It sends the same requests as a program for the 3DS: it shares memory with the keyboard, starts it, waits for its
-// message and reads the text.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
 
-#include "imamura/applet_requests.h"
 #include "imamura/input.h"
+#include "imamura/keyboard.h"
 #include "imamura/os.h"
 #include "imamura/video.h"
 
@@ -17,7 +14,6 @@ using namespace Imamura;
 
 namespace {
 
-alignas(0x1000) unsigned short memory[0x800];
 int length = 8;
 const char* imagePath = nullptr;
 
@@ -33,43 +29,24 @@ void PrintText(const unsigned short* text) {
     }
 }
 
-void Receive(Handle event, SwkbdState* state, unsigned int* command) {
-    while (APT_ReceiveParameter(APPID_APPLICATION, state, sizeof(*state), nullptr, command, nullptr, nullptr) != 0) {
-        Wait(event, kForever);
-    }
-}
-
 void Run(void*) {
-    Handle notification = 0;
-    Handle message = 0;
-    unsigned int command = 0;
-    SwkbdState state{};
-    APT_Initialize(APPID_APPLICATION, 0, &notification, &message);
-    Receive(message, &state, &command);
-
-    const Handle shared = NewSharedMemory(memory, sizeof(memory));
+    static unsigned short memory[17];
     while (true) {
-        state = {};
-        state.num_buttons_m1 = 1;
+        SwkbdState state;
+        ClearKeyboard(&state);
         state.valid_input = 2;
         state.filter_flags = 1u << 4;
         state.max_text_len = static_cast<unsigned short>(length);
-        state.initial_text_offset = state.dict_offset = -1;
-        state.initial_status_offset = state.initial_learning_offset = -1;
-        state.shared_memory_size = sizeof(memory);
-        state.version = 5;
+        state.multiline = false;
         constexpr char16_t kHint[] = u"What is your name?";
         std::copy(std::begin(kHint), std::end(kHint), state.hint_text);
 
-        APT_PrepareToStartLibraryApplet(APPID_SOFTWARE_KEYBOARD);
-        APT_StartLibraryApplet(APPID_SOFTWARE_KEYBOARD, &state, sizeof(state), shared);
-        Receive(message, &state, &command);
-        if (state.result != SWKBD_D1_CLICK1) {
+        if (!ShowKeyboard(&state, memory, sizeof(memory), nullptr) || state.result != SWKBD_D1_CLICK1) {
             std::puts("cancelled");
             return;
         }
         std::printf("the name has %d characters: ", state.text_length);
-        PrintText(memory + state.text_offset / 2);
+        PrintText(memory + state.text_offset);
         std::puts("");
         std::fflush(stdout);
     }

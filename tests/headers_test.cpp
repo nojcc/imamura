@@ -6,6 +6,7 @@
 #include "imamura/graphics_requests.h"
 #include "imamura/image.h"
 #include "imamura/input.h"
+#include "imamura/keyboard.h"
 #include "imamura/memory.h"
 #include "imamura/os.h"
 #include "imamura/record.h"

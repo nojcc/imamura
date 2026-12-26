@@ -17,7 +17,8 @@ add_cases(os_test priority give_way sleep interrupt sleep_length numbers frame f
 add_cases(video_test layout pixels update touch close save)
 add_cases(input_test keys taps circle_pad dead_zones mouse focus map map_mistakes controller stick touchpad pointer
     sensors mouse_motion reconnect)
-add_cases(keyboard_test rules text touches marks characters pictures keys mouse controller window)
+add_cases(keyboard_test rules text touches marks characters pictures keys mouse controller window
+    program)
 add_cases(motion_test turns level drift zero_play steep mouse pause)
 add_cases(audio_test blocks silence tone limit replace rate missing)
 add_cases(samples_test pcm adpcm)
