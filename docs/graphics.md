@@ -3,11 +3,6 @@
 How the game draws on the 3DS, and how libimamura draws the same on other systems, first on macOS. The counts are of the
 USA 1.1 version. "The parts" says what of it exists.
 
-**Nothing is drawn for now.** The program that colours the pixels was removed on December 25, 2026, because it followed
-the source of the emulator Azahar too closely: the colour stages, the lighting and the fog. So was the function that
-finds a constant through an address register. They are to be written again from other sources. What this page says
-about them is what the game writes to the chip.
-
 ## In short
 
 - The game drives the graphics chip with lists of register writes. **The graphics library writes some of them, and the
@@ -272,8 +267,8 @@ All of them belong in libimamura, because they are about the 3DS and not about t
 | Graphics memory | One block that stands for the two areas above. An address in it has a physical address of 32 bits and the other way round, so the lists stay as they are on 64-bit | yes |
 | Requests | What a program asks of the graphics service, the memory it shares with it, the work and the interrupts | in part: the interrupts, the work and the registers were removed |
 | List reader | Follows a list and its jumps, keeps the registers, and gives a description of each draw. It checks every address and number | yes |
-| Vertex programs | Reads a `DVLB` and decodes its instructions. Writing them for a graphics card is a part of its own, one for each language | yes, for Metal, without constants through an address register |
-| Pixel program | One program for all materials. It gets the stages, the lighting and the fog as data | no: removed, to be written again |
+| Vertex programs | Reads a `DVLB` and decodes its instructions. Writing them for a graphics card is a part of its own, one for each language | yes, for Metal |
+| Pixel program | One program for all materials. It gets the stages, the lighting and the fog as data | yes, for Metal. [How it works](#how-a-pixel-gets-its-colour) |
 | Drawing | Pipelines, buffers and textures of SDL's GPU API, copies of pictures, the display transfers and the window | yes |
 
 - **One pixel program, not 1,421.** Making a program while the game runs stops the picture for a moment. With one, only
@@ -310,6 +305,43 @@ All of them belong in libimamura, because they are about the 3DS and not about t
   so a lit draw gets three vertices of its own for each triangle, and each vertex also works out the first one's.
 - **Depth** has 32 bits as a floating-point number where the card has no 24-bit format, as on Apple's. Two surfaces that
   are almost in the same place can come out in another order than on the 3DS.
+
+## How a pixel gets its colour
+
+The program is in `libimamura/src/graphics/metal.cpp`. It was written on December 26, 2026, from the game's code, libctru
+and OpenGL's formulas, in place of one that had followed the source of the emulator Azahar. The tests in
+`pixel_test.cpp` compare it with numbers worked out by hand.
+
+**From the game's code:**
+
+| What | Where |
+|---|---|
+| In a lighting table for inputs from -1 to 1, the first half is for 0 to 1 and the second for -1 to 0 | `0x5E5858` fills it that way |
+| The size of a table's numbers: 4,096 stands for 1, and 2,048 for a change of 1. The fog has 2,048 for both | `0x1212F8`, `0x195168`, `0x1951B8` |
+| The fog's table starts at the nearest depth | `0x194E74` |
+| The rotation turns (0, 0, 1), or the direction in the bump map, to where the surface faces | `GzwShader` |
+| No model asks its first stage for the stage before it or for the buffer, and none uses the two dot products | counted over all 8,278 materials |
+| No light of the game has a cone. One of the third kind would turn the table for it on (`0x5E6C30`), but nothing writes its direction (`0x5E6EE4`) | so a draw with one is left out, and named |
+| The flag for another kind of depth in the fog is off when the fog is made (`0x156A58`) | the same |
+
+**Chosen for this library.** The 3DS may do these differently:
+
+| What | Choice |
+|---|---|
+| Rounding in and between stages, and in the fog | none: fractions as they are |
+| "The stage before" for the first stage | the vertices' colour, as in OpenGL |
+| The buffer in the first stage | the colour it starts with |
+| Adding, then multiplying | the sum may be above 1 before it is multiplied |
+| An alpha for the test | rounded to a whole number from 0 to 255 |
+| A colour of the vertices below 0 or above 1 | becomes 0 or 1. The game's program gives none below 0 |
+| A vertex output that no program sets | 1 |
+| A constant past the last one, through the address register | zeros. All offsets count |
+| A lighting table that is missing or off | changes nothing, as if it had 1 everywhere |
+| The light that the Fresnel table is read for | the first one. The game reads it by the view alone, where all lights give the same |
+| A light's ambient colour | gets weaker with the distance, as in OpenGL |
+| The two flags that make highlights narrower | the highlight times how far the surface faces the light. 108 materials have one |
+| A direction from a bump map, and a rotation | brought to the length 1 |
+| A texture that is off | black, with an alpha of 0 |
 
 ## Translating the shader programs
 
@@ -402,8 +434,9 @@ program lists the names it finds:
 | Everywhere, without a graphics card | Lists built by the tests: registers, bytes left alone, repeated and following values, jumps, draws. Damaged ones: addresses outside the memory, lists that never end |
 | the same | Shader files built by the tests, read and translated. Damaged ones are refused |
 | the same | Models built by the tests, whole and damaged, with light settings and curves, and the registers and constants that the list for one of them sets. The matrices of a shape with several bones, at rest and with a bone moved. The order of the shapes of two models |
-| the same | What the registers say about lights, tables and fog, without the direction of a spot |
-| macOS, with a graphics card | The tests' own shaders, triangles and textures, drawn into a picture without a window and compared with known pixels: instructions, blending, alpha and depth tests. **These and the next two fail until there is a pixel program again** |
+| the same | What the registers say about lights, tables and fog |
+| macOS, with a graphics card | The tests' own shaders, triangles and textures, drawn into a picture without a window and compared with known pixels: instructions, blending, alpha and depth tests |
+| the same | The colour stages, the lighting with its tables, bump maps and the fog, compared with numbers worked out by hand |
 | Everywhere | The requests: the right to use the chip, the pictures for the screens, copies and transfers. **Those that need an interrupt or the queue of work fail for now** |
 | the same | Drawn pictures as textures, whole or in part, their copies, halved or not, and what happens when their memory changes |
 | the same | The tests' own models in `imamura_models`: where bones put, turn and bend them, order, offsets to the depth, sides, textures, also from the position, kept colours, turning, light, also at the vertices, and fog |
@@ -465,8 +498,8 @@ These are on top of the cases in [64bit_layouts.md](64bit_layouts.md):
 | What SDL's GPU API can do | SDL 3.4.22's headers and source |
 
 Azahar is an emulator under the GPL, and this project is under CC0. Its source was read while the drawing was written,
-and the program that colours the pixels followed it too closely. That program was removed. No emulator is a source for
-new code here. nihstro is under the BSD license and was read for the encoding. The table of what an output means is
+and the program that colours the pixels followed it too closely. That program was removed and written again without it,
+from the sources in this table and OpenGL's specification. No emulator is a source for new code here. nihstro is under the BSD license and was read for the encoding. The table of what an output means is
 written after libctru, whose license is in `libimamura/licenses/libctru.txt`.
 
 Drawing on Linux and Windows needs a second language, which the library does not have.

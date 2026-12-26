@@ -59,9 +59,8 @@ screen lists the other keys. A name, or part of one, starts at the first texture
 
 ## What does not work for now
 
-libimamura does not draw or play sounds: the program that colours the pixels, the sound chip with its shared memory, and
-most requests to the graphics service were removed, because they followed the source of the emulator Azahar too closely.
-They are to be written again. Until then `imamura_models` and `imamura_scenes` show no model or scene, and
+libimamura does not play sounds: the sound chip with its shared memory, and most requests to the graphics service, were
+removed, because they followed the source of the emulator Azahar too closely. They are to be written again. Until then
 `imamura_sounds` plays nothing.
 
 ## Looking at models
