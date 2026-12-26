@@ -90,6 +90,24 @@ static void Infinity() {
     CloseGraphics();
 }
 
+// Of a number and something that is none, the larger and the smaller one are both the number.
+static void NoNumber() {
+    OpenDevice();
+    const Picture picture = RunProgram([](ShaderBuilder& builder) {
+        SetConstant(builder, 0, 0, 0.25f, 0.5f, 1);
+        builder.Add(kMove, Output(0), Input(0));
+        builder.Add(kReciprocal, ToTemporary(0), Constant(0));
+        builder.Add(kAdd, ToTemporary(1), Temporary(0), -Temporary(0)); // infinity less infinity
+        builder.Add(kMaximum, Output(1, "x"), Constant(0, "yyyy"), Temporary(1));
+        builder.Add(kMaximum, Output(1, "y"), Temporary(1), Constant(0, "zzzz"));
+        builder.Add(kMinimum, Output(1, "z"), Constant(0, "yyyy"), Temporary(1));
+        builder.Add(kMinimum, Output(1, "w"), Temporary(1), Constant(0, "zzzz"));
+        builder.AddFlow(kEnd);
+    });
+    CHECK(picture.IsAll({64, 128, 64, 128}));
+    CloseGraphics();
+}
+
 // Runs a program with a condition. The result is 1 in the red part where it holds, and in the green one otherwise.
 static bool Holds(int compareX, int compareY, FlagTest test, bool x, bool y) {
     const Picture picture = RunProgram([&](ShaderBuilder& builder) {
@@ -1294,7 +1312,7 @@ static void Refused() {
 int main(int argc, char** argv) {
     const TestCase cases[] = {{"instructions", Instructions},
                               {"multiply_add", MultiplyAdd},
-                              {"infinity", Infinity},
+                              {"infinity", Infinity}, {"no_number", NoNumber},
                               {"conditions", Conditions},
                               {"calls", Calls},
                               {"loops", Loops},

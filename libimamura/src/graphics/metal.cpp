@@ -618,8 +618,9 @@ private:
             case Operation::kSetGreaterEqual: value = "float4(" + a + " >= " + b + ")"; break;
             case Operation::kSetLess: value = "float4(" + a + " < " + b + ")"; break;
             case Operation::kFloor: value = "floor(" + a + ")"; break;
-            case Operation::kMaximum: value = "select(" + b + ", " + a + ", " + a + " > " + b + ")"; break;
-            case Operation::kMinimum: value = "select(" + b + ", " + a + ", " + a + " < " + b + ")"; break;
+            // Of a number and something that is none, both give the number.
+            case Operation::kMaximum: value = "fmax(" + a + ", " + b + ")"; break;
+            case Operation::kMinimum: value = "fmin(" + a + ", " + b + ")"; break;
             case Operation::kReciprocal: value = "float4(1 / " + a + ".x)"; break;
             case Operation::kReciprocalRoot: value = "float4(rsqrt(" + a + ".x))"; break;
             case Operation::kMultiplyAdd:
