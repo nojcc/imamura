@@ -23,8 +23,11 @@ endif()
 add_library(libimamura STATIC
     src/applet/requests.cpp
     src/audio/audio.cpp
+    src/audio/playback.cpp
     src/audio/requests.cpp
+    src/audio/reverb.cpp
     src/audio/samples.cpp
+    src/audio/voices.cpp
     src/file/file.cpp
     src/graphics/commands.cpp
     src/graphics/copies.cpp

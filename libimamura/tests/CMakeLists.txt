@@ -21,6 +21,8 @@ add_cases(keyboard_test rules text touches marks characters pictures keys mouse 
 add_cases(motion_test turns level drift zero_play steep mouse pause)
 add_cases(audio_test blocks silence tone limit replace rate missing)
 add_cases(samples_test pcm adpcm)
+add_cases(voices_test priorities taken formats queues repeats rates curves filters low_pass volumes pauses together
+    outputs loud buses reverbs decay clock device)
 add_cases(device_test clear triangle)
 add_cases(memory_test areas pointers shared)
 add_cases(graphics_requests_test registration rights memory black pictures)
@@ -45,7 +47,7 @@ add_cases(save_test files names uncommitted format backups again damaged sizes u
 set_tests_properties(save_test.sizes PROPERTIES PASS_REGULAR_EXPRESSION "a.sav has 5 bytes.*a.sav.bak, has 9"
     FAIL_REGULAR_EXPRESSION "failed:")
 foreach(program device_test list_test draw_state_test program_test draw_test pixel_test image_test video_test input_test
-    motion_test audio_test system_test save_test file_requests_test samples_test
+    motion_test audio_test system_test save_test file_requests_test samples_test voices_test
     graphics_requests_test screens_test work_test straight_test keyboard_test)
     target_include_directories(${program} PRIVATE ../src)
     target_link_libraries(${program} PRIVATE SDL3::SDL3-static)
