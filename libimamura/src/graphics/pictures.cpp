@@ -7,10 +7,14 @@
 
 #include <SDL3/SDL.h>
 
+#include "graphics/copies.h"
 #include "graphics/device.h"
+#include "graphics/finish.h"
 #include "imamura/graphics.h"
 #include "imamura/memory.h"
+#include "imamura/video.h"
 #include "video/texture.h"
+#include "video/window.h"
 
 namespace Imamura {
 namespace Graphics {
@@ -19,6 +23,43 @@ namespace {
 // Never destroyed, because a program may end while other threads still run.
 std::map<unsigned, Picture>& pictures = *new std::map<unsigned, Picture>;
 unsigned changeCount = 0;
+
+// Upright, as a screen shows it
+struct Finished {
+    FinishedForm form;
+    unsigned size; // in the memory
+    SDL_GPUTexture* texture;
+};
+std::map<unsigned, Finished>& finishedPictures = *new std::map<unsigned, Finished>;
+
+void ForgetFinished(const MemoryRange& range) {
+    std::erase_if(finishedPictures, [&](const auto& entry) {
+        if (!Overlap(range, {entry.first, entry.second.size})) {
+            return false;
+        }
+        SDL_ReleaseGPUTexture(GetDevice(), entry.second.texture);
+        return true;
+    });
+}
+
+// The first row of the memory is the screen's left column, from the bottom up.
+void StoreFinished(const MemoryRange& range) {
+    for (const auto& [address, finished] : finishedPictures) {
+        const FinishedForm& form = finished.form;
+        if (!Overlap(range, {address, finished.size})) {
+            continue;
+        }
+        const std::vector<unsigned char> pixels = ReadPicture(finished.texture, form.width, form.height);
+        const PixelForm pixelForm = GetPixelForm(form.pixelForm);
+        auto* next = static_cast<unsigned char*>(GetGraphicsMemory(address, finished.size));
+        for (int x = 0; !pixels.empty() && x < form.width; x++) {
+            for (int y = form.height - 1; y >= 0; y--) {
+                Video::EncodePixel(pixelForm.format, &pixels[(y * form.width + x) * 4], next);
+                next += pixelForm.size;
+            }
+        }
+    }
+}
 
 MemoryRange GetMemory(unsigned address, const PictureForm& form) {
     return {address, static_cast<unsigned>(form.rowWidth * form.height) * form.bytesPerPixel};
@@ -80,6 +121,7 @@ Picture* MakePicture(unsigned address, const PictureForm& form, std::string* err
         *error = "a picture to draw to is not in the graphics memory";
         return nullptr;
     }
+    ForgetFinished(memory);
     std::erase_if(pictures, [&](const auto& entry) {
         if (!Overlap(memory, GetMemory(entry.first, entry.second.form))) {
             return false;
@@ -178,6 +220,7 @@ bool FindPictureParts(const TextureSettings& texture, std::vector<PicturePart>* 
 }
 
 void ChangePictureMemory(const MemoryRange& range) {
+    ForgetFinished(range);
     for (auto& [address, picture] : pictures) {
         if (Overlap(range, GetMemory(address, picture.form))) {
             picture.isNewer = false;
@@ -194,7 +237,40 @@ void ClearPictures(const MemoryRange& range) {
     }
 }
 
+bool FinishPicture(unsigned from, unsigned to, const FinishedForm& form, bool isHalved) {
+    const Picture& picture = pictures.at(from);
+    const unsigned size =
+        static_cast<unsigned>(form.width * form.height) * GetPixelForm(form.pixelForm).size;
+    // One that was there and is as large can be drawn over.
+    const auto found = finishedPictures.find(to);
+    SDL_GPUTexture* texture = nullptr;
+    if (found != finishedPictures.end() && found->second.form == form) {
+        texture = found->second.texture;
+        finishedPictures.erase(found);
+    }
+    FlushGraphicsMemory(to, size);
+    if (!texture) {
+        texture = CreateTexture(kColorFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
+                                form.width, form.height, 1);
+    }
+    SDL_GPUCommandBuffer* commands = texture ? SDL_AcquireGPUCommandBuffer(GetDevice()) : nullptr;
+    const bool isDrawn = commands && DrawUpright(commands, picture.texture, texture, form.height, isHalved);
+    if (!commands || !SubmitFinished(commands) || !isDrawn) {
+        std::fprintf(stderr, "The picture at 0x%08X could not be finished: %s\n", from, SDL_GetError());
+        SDL_ReleaseGPUTexture(GetDevice(), texture);
+        return false;
+    }
+    finishedPictures[to] = {form, size, texture};
+    return true;
+}
+
+SDL_GPUTexture* FindFinished(unsigned address, const FinishedForm& form) {
+    const auto found = finishedPictures.find(address);
+    return found != finishedPictures.end() && found->second.form == form ? found->second.texture : nullptr;
+}
+
 void StorePictures(const MemoryRange& range) {
+    StoreFinished(range);
     constexpr int kTileSide = 8;
     for (const auto& [address, picture] : pictures) {
         const PictureForm& form = picture.form;
@@ -226,6 +302,8 @@ void ForgetPictures() {
         SDL_ReleaseGPUTexture(GetDevice(), picture.texture);
     }
     pictures.clear();
+    ForgetFinished({0, ~0u});
+    ForgetFinishing();
 }
 
 } // namespace Graphics
@@ -268,6 +346,32 @@ bool CopyPicture(unsigned from, int fromRow, unsigned to, int toRow, int width, 
                      error.empty() ? SDL_GetError() : error.c_str());
         return false;
     }
+    return true;
+}
+
+bool ShowDrawnPicture(unsigned address, int width, int height, bool isHalved, bool isTouch) {
+    const int screenWidth = isTouch ? kTouchWidth : kTopWidth;
+    const int screenHeight = isTouch ? kTouchHeight : kTopHeight;
+    if (height != screenWidth || width != screenHeight * (isHalved ? 2 : 1)) {
+        std::fprintf(stderr, "A picture of %d by %d does not fit on the screen\n", width, height);
+        return false;
+    }
+    const Picture* picture = FindColors(address, width, width, height);
+    if (!picture) {
+        return false;
+    }
+    const bool isShown = !picture->needsClearing &&
+                         Video::DrawOnScreen(isTouch, [&](SDL_GPUCommandBuffer* commands, SDL_GPUTexture* target) {
+        return DrawUpright(commands, picture->texture, target, screenHeight, isHalved);
+    });
+    if (isShown) {
+        return true;
+    }
+    std::vector<unsigned char> pixels(static_cast<std::size_t>(screenWidth * screenHeight * 4));
+    if (!TransferPicture(address, width, height, isHalved, pixels.data())) {
+        return false;
+    }
+    ShowImages(isTouch ? nullptr : pixels.data(), isTouch ? pixels.data() : nullptr);
     return true;
 }
 

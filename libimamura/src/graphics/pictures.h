@@ -64,6 +64,20 @@ void ChangePictureMemory(const MemoryRange& range);
 // Says that memory was filled. The pictures in it start with that when they are drawn to again.
 void ClearPictures(const MemoryRange& range);
 
+// Turns a drawn picture upright for a screen and keeps it on the card, as what an address has from now on. It takes the
+// place of all others in that memory. False when it can't be.
+struct FinishedForm {
+    int width; // of the screen
+    int height;
+    unsigned pixelForm; // what the memory would have, by the number that screens have for it
+
+    bool operator==(const FinishedForm&) const = default;
+};
+bool FinishPicture(unsigned from, unsigned to, const FinishedForm& form, bool isHalved);
+
+// Null when the memory at the address has something else.
+SDL_GPUTexture* FindFinished(unsigned address, const FinishedForm& form);
+
 // Writes what was drawn there to the memory, where that is not so yet. Depths are left out.
 void StorePictures(const MemoryRange& range);
 

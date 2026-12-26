@@ -9,6 +9,8 @@
 
 #include "graphics/draw.h"
 #include "imamura/graphics.h"
+#include "imamura/video.h"
+#include "video/window.h"
 
 namespace Imamura {
 namespace Graphics {
@@ -95,7 +97,8 @@ bool OpenGraphics() {
         return false;
     }
     // Vertex programs are translated to Metal's language, so only a card that takes it will do.
-    device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_MSL, kChecksCalls, nullptr);
+    const bool checksCalls = SDL_GetHintBoolean(kCheckHint, kChecksCalls);
+    device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_MSL, checksCalls, nullptr);
     if (!device) {
         std::fprintf(stderr, "There is no graphics card that can be used: %s\n", SDL_GetError());
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
@@ -105,6 +108,9 @@ bool OpenGraphics() {
 
 void CloseGraphics() {
     if (device) {
+        if (Video::UsesCard()) {
+            CloseWindow();
+        }
         ForgetDrawings();
         SDL_DestroyGPUDevice(device);
         device = nullptr;

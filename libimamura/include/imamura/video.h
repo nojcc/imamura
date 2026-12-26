@@ -11,7 +11,8 @@ const int kTouchHeight = 240;
 
 // These four belong to the thread main runs on, because some systems let no other thread use windows.
 
-// Opens the window. False, with the reason on the error output, when that fails.
+// Opens the window. False, with the reason on the error output, when that fails. After OpenGraphics, the graphics card
+// draws it, and pictures it has drawn go there without a way through the memory.
 bool OpenWindow(const char* title);
 void CloseWindow();
 

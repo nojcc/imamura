@@ -35,6 +35,7 @@ add_library(libimamura STATIC
     src/graphics/copies.cpp
     src/graphics/device.cpp
     src/graphics/draw.cpp
+    src/graphics/finish.cpp
     src/graphics/list.cpp
     src/graphics/metal.cpp
     src/graphics/pictures.cpp

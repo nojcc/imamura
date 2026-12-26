@@ -1,6 +1,9 @@
 // What the library's other parts and its tests need from the window.
 #pragma once
 
+#include <functional>
+
+#include <SDL3/SDL_gpu.h>
 #include <SDL3/SDL_surface.h>
 #include <SDL3/SDL_video.h>
 
@@ -29,6 +32,16 @@ bool FindTouchPixel(float windowX, float windowY, int* x, int* y);
 
 // What the window shows, as SDL_PIXELFORMAT_RGBA32. The caller destroys it.
 SDL_Surface* ReadWindow();
+
+// Whether the graphics card draws the window. It does when OpenGraphics came before OpenWindow and the card can.
+bool UsesCard();
+
+// Changes what a screen shows on the graphics card. The function draws the whole texture, which is as large as the
+// screen. False when the card does not draw the window or the function returns false. Any thread may call this.
+bool DrawOnScreen(bool isTouch, const std::function<bool(SDL_GPUCommandBuffer*, SDL_GPUTexture*)>& draw);
+
+// Keeps windows that are opened from now on hidden, for tests.
+void HideWindow();
 
 // Shows where a controller's pointer is on the touch screen, or hides it.
 void ShowPointer(bool isVisible, int x, int y);

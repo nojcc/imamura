@@ -7,7 +7,7 @@ A library that stands in for the Nintendo 3DS, so that code written for it can r
 |---|---|
 | `imamura/os.h` | threads, locks, events, message queues and handles, with the 3DS's scheduling: one thread runs at a time, the highest priority first |
 | `imamura/time.h` | the 3DS's tick counter and screen frames, on the host's clock or on one moved by hand |
-| `imamura/video.h` | the two screens, in one window at a whole-number scale |
+| `imamura/video.h` | the two screens, in one window at a whole-number scale. The graphics card draws it where it draws the pictures too |
 | `imamura/graphics.h` | the graphics chip: runs command lists, with vertex programs translated for the graphics card, on macOS only. Shadows and geometry programs are missing |
 | `imamura/memory.h` | the memory a program shares with the graphics and sound chips, and the 32-bit addresses both sides have for it |
 | `imamura/commands.h` | the registers of the graphics chip, and a writer of command lists for it |

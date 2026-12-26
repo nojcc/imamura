@@ -445,7 +445,10 @@ bool Viewer::RunFrame() {
         return false;
     }
     DrawTouch();
-    ShowImages(picture.GetPixels().data(), touch.data());
+    if (!picture.Show()) {
+        return false;
+    }
+    ShowImages(nullptr, touch.data());
     state.frame += state.moves;
     return true;
 }

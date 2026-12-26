@@ -9,6 +9,7 @@
 #include "graphics/pictures.h"
 #include "imamura/graphics.h"
 #include "imamura/memory.h"
+#include "imamura/video.h"
 #include "video/texture.h"
 
 namespace Imamura::Graphics {
@@ -173,6 +174,15 @@ bool TransferMemory(const Transfer& transfer) {
         IsDrawn(transfer.from, transfer.fromWidth, transfer.toWidth, transfer.toHeight)) {
         return CopyDrawn(transfer.from, transfer.fromWidth, transfer.to, width, transfer.toWidth, transfer.toHeight,
                          transfer.scaling == kHalfSize);
+    }
+    // A whole picture for a screen, which is what most transfers are for
+    const bool isForScreen = height == kTopWidth || height == kTouchWidth;
+    if (transfer.isFromTiled && !transfer.isToTiled && !transfer.isFlipped && fromForm.format == kRgba8 &&
+        (toForm.format == kRgba8 || toForm.format == kRgb8) && transfer.scaling != kHalfSize && isForScreen &&
+        width == kTopHeight && IsDrawn(transfer.from, transfer.fromWidth, transfer.toWidth, transfer.toHeight) &&
+        FinishPicture(transfer.from, transfer.to,
+                      {static_cast<int>(height), static_cast<int>(width), transfer.toForm}, across == 2)) {
+        return true;
     }
     StorePictures({transfer.from, static_cast<unsigned>(fromSize)});
     StorePictures({transfer.to, static_cast<unsigned>(toSize)});

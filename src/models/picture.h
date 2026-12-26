@@ -33,13 +33,17 @@ class Picture {
     bool Draw(std::span<const PlacedModel> models, const Camera& camera, const Surroundings& surroundings,
               unsigned background, const Backdrop& backdrop = {});
 
-    // 4 bytes a pixel
-    const std::vector<unsigned char>& GetPixels() const { return pixels; }
+    // Shows what was drawn last on the top screen. False, with the reason on the error output, when nothing was.
+    bool Show() const;
+
+    // The same, 4 bytes a pixel. Waits until it is drawn. Black when nothing was
+    const std::vector<unsigned char>& GetPixels() const;
 
   private:
     std::string shaders;
     unsigned next;
-    std::vector<unsigned char> pixels;
+    mutable std::vector<unsigned char> pixels;
+    mutable bool areOld = false; // the pixels
 };
 
 } // namespace Models

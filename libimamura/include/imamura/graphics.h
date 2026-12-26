@@ -7,6 +7,8 @@ namespace Imamura {
 // Gets the graphics card ready. It needs no window. False, with the reason on the error output, when there is none that
 // the library can use, which is so everywhere but on macOS. This belongs to the thread main runs on.
 bool OpenGraphics();
+
+// Closes a window that the card draws, too.
 void CloseGraphics();
 
 // These stand for the requests the chip takes. They need OpenGraphics, and only one thread may call them at a time. The
@@ -37,6 +39,10 @@ bool CopyPicture(unsigned from, int fromRow, unsigned to, int toRow, int width, 
 // height becomes the width. With isHalved, each two pixels that end up above each other become one. Writes 4 bytes a
 // pixel from the top left along the rows, as ShowImages takes them. False when nothing of that size was drawn there.
 bool TransferPicture(unsigned address, int width, int height, bool isHalved, unsigned char* pixels);
+
+// Shows a drawn picture of a screen's size on the top or the touch screen, the way TransferPicture and ShowImages would.
+// Where the graphics card draws the window, it stays there, so the program does not wait for the drawing.
+bool ShowDrawnPicture(unsigned address, int width, int height, bool isHalved, bool isTouch);
 
 } // namespace Imamura
 

@@ -185,11 +185,7 @@ bool Viewer::Draw() {
 
 bool Viewer::RunFrame() {
     ReadInput();
-    if (!Draw()) {
-        return false;
-    }
-    ShowImages(GetPixels().data(), nullptr);
-    return true;
+    return Draw() && picture.Show();
 }
 
 } // namespace Models

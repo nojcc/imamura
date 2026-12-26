@@ -67,10 +67,21 @@ bool Picture::Draw(std::span<const PlacedModel> models, const Camera& camera, co
         std::fprintf(stderr, "The command list is too long.\n");
         return false;
     }
+    areOld = true;
     return FillGraphicsMemory(kColorAddress, kColorAddress + kPictureSize, background, 4) &&
            FillGraphicsMemory(kDepthAddress, kDepthAddress + kPictureSize, kFarthestDepth, 4) &&
-           RunCommandList(kList, size) &&
-           TransferPicture(kColorAddress, kPictureWidth, kPictureHeight, true, pixels.data());
+           RunCommandList(kList, size);
+}
+
+bool Picture::Show() const {
+    return ShowDrawnPicture(kColorAddress, kPictureWidth, kPictureHeight, true, false);
+}
+
+const std::vector<unsigned char>& Picture::GetPixels() const {
+    if (areOld) {
+        areOld = !TransferPicture(kColorAddress, kPictureWidth, kPictureHeight, true, pixels.data());
+    }
+    return pixels;
 }
 
 } // namespace Models

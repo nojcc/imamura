@@ -9,6 +9,9 @@ namespace Imamura::Graphics {
 
 constexpr SDL_GPUTextureFormat kColorFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 
+// An SDL hint. With "1", SDL checks every call, as it does without optimisation.
+constexpr const char* kCheckHint = "IMAMURA_CHECK_GRAPHICS";
+
 // Null until OpenGraphics has succeeded.
 SDL_GPUDevice* GetDevice();
 
