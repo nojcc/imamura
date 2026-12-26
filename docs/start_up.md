@@ -53,7 +53,7 @@ can also show other kinds of errors, but the game only asks for one.
 - **Sound:** stereo. A 3DS can also be set to mono or surround.
 - **The fourth, `0x130000`** (`0x114338`, `0x1143B0`), is not provided. The game only asks for it when the lowest bit of
   the byte at `0x1FF80014` is 0, and stops when it fails.
-- **The camera for the picture in 3D:** missing for now. The values had come from the emulator Azahar alone.
+- **The camera for the picture in 3D:** not provided.
 
 ### The HOME Menu, sleep and the end
 

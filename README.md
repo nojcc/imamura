@@ -126,10 +126,11 @@ CI runs it on every pull request and shows the result in the run's summary.
 
 ## Which 3DS functions are provided
 
-[libimamura](libimamura/README.md) stands in for the 3DS. `src/bindings/functions.csv` gives, for every 3DS function the
-game calls, the part of the library it belongs to, the library function that provides it, and the source that shows what
-it does. A function that has nothing to do on a computer has an answer there instead, which it always gives. One that
-nothing provides yet gets a stand-in, which records the call. The build fails when a function is missing from the table.
+[libimamura](libimamura/README.md) provides what the game's code asks of the 3DS, as native code.
+`src/bindings/functions.csv` gives, for every 3DS function the game calls, the part of the library it belongs to, the
+library function that provides it, and the source that shows what it does. A function that has nothing to do on a
+computer has an answer there instead, which it always gives. One that nothing provides yet gets a stand-in, which records
+the call. The build fails when a function is missing from the table.
 
 A few of them are not the library's to provide. They are parts of Nintendo's code above the functions that libimamura
 replaces, such as its sound library, so their code is to come from mm3d-decomp. The `owner` column marks them, and the
@@ -150,7 +151,7 @@ prints how many functions are provided, answered, only recorded or left to mm3d-
 | Path | Contents |
 |---|---|
 | `mm3d-decomp/` | the decompilation, as a git submodule; never changed here |
-| `libimamura/` | the library that stands in for the 3DS; it builds on its own and never refers to the game |
+| `libimamura/` | the library that answers the game's calls to the 3DS's functions; it builds on its own and never refers to the game |
 | `src/` | the port |
 | `src/assets/` | reads the game's own file formats |
 | `src/extract/` | the program that reads your copy of the game |

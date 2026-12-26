@@ -1,4 +1,4 @@
-// The 3DS's graphics chip.
+// Draws the command lists that a 3DS program writes, on the graphics card.
 #ifndef IMAMURA_GRAPHICS_H
 #define IMAMURA_GRAPHICS_H
 

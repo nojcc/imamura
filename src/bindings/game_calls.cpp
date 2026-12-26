@@ -202,7 +202,7 @@ GAME_FUNCTION(0x0012DC84, int, (void* setting, unsigned int size, unsigned int n
     constexpr Imamura::Language kLanguages[] = {Imamura::kEnglish, Imamura::kFrench, Imamura::kSpanish};
     constexpr unsigned char kStereoSound = 1;
     switch (number) {
-        // 0x00050005, for the picture in 3D, was removed and is to be written again.
+        // 0x00050005, for the picture in 3D, is not provided.
         case 0x00070001:
             return give(kStereoSound);
         case 0x000A0002:

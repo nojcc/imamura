@@ -1,7 +1,7 @@
 # Sound and save data
 
-How libimamura takes the place of the 3DS's save memory and of its sound chip. The addresses and figures are for the USA
-1.1 version. They come from the game's code and from mm3d-decomp. No content of the game is in this page.
+How libimamura plays the game's sound and keeps its save data. The addresses and figures are for the USA 1.1 version.
+They come from the game's code and from mm3d-decomp. No content of the game is in this page.
 
 ## In short
 
@@ -290,7 +290,7 @@ None of these needs a file of the game, and each works in a folder inside the bu
 |---|---|
 | what the game does | the game's code and mm3d-decomp |
 | commits, and the flags to open a file | libctru |
-| the kinds of samples, and how they are decoded | libctru, and the behaviour of Azahar, when `samples.cpp` was written. That was before the parts below were written again. It was checked against the game's own sounds |
+| the kinds of samples, and how they are decoded | libctru, and Azahar for how they are decoded; checked against the game's own sounds |
 | the voices, buses and effects | the game's code, and two facts from Azahar; what they do not say was chosen, see above |
 | which filters and effects the game uses | the game's code and its sequences |
 | the files that hold them | the game's files |

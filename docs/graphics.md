@@ -350,10 +350,9 @@ number that is not one of the 12 attributes, and an attribute that has two array
 
 ## How a pixel gets its colour
 
-The program is in `libimamura/src/graphics/metal.cpp`. It was written on December 26, 2026, in place of one that had
-followed the source of the emulator Azahar. It comes from the game's code, libctru and OpenGL's formulas, and from a few
-facts that are known from Azahar alone, which are in the third list below. The tests in `pixel_test.cpp` compare the
-program with numbers worked out by hand.
+The program is in `libimamura/src/graphics/metal.cpp`. It comes from the game's code, libctru and OpenGL's formulas, and
+from a few facts that are known from Azahar alone, which are in the third list below. The tests in `pixel_test.cpp`
+compare the program with numbers worked out by hand.
 
 **From the game's code:**
 
@@ -397,7 +396,7 @@ program with numbers worked out by hand.
 | Bit 1 of a light's four flags | the light reaches both sides of a surface |
 | The signs of a rotation | a corner of a triangle whose rotation points away from the first corner's gets all four signs changed |
 | Fog and alpha | fog changes the colour alone |
-| A vertex output that no program sets | 1. This was kept from the program before this one |
+| A vertex output that no program sets | 1 |
 
 ## Translating the shader programs
 
