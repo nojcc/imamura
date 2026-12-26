@@ -29,7 +29,8 @@ using namespace SystemCalls;
 
 namespace {
 
-const int kNoSuchSetting = static_cast<int>(0xD90103FA);
+// Chosen here, and not one of the 3DS's: the game only asks whether reading a setting failed.
+const int kNoSuchSetting = -1;
 // The connection to the Circle Pad Pro is not open.
 const int kNoInfrared = static_cast<int>(0xD8210FF8);
 

@@ -148,8 +148,8 @@ static void Settings() {
     u8 sound[4] = {9, 9, 9, 9};
     CHECK(CFGU_GetConfigInfoBlk2(sound, 1, 0x70001) == 0 && sound[0] == 1 && sound[1] == 9);
     // One the game never asks for, and one of another size
-    CHECK(CFGU_GetConfigInfoBlk2(sound, 1, 0x70002) == (s32)0xD90103FA);
-    CHECK(CFGU_GetConfigInfoBlk2(sound, 4, 0x70001) == (s32)0xD90103FA && sound[1] == 9);
+    CHECK(CFGU_GetConfigInfoBlk2(sound, 1, 0x70002) == -1);
+    CHECK(CFGU_GetConfigInfoBlk2(sound, 4, 0x70001) == -1 && sound[1] == 9);
 }
 
 // The game gets the screens at once and is never asked for them, nor whether the 3DS may sleep or to close itself.
