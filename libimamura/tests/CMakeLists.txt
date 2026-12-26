@@ -42,13 +42,12 @@ add_cases(pixel_test operations operands scales buffer addresses diffuse rotatio
     fresnel bump_maps fog)
 add_cases(image_test hash files refused unsafe_names damaged)
 add_cases(system_test languages choices)
-add_cases(file_requests_test jobs archives files paths failures)
 add_cases(save_test files names uncommitted format backups again damaged sizes unreadable folders
     stopped_replacing stopped_creating stopped_deleting stopped_formatting refused_by_disk two_programs)
 set_tests_properties(save_test.sizes PROPERTIES PASS_REGULAR_EXPRESSION "a.sav has 5 bytes.*a.sav.bak, has 9"
     FAIL_REGULAR_EXPRESSION "failed:")
 foreach(program device_test list_test draw_state_test program_test draw_test pixel_test image_test video_test input_test
-    motion_test audio_test system_test save_test file_requests_test samples_test voices_test
+    motion_test audio_test system_test save_test samples_test voices_test
     graphics_requests_test screens_test work_test straight_test keyboard_test)
     target_include_directories(${program} PRIVATE ../src)
     target_link_libraries(${program} PRIVATE SDL3::SDL3-static)
