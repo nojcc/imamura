@@ -57,6 +57,12 @@ screen lists the other keys. A name, or part of one, starts at the first texture
 
 [docs/textures.md](docs/textures.md) describes the keys, where the textures are and how they are decoded.
 
+## What does not work for now
+
+libimamura does not draw or play sounds: the program that colours the pixels, the sound chip's shared memory and parts
+of its mixer were removed, because they followed the source of the emulator Azahar too closely. They are to be written
+again. Until then `imamura_models` and `imamura_scenes` show no model or scene, and `imamura_sounds` plays nothing.
+
 ## Looking at models
 
 `imamura_models` shows the logo of the title screen in 3D, drawn on the graphics card with the game's own vertex
@@ -171,3 +177,6 @@ Named in tribute to Takaya Imamura, who designed Majora's Mask and coined the na
 Imamura's own work is dedicated to the public domain under [CC0 1.0](LICENSE), like mm3d-decomp. That covers only what
 this project wrote: *Majora's Mask 3D*, its code, data and assets belong to Nintendo and Grezzo, and nothing here grants
 any rights to them.
+
+A few names, records and tables in libimamura come from [libctru](https://github.com/devkitPro/libctru) and are under
+[its licence](libimamura/licenses/libctru.txt).

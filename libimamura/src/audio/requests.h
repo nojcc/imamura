@@ -3,7 +3,7 @@
 
 namespace Imamura::Sound {
 
-// Makes the next block at once. With the manual clock there is no thread that does it.
+// Makes the next block at once. For now it is silent.
 void MakeNextBlock(short* samples);
 
 } // namespace Imamura::Sound

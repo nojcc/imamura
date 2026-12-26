@@ -3,6 +3,11 @@
 How the game draws on the 3DS, and how libimamura draws the same on other systems, first on macOS. The counts are of the
 USA 1.1 version. "The parts" says what of it exists.
 
+**Nothing is drawn for now.** The program that colours the pixels was removed on December 25, 2026, because it followed
+the source of the emulator Azahar too closely: the colour stages, the lighting and the fog. So was the function that
+finds a constant through an address register. They are to be written again from other sources. What this page says
+about them is what the game writes to the chip.
+
 ## In short
 
 - The game drives the graphics chip with lists of register writes. **The graphics library writes some of them, and the
@@ -248,7 +253,7 @@ there: the game's own code waits until counters change that the refreshes raise,
   the item and sends its interrupt, on which the program's own thread puts in the next one. An item counts as finished
   when all it needs has been taken from the memory. The graphics card may still be drawing then, and the program can't
   tell.
-- **A fill of two areas** sends one interrupt, for the first. The graphics library, libctru and Azahar agree on that.
+- **A fill of two areas** sends one interrupt, for the first. The graphics library and libctru agree on that.
 - **Swapping the screens** sends no request. The program leaves the address of the new picture in the shared memory, and
   the next refresh takes it.
 - **Refreshes** come 59.83 times a second on a thread of their own. A monitor with 60 shows one picture twice about
@@ -266,8 +271,8 @@ All of them belong in libimamura, because they are about the 3DS and not about t
 | Graphics memory | One block that stands for the two areas above. An address in it has a physical address of 32 bits and the other way round, so the lists stay as they are on 64-bit | yes |
 | Requests | What a program asks of the graphics service, the memory it shares with it, the work and the interrupts | yes |
 | List reader | Follows a list and its jumps, keeps the registers, and gives a description of each draw. It checks every address and number | yes |
-| Vertex programs | Reads a `DVLB` and decodes its instructions. Writing them for a graphics card is a part of its own, one for each language | yes, for Metal |
-| Pixel program | One program for all materials. It gets the stages, the lighting and the fog as data | yes, without shadows and a few settings that no model uses |
+| Vertex programs | Reads a `DVLB` and decodes its instructions. Writing them for a graphics card is a part of its own, one for each language | yes, for Metal, without constants through an address register |
+| Pixel program | One program for all materials. It gets the stages, the lighting and the fog as data | no: removed, to be written again |
 | Drawing | Pipelines, buffers and textures of SDL's GPU API, copies of pictures, the display transfers and the window | yes |
 
 - **One pixel program, not 1,421.** Making a program while the game runs stops the picture for a moment. With one, only
@@ -339,8 +344,8 @@ What nihstro leaves out or says differently:
 
 | | nihstro | Used here |
 |---|---|---|
-| `rcp`, `rsq`, `exp`, `log` | its notes work on each component | the first component, written to all, as Azahar does. All 17 in the game's files read a single component, so both give the same |
-| The lowest bit of the count of `jmpu` | not mentioned | turns the condition round, as in Azahar. It is 0 in all four jumps of the game |
+| `rcp`, `rsq`, `exp`, `log` | its notes work on each component | the first component, written to all, which was taken from Azahar. All 17 in the game's files read a single component, so both give the same |
+| The lowest bit of the count of `jmpu` | not mentioned | turns the condition round, which was taken from Azahar. It is 0 in all four jumps of the game |
 | An output's meaning 4 | not mentioned | the third part of the first texture coordinate, as in libctru |
 
 ## Looking at a model
@@ -397,7 +402,7 @@ program lists the names it finds:
 | the same | Shader files built by the tests, read and translated. Damaged ones are refused |
 | the same | Models built by the tests, whole and damaged, with light settings and curves, and the registers and constants that the list for one of them sets. The matrices of a shape with several bones, at rest and with a bone moved. The order of the shapes of two models |
 | the same | What the registers say about lights, tables and fog |
-| macOS, with a graphics card | The tests' own shaders, triangles and textures, drawn into a picture without a window and compared with known pixels: instructions, each kind of stage, blending, alpha and depth tests, lights, highlights, bump maps and fog |
+| macOS, with a graphics card | The tests' own shaders, triangles and textures, drawn into a picture without a window and compared with known pixels: instructions, blending, alpha and depth tests. **These and the next two fail until there is a pixel program again** |
 | the same | Drawn pictures as textures, whole or in part, their copies, halved or not, and what happens when their memory changes |
 | the same | The tests' own models in `imamura_models`: where bones put, turn and bend them, order, offsets to the depth, sides, textures, also from the position, kept colours, turning, light, also at the vertices, and fog |
 | Local only | All 1,788 models of the player's copy are read and drawn, without comparing the pictures. Prints counts only |
@@ -445,20 +450,21 @@ These are on top of the cases in [64bit_layouts.md](64bit_layouts.md):
 
 | What | Source |
 |---|---|
-| Registers and their names | libctru (`registers.h`, `enums.h`); Azahar (`regs_*.h`) for behaviour |
+| Registers and their names | libctru (`registers.h`, `enums.h`); Azahar was read for behaviour |
 | The work in a list, the frame, the two lists | mm3d-decomp (`docs/frame.md`, `include/z3Dgfx.h`) |
-| The requests, the shared memory and the interrupts | libctru (`gspgpu.h`, `gspgpu.c`, `gx.c`), Azahar for behaviour, and the game's code |
+| The requests, the shared memory and the interrupts | libctru (`gspgpu.h`, `gspgpu.c`, `gx.c`) and the game's code; Azahar was read for behaviour |
 | Shader files | libctru (`shbin.h`, `shbin.c`) |
 | How an instruction is encoded | [nihstro](https://github.com/neobrain/nihstro) |
-| What an instruction does | nihstro; Azahar for its edges, such as 0 times infinity |
+| What an instruction does | nihstro; Azahar was read for its edges, such as 0 times infinity |
 | A material's fields and what they become | the game's code |
-| Depth range, rounding of the colour stages | Azahar |
-| What the chip does with lights, tables and fog | Azahar. Colours are rounded here where Azahar cuts them off |
+| Depth range | Azahar was read for it |
 | What the game writes for them | the game's code |
 | Metal's language | Apple's Metal Shading Language specification |
 | What SDL's GPU API can do | SDL 3.4.22's headers and source |
 
-Azahar is under the GPL, nihstro under the BSD licence, and this project is under CC0. They are sources for facts alone:
-no code comes from them.
+Azahar is an emulator under the GPL, and this project is under CC0. Its source was read while the drawing was written,
+and the program that colours the pixels followed it too closely. That program was removed. No emulator is a source for
+new code here. nihstro is under the BSD licence and was read for the encoding. The table of what an output means is
+written after libctru, whose licence is in `libimamura/licenses/libctru.txt`.
 
 Drawing on Linux and Windows needs a second language, which the library does not have.

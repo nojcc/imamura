@@ -251,7 +251,6 @@ static void Metal() {
     CHECK(Has(text, "parts[0] = s.o[2].x;") && Has(text, "parts[3] = s.o[2].y;"));
     CHECK(Has(text, "parts[8] = s.o[2].z;") && !Has(text, "= s.o[0]") && !Has(text, "parts[31] ="));
     CHECK(Has(text, "vertex VertexOutput RunVertexProgram("));
-    CHECK(Has(Graphics::GetMetalPixelProgram(), "fragment float4 ColorPixel("));
 
     // An input that the vertices do not have is 0.
     text = Graphics::WriteMetalVertexProgram(program, 0, {}, 0, false);

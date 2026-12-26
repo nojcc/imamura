@@ -3,12 +3,16 @@
 A library that stands in for the Nintendo 3DS, so that code written for it can run on other systems. It uses
 [SDL3](https://www.libsdl.org) for everything it needs from the system it runs on, and knows nothing of any game.
 
+**Drawing and playing sounds do not work for now.** The program that colours the pixels, the sound chip's shared memory
+and parts of its mixer were removed, because they followed the source of the emulator Azahar too closely. They are to
+be written again.
+
 | Header | Provides |
 |---|---|
 | `imamura/os.h` | threads, locks, events, message queues and handles, with the 3DS's scheduling: one thread runs at a time, the highest priority first |
 | `imamura/time.h` | the 3DS's tick counter and screen frames, on the host's clock or on one moved by hand |
 | `imamura/video.h` | the two screens, in one window at a whole-number scale. The graphics card draws it where it draws the pictures too |
-| `imamura/graphics.h` | the graphics chip: runs command lists, with vertex programs translated for the graphics card, on macOS only. Shadows and geometry programs are missing |
+| `imamura/graphics.h` | the graphics chip: runs command lists, with vertex programs translated for the graphics card, on macOS only. **Draws nothing for now** |
 | `imamura/memory.h` | the memory a program shares with the graphics and sound chips, and the 32-bit addresses both sides have for it |
 | `imamura/commands.h` | the registers of the graphics chip, and a writer of command lists for it |
 | `imamura/graphics_requests.h` | the requests to the 3DS's graphics service: registration, the right to use the chip, registers. Does the work a program queues for the chip, and refreshes the screens |
@@ -24,8 +28,8 @@ A library that stands in for the Nintendo 3DS, so that code written for it can r
 | `imamura/save.h` | a program's save data in a folder, where a commit replaces a file in one go |
 | `imamura/file_requests.h` | the 3DS's requests for save data, answered with `imamura/save.h` |
 | `imamura/audio.h` | sound output, in blocks of the size and rate the 3DS's sound processor uses |
-| `imamura/sound_requests.h` | the requests to the 3DS's sound chip, which play voices |
-| `imamura/sound_memory.h` | the memory the sound chip shares with a program, with the settings of its voices |
+| `imamura/sound_requests.h` | the requests to the 3DS's sound chip. **They play nothing for now** |
+| `imamura/sound_memory.h` | records in the memory the sound chip shares with a program, with the settings of its voices |
 | `imamura/record.h` | stand-ins that record the calls to console functions nothing provides yet |
 
 The public headers use only the compiler's own types and include no system header, so they can be used next to code that
@@ -91,4 +95,6 @@ once it was let go. Closing the window ends the program, as always.
 
 ## License
 
-Dedicated to the public domain under [CC0 1.0](LICENSE).
+Dedicated to the public domain under [CC0 1.0](LICENSE), except for the names, records and tables that come from
+[libctru](https://github.com/devkitPro/libctru). Those are under [its licence](licenses/libctru.txt), which lists the
+files.

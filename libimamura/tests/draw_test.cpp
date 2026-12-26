@@ -85,29 +85,6 @@ static void Infinity() {
     CloseGraphics();
 }
 
-static void Addresses() {
-    OpenDevice();
-    const auto run = [](float x, float y, int number, int address) {
-        return RunProgram([=](ShaderBuilder& builder) {
-            SetConstant(builder, 0, x, y, 0, 0);
-            SetConstant(builder, 10, 0.25f, 0.25f, 0.25f, 0.25f);
-            SetConstant(builder, 12, 0.5f, 0.5f, 0.5f, 0.5f);
-            builder.Add(kMove, Output(0), Input(0));
-            builder.Add(kMoveAddress, ToTemporary(0, "xy"), Constant(0));
-            builder.Add(kMove, Output(1), Constant(number, "xyzw", address));
-            builder.AddFlow(kEnd);
-        });
-    };
-    CHECK(run(2, 0, 10, 1).IsAll({128, 128, 128, 128}));
-    CHECK(run(0, 2, 10, 1).IsAll({64, 64, 64, 64}));
-    CHECK(run(0, 2, 10, 2).IsAll({128, 128, 128, 128}));
-    CHECK(run(-2.75f, 0, 14, 1).IsAll({128, 128, 128, 128}));  // -2: towards 0
-    CHECK(run(200, 0, 10, 1).IsAll({64, 64, 64, 64}));         // too far, as if it were 0
-    CHECK(run(100, 0, 10, 1).IsAll({255, 255, 255, 255}));     // there is no constant 110
-    CHECK(run(120, 0, 18, 1).IsAll({64, 64, 64, 64}));         // 138 is 10 again
-    CloseGraphics();
-}
-
 // Runs a program with a condition. The result is 1 in the red part where it holds, and in the green one otherwise.
 static bool Holds(int compareX, int compareY, FlagTest test, bool x, bool y) {
     const Picture picture = RunProgram([&](ShaderBuilder& builder) {
@@ -295,57 +272,6 @@ static Picture DrawStages(const std::function<void(CommandWriter&)>& set) {
     });
 }
 
-static void StageOperations() {
-    OpenDevice();
-    // The colour's third operand is the constant's alpha, 64, and the alpha's third one the constant's red, 200.
-    const Pixel expected[] = {
-        {200, 100, 50, 64}, // the first
-        {78, 78, 5, 32},    // times
-        {255, 255, 80, 192},  // plus
-        {172, 172, 0, 64},  // plus, minus 128
-        {125, 174, 35, 77}, // from the second to the first by the third
-        {100, 0, 20, 0},    // minus
-        {58, 58, 58, 64},   // the product of the directions, for the colour
-        {58, 58, 58, 58},   // and for all
-        {142, 142, 69, 232}, // times and plus
-        {64, 64, 20, 150}   // plus and times
-    };
-    for (unsigned i = 0; i < 10; i++) {
-        const unsigned alpha = i == 6 || i == 7 ? 0 : i;
-        const Picture picture = DrawStages([&](CommandWriter& writer) {
-            SetStage(writer, kStage0, 0x0E0E0E0E & 0xF0F | 0x0E00 | 0x0E0E0000 | 0, 2 << 8 | 2 << 20, i | alpha << 16,
-                     kConstantColor);
-        });
-        CHECK(picture.IsAll(expected[i]));
-    }
-    // Two and four times the result
-    for (unsigned scale : {1u, 2u}) {
-        const Picture picture = DrawStages([&](CommandWriter& writer) {
-            SetStage(writer, kStage0, 0x000E000E, 0, 0, kConstantColor, scale | (scale - 1) << 16);
-        });
-        CHECK(picture.IsAll(scale == 1 ? Pixel{255, 200, 100, 64} : Pixel{255, 255, 200, 128}));
-    }
-    CloseGraphics();
-}
-
-static void StageOperands() {
-    OpenDevice();
-    const std::pair<unsigned, Pixel> colors[] = {
-        {0, {200, 100, 50, 0}},   {1, {55, 155, 205, 0}},   {2, {64, 64, 64, 0}},    {3, {191, 191, 191, 0}},
-        {4, {200, 200, 200, 0}},  {5, {55, 55, 55, 0}},     {8, {100, 100, 100, 0}}, {9, {155, 155, 155, 0}},
-        {12, {50, 50, 50, 0}},    {13, {205, 205, 205, 0}}};
-    const int alphas[] = {64, 191, 200, 55, 100, 155, 50, 205};
-    for (unsigned i = 0; i < 10; i++) {
-        Pixel expected = colors[i].second;
-        expected.alpha = alphas[i % 8];
-        const Picture picture = DrawStages([&](CommandWriter& writer) {
-            SetStage(writer, kStage0, 0x000E000E, colors[i].first | (i % 8) << 12, 0, kConstantColor);
-        });
-        CHECK(picture.IsAll(expected));
-    }
-    CloseGraphics();
-}
-
 // Puts an image of one colour into a texture and turns it on. The memory has the alpha in the lowest byte.
 static void SetTexture(CommandWriter& writer, int number, unsigned color, unsigned coordinatesBit = 0) {
     const unsigned address = kImage + static_cast<unsigned>(number) * 0x1000;
@@ -356,58 +282,6 @@ static void SetTexture(CommandWriter& writer, int number, unsigned color, unsign
     writer.WriteFollowing(first[number], values, 5);
     writer.Write(formats[number], kRgba8);
     writer.Write(kTexturesOn, 1u << number | coordinatesBit, 0xF);
-}
-
-static void StageSources() {
-    OpenDevice();
-    const auto draw = [](unsigned source, const std::function<void(CommandWriter&)>& set) {
-        return DrawStages([&](CommandWriter& writer) {
-            SetStage(writer, kStage0, source | source << 16, 0, 0, kConstantColor);
-            set(writer);
-        });
-    };
-    const auto nothing = [](CommandWriter&) {};
-    CHECK(draw(0, nothing).IsAll(kVertexColor));
-    CHECK(draw(14, nothing).IsAll({200, 100, 50, 64}));
-    CHECK(draw(3, nothing).IsAll({0, 0, 0, 0})); // a texture that is off
-    CHECK(draw(3, [](CommandWriter& writer) { SetTexture(writer, 0, 0x01020304); }).IsAll({1, 2, 3, 4}));
-    CHECK(draw(4, [](CommandWriter& writer) { SetTexture(writer, 1, 0x05060708); }).IsAll({5, 6, 7, 8}));
-    CHECK(draw(5, [](CommandWriter& writer) { SetTexture(writer, 2, 0x090A0B0C); }).IsAll({9, 10, 11, 12}));
-    // The stage before, twice: 200 - 100, then 100 - 100 and so on
-    const Picture picture = DrawStages([](CommandWriter& writer) {
-        SetStage(writer, kStage0, 0x000E000E, 0, 0, kConstantColor);
-        SetStage(writer, kStage4, 0x00EF000F | 0xE0 << 0, 0, 5, 0x00191919);
-        SetStage(writer, kStage5, 0x000F00EF, 0, 5, 0x000A0A0A);
-    });
-    CHECK(picture.IsAll({165, 65, 15, 64}));
-    // Nothing is before the first stage: its first two sources take the third one instead.
-    CHECK(DrawStages([](CommandWriter& writer) {
-              SetStage(writer, kStage0, 0x00000E0F, 0, 0, kConstantColor);
-          }).IsAll({200, 100, 50, 128}));
-    CloseGraphics();
-}
-
-static void Buffer() {
-    OpenDevice();
-    // The first stage saves its colour and the second its alpha. A stage sees what was saved two stages before it.
-    const auto draw = [](unsigned stage) {
-        return DrawStages([&](CommandWriter& writer) {
-            writer.Write(kStageBufferColor, 0x04030201);
-            SetStage(writer, kStage0, 0x000E000E, 0, 0, kConstantColor);
-            SetStage(writer, kStage1, 0, 0, 0);
-            writer.Write(kStageBuffer, 0b00100001 << 8);
-            SetStage(writer, stage, 0x000D000D);
-        });
-    };
-    CHECK(draw(kStage1).IsAll({1, 2, 3, 4}));
-    CHECK(draw(kStage2).IsAll({200, 100, 50, 4}));
-    CHECK(draw(kStage3).IsAll({200, 100, 50, 128}));
-    CHECK(draw(kStage5).IsAll({200, 100, 50, 128}));
-    CHECK(DrawStages([](CommandWriter& writer) {
-              writer.Write(kStageBufferColor, 0x04030201);
-              SetStage(writer, kStage0, 0x000D000D);
-          }).IsAll({0, 0, 0, 0}));
-    CloseGraphics();
 }
 
 static void Blending() {
@@ -1416,16 +1290,11 @@ int main(int argc, char** argv) {
     const TestCase cases[] = {{"instructions", Instructions},
                               {"multiply_add", MultiplyAdd},
                               {"infinity", Infinity},
-                              {"addresses", Addresses},
                               {"conditions", Conditions},
                               {"calls", Calls},
                               {"loops", Loops},
                               {"jumps", Jumps},
                               {"outputs", Outputs},
-                              {"stage_operations", StageOperations},
-                              {"stage_operands", StageOperands},
-                              {"stage_sources", StageSources},
-                              {"buffer", Buffer},
                               {"blending", Blending},
                               {"alpha_test", AlphaTest},
                               {"depth_test", DepthTest},

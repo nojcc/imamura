@@ -138,15 +138,11 @@ void Voice::AddTo(Mix& mix, const Sample* samples, const unsigned short* from, c
         if (!from[channel] && !to[channel]) {
             continue;
         }
-        // The volume moves by 409/65536 of the change with every sample, which is nearly all of it after 160. The chip
-        // keeps the change in 16 bits, so one of 1.0 or more goes the other way round.
-        const unsigned change = static_cast<unsigned>(static_cast<short>(to[channel] - from[channel]) * 409);
-        unsigned volume = static_cast<unsigned>(from[channel]) << 16;
+        // How the volume goes from the one to the other was removed and is to be written again.
         const bool isLeft = channel == kFrontLeft || channel == kRearLeft;
         for (int i = 0; i < kSoundBlockLength; i++) {
             const long long sample = isLeft ? samples[i].left : samples[i].right;
-            mix.channels[channel][i] += static_cast<int>(sample * (volume >> 16) >> 15);
-            volume += change;
+            mix.channels[channel][i] += static_cast<int>(sample * from[channel] >> 15);
         }
     }
 }

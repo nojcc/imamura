@@ -133,8 +133,8 @@ where the pixels are. It checks every offset and size and returns an error for a
 | the same | what the 3DS does its own way: the 8 bytes of a block are in the opposite order, and four blocks make one of 8 by 8, row by row | Azahar |
 | `ETC1A4` | the 8 bytes of alpha ahead of the colours, 4 bits a pixel in the order of ETC1's pixels | Azahar |
 
-Azahar is under the GPL and this project is under CC0, so Azahar is a source for behaviour and constants alone. None of
-its code is copied or translated.
+Azahar is an emulator under the GPL, and this project is under CC0. Its source was read for the facts above that name it.
+No emulator is a source for new code here.
 
 The specification leaves one case undefined: a second colour that goes out of range. No texture in the game has one. The
 decoder limits the colour to the range.

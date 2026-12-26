@@ -599,9 +599,10 @@ private:
     }
 
     SDL_GPUGraphicsPipeline* FindPipeline(const Settings& settings, const VertexShader& shader, bool hasDepth) {
+        // The program that colours the pixels was removed and is to be written again. Until then nothing is drawn.
         if (!drawings.pixelShader) {
-            drawings.pixelShader =
-                CreateShader(GetMetalPixelProgram(), kMetalPixelFunction, SDL_GPU_SHADERSTAGE_FRAGMENT, 1);
+            m_error = "there is no program to colour the pixels";
+            return nullptr;
         }
         const auto number = [](auto value) { return static_cast<unsigned>(value); };
         const std::uintptr_t shaderNumber = reinterpret_cast<std::uintptr_t>(shader.shader);
@@ -619,7 +620,7 @@ private:
                                    number(settings.depthFails), number(settings.bothPass)});
         }
         SDL_GPUGraphicsPipeline*& pipeline = drawings.pipelines[key];
-        if (!pipeline && drawings.pixelShader) {
+        if (!pipeline) {
             pipeline = CreatePipeline(settings, shader, hasDepth);
         }
         if (!pipeline) {

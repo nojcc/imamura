@@ -1,5 +1,8 @@
-// The memory the 3DS's sound chip shares with the program. There are two regions with the same content: the program
-// writes to one while the chip works with the other. imamura/sound_requests.h has the requests that lead to it.
+// Records in the memory the 3DS's sound chip shares with the program. Where they are in it was removed from here and is
+// to be written again, so the library does not read them for now.
+//
+// What is in the records is from libctru (source/ndsp/ndsp-internal.h and ndsp-channel.c), whose licence is in
+// libimamura/licenses/libctru.txt. The names are changed.
 #ifndef IMAMURA_SOUND_MEMORY_H
 #define IMAMURA_SOUND_MEMORY_H
 
@@ -104,26 +107,6 @@ struct StatusRecord {
 };
 static_assert(sizeof(StatusRecord) == 12);
 
-struct ReverbRecord {
-    enum Change : unsigned short { kOn = 1 << 0, kSettings = 1 << 2 };
-    unsigned short changes;
-    unsigned short isOn;
-    unsigned short unused;
-    unsigned short channels;
-    SwappedInt addresses[5]; // memory for the delays, which the library does not need
-    unsigned short earlyLength;
-    unsigned short lateLength;
-    unsigned short loopLengths[2];
-    unsigned short spreadLength;
-    short earlyVolume;
-    short lateVolume;
-    short spread;
-    short loopVolumes[2];
-    short lowPassInput;
-    short lowPassLast;
-};
-static_assert(sizeof(ReverbRecord) == 52);
-
 // What the program sets for the mixer.
 struct MixerRecord {
     enum Change : unsigned {
@@ -147,27 +130,10 @@ struct MixerRecord {
     unsigned short frontBypass[kBusCount]; // only counts with surround
     unsigned short isBusOn[kBusCount];
     unsigned short delays[kBusCount][10]; // what changed, then whether it is on
-    ReverbRecord reverbs[kBusCount];
+    unsigned short reverbs[kBusCount][26];
     unsigned short unused3[4];
 };
 static_assert(sizeof(MixerRecord) == 196);
-
-struct Region {
-    unsigned char unused[0x800];
-    unsigned short chipStatus[16];
-    unsigned short debug[0x130];
-    short heard[kSoundBlockLength][2];
-    StatusRecord statuses[kVoiceCount];
-    unsigned short compressor[0xD20];
-    MixerRecord mixer;
-    Mix buses[kBusCount];
-    VoiceRecord voices[kVoiceCount];
-    short coefficients[kVoiceCount][16];
-    unsigned short surround[5][0x100]; // five blocks that are not read
-    unsigned short unused2[0x11ED];
-    unsigned short count; // of the blocks. The region with the higher one is the program's latest
-};
-static_assert(sizeof(Region) == 0x8000);
 
 } // namespace Imamura::Sound
 

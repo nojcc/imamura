@@ -21,10 +21,8 @@ add_cases(keyboard_test rules text touches marks characters pictures keys mouse 
 add_cases(motion_test turns level drift zero_play steep mouse pause)
 add_cases(audio_test blocks silence tone limit replace rate missing)
 add_cases(voice_test pcm adpcm rates resampling curves low_pass two_pole positions queue loops histories changes
-    volumes filters_of_voices memory)
-add_cases(mixer_test volumes buses rear mono clipping many echoes loops low_pass reverb_settings reverb_buses)
-add_cases(sound_requests_test start records volumes buffers effects reverb untouched late stop sleep curves
-    handles wrap thread device)
+    filters_of_voices memory)
+add_cases(mixer_test volumes buses mono many)
 add_cases(device_test clear triangle)
 add_cases(memory_test areas pointers shared)
 add_cases(graphics_requests_test registration rights registers memory black priorities pictures)
@@ -35,12 +33,10 @@ add_cases(list_test memory registers long_commands numbers tables jumps damaged 
 add_cases(draw_state_test pictures textures lighting fog tests missing vertex_kinds indices vertex_memory
     described_vertices separate_vertices vertices_outside)
 add_cases(program_test instructions registers flow jumps refused metal)
-add_cases(draw_test instructions multiply_add infinity addresses conditions calls loops jumps outputs
-    stage_operations stage_operands stage_sources buffer blending alpha_test depth_test stencil_test culling
+add_cases(draw_test instructions multiply_add infinity conditions calls loops jumps outputs
+    blending alpha_test depth_test stencil_test culling
     areas clipping coordinates filters levels transfer memory indices kept_vertices programs_of_draws
     drawn_textures partly_filled drawn_parts other_forms without_depth copies missing refused)
-add_cases(light_test diffuse rotations highlights table_sides second_highlight alphas narrowing places spots
-    bumps tables_of_draws same_vertices fog)
 add_cases(image_test hash files refused unsafe_names damaged)
 add_cases(system_test languages choices)
 add_cases(file_requests_test jobs archives files paths failures)
@@ -48,9 +44,9 @@ add_cases(save_test files names uncommitted format backups again damaged sizes u
     stopped_replacing stopped_creating stopped_deleting stopped_formatting refused_by_disk two_programs)
 set_tests_properties(save_test.sizes PROPERTIES PASS_REGULAR_EXPRESSION "a.sav has 5 bytes.*a.sav.bak, has 9"
     FAIL_REGULAR_EXPRESSION "failed:")
-foreach(program device_test list_test draw_state_test program_test draw_test light_test image_test video_test input_test
+foreach(program device_test list_test draw_state_test program_test draw_test image_test video_test input_test
     motion_test audio_test system_test save_test file_requests_test voice_test
-    mixer_test sound_requests_test graphics_requests_test screens_test work_test straight_test keyboard_test)
+    mixer_test graphics_requests_test screens_test work_test straight_test keyboard_test)
     target_include_directories(${program} PRIVATE ../src)
     target_link_libraries(${program} PRIVATE SDL3::SDL3-static)
 endforeach()

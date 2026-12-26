@@ -411,53 +411,6 @@ static void Changes() {
     CHECK(player.Get(10, kRearLeft) == 0x800 && player.Get(10, kRearRight) == 0x1000);
 }
 
-static void Volumes() {
-    Player player;
-    std::fill_n(Memory<short>(kPlace, 4000), 4000, 16384);
-    player.voice.Start({kPlace, 4000, {}, false, 1}, 0, false);
-    player.voice.Finish();
-    player.Play();
-    CHECK(player.Get(2) == 16384 && player.Get(159) == 16384); // at once
-    const float less[] = {0.5f, 0, 0, 0.25f};
-    player.voice.SetVolumes(0, less);
-    player.voice.SetVolumes(2, less);
-    player.Play();
-    // 16384 * 409 / 65536 is 102 less with every sample, and the volume is rounded down.
-    CHECK(player.Get(0) == 16384 && player.Get(1) == 16332 && player.Get(159) == 8255);
-    CHECK(player.Get(0, kRearRight) == 0 && player.Get(159, kRearRight) == 4064 && player.Get(159, 0, 2) == 8128);
-    player.Play();
-    CHECK(player.Get(0) == 8192 && player.Get(159) == 8192 && player.Get(9, kRearRight, 2) == 4096);
-
-    // The settings for the next block come before the end of this one.
-    const float none[] = {0, 0, 0, 0};
-    player.voice.Play(player.mixes.get());
-    player.voice.SetVolumes(0, none);
-    player.voice.Finish();
-    player.Play();
-    CHECK(player.Get(0) == 8192 && player.Get(100) > 0 && player.Get(159) < 100);
-    // A change of 1.0 goes the other way round.
-    const float full[] = {1, 0, 0, 0};
-    player.voice.SetVolumes(0, full);
-    player.Play();
-    CHECK(player.Get(0) == 0 && player.Get(1) == 32665 && player.Get(159) > 16384);
-
-    // Out of range: twice as loud is the most there is.
-    const float odd[] = {5, -1, std::numeric_limits<float>::quiet_NaN(), 2};
-    player.voice.SetVolumes(0, odd);
-    player.Play();
-    player.Play();
-    CHECK(player.Get(0) == 32767 && player.Get(0, 1) == 0 && player.Get(0, 2) == 0 && player.Get(0, 3) == 32767);
-
-    // A voice that fades in begins at the volume it last had, which is none for a new one.
-    Player other;
-    other.voice.Start({kPlace, 4000, {}, false, 1}, 0, true);
-    other.voice.Finish();
-    const float half[] = {0.5f, 0, 0, 0};
-    other.voice.SetVolumes(0, half);
-    other.Play();
-    CHECK(other.Get(2) > 90 && other.Get(2) < 110 && other.Get(159) > 8000);
-}
-
 static void FiltersOfVoices() {
     const auto play = [](bool hasLowPass, bool hasTwoPole) {
         Player player;
@@ -496,7 +449,7 @@ int main(int argc, char** argv) {
     const TestCase cases[] = {
         {"pcm", Pcm}, {"adpcm", Adpcm}, {"rates", Rates}, {"resampling", Resampling}, {"curves", Curves},
         {"low_pass", LowPasses}, {"two_pole", TwoPoles}, {"positions", Positions}, {"queue", Queues}, {"loops", Loops},
-        {"histories", Histories}, {"changes", Changes}, {"volumes", Volumes}, {"filters_of_voices", FiltersOfVoices},
+        {"histories", Histories}, {"changes", Changes},  {"filters_of_voices", FiltersOfVoices},
         {"memory", MemoryLimits},
     };
     return RunCase(cases, argc, argv);

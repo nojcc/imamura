@@ -62,6 +62,9 @@ Player::Player() {
         find(3, coefficients[i]);
         find(4, mixers[i]);
     }
+    if (!mixers[0]) {
+        return; // libimamura has no sound chip for now, and said so
+    }
     // The chip reads this with what the first turn adds.
     MixerRecord& mixer = *mixers[count & 1];
     mixer.volume = 1;
@@ -108,6 +111,9 @@ Player::Status Player::GetStatus() const {
 }
 
 void Player::RunTurn() {
+    if (!mixers[0]) {
+        return;
+    }
     if (isKnown || statuses[count & 1][0].syncCount == starts) {
         isKnown = true;
         ReadStatus();

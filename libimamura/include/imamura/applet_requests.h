@@ -6,6 +6,9 @@
 // once and gives its parameter back as it was.
 //
 // Each returns the 3DS's result: 0 for success, or a number with the highest bit set.
+//
+// The names, the numbers and SwkbdState are from libctru, changed for this library. Its licence is in
+// libimamura/licenses/libctru.txt.
 #ifndef IMAMURA_APPLET_REQUESTS_H
 #define IMAMURA_APPLET_REQUESTS_H
 

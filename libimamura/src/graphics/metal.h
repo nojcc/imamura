@@ -8,9 +8,8 @@
 
 namespace Imamura::Graphics {
 
-// The names of the functions in the texts below
+// The name of the function in the text below
 inline constexpr char kMetalVertexFunction[] = "RunVertexProgram";
-inline constexpr char kMetalPixelFunction[] = "ColorPixel";
 
 // The data the vertex programs get
 struct VertexData {
@@ -46,8 +45,5 @@ struct PixelData {
 // A program for lit triangles needs separate vertices, and the vertices of all draws in its second buffer.
 std::string WriteMetalVertexProgram(const Program& program, unsigned outputMask, const std::vector<unsigned>& outputs,
                                     unsigned inputs, bool isLit);
-
-// The one program that colours the pixels of every draw. It has the tables of all draws in its second buffer.
-const char* GetMetalPixelProgram();
 
 } // namespace Imamura::Graphics
