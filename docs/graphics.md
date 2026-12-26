@@ -321,7 +321,7 @@ graphics card, so that both give the same bytes. The picture is made smaller fir
 height.
 
 **The game never turns a picture over.** `0x148FAC` sends the transfers that wait in a queue, and takes this from bit 6 of
-an entry's settings. Five functions put transfers there. `0x11B184`, `0x136BEC` (through `0x148E8C`) and `0x16AE84` always
+an entry's settings. Four functions put transfers there. `0x11B184`, `0x136BEC` (through `0x148E8C`) and `0x16AE84` always
 clear the bit. `0x136868` (through `0x148AB0`) sets it when its caller asks for it, and its only caller, `0x1254B0`, passes
 on what `0x115A30` gives, which is 0 in all three places.
 
