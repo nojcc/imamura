@@ -345,9 +345,10 @@ number that is not one of the 12 attributes, and an attribute that has two array
 
 ## How a pixel gets its colour
 
-The program is in `libimamura/src/graphics/metal.cpp`. It was written on December 26, 2026, from the game's code, libctru
-and OpenGL's formulas, in place of one that had followed the source of the emulator Azahar. The tests in
-`pixel_test.cpp` compare it with numbers worked out by hand.
+The program is in `libimamura/src/graphics/metal.cpp`. It was written on December 26, 2026, in place of one that had
+followed the source of the emulator Azahar. It comes from the game's code, libctru and OpenGL's formulas, and from a few
+facts that are known from Azahar alone, which are in the third list below. The tests in `pixel_test.cpp` compare the
+program with numbers worked out by hand.
 
 **From the game's code:**
 
@@ -371,7 +372,6 @@ and OpenGL's formulas, in place of one that had followed the source of the emula
 | Adding, then multiplying | the sum may be above 1 before it is multiplied |
 | An alpha for the test | rounded to a whole number from 0 to 255 |
 | A colour of the vertices below 0 or above 1 | becomes 0 or 1. The game's program gives none below 0 |
-| A vertex output that no program sets | 1 |
 | A constant past the last one, through the address register | zeros. All offsets count |
 | A lighting table that is missing or off | changes nothing, as if it had 1 everywhere |
 | The light that the Fresnel table is read for | the first one. The game reads it by the view alone, where all lights give the same |
@@ -379,6 +379,20 @@ and OpenGL's formulas, in place of one that had followed the source of the emula
 | The two flags that make highlights narrower | the highlight times how far the surface faces the light. 108 materials have one |
 | A direction from a bump map, and a rotation | brought to the length 1 |
 | A texture that is off | black, with an alpha of 0 |
+
+**From Azahar.** Neither the game's code nor libctru says these:
+
+| What | Fact |
+|---|---|
+| When a stage changes the buffer | the stage right after it still gets the old colour, and the one after that the new one |
+| Which tables each of the eight kinds of lighting has | the highlights, spot, Fresnel and reflection of each kind, in `settings.cpp` |
+| An input below 0 for a table that has no place for it | counts as 0, or by its size alone for a light that reaches both sides |
+| Bit 27 of register `0x1C3` | a surface that faces away from a light gets no highlight from it |
+| Bit 30 of the same register | the third part of a bump map's direction is read from the texture. Without it, it follows from the other two |
+| Bit 1 of a light's four flags | the light reaches both sides of a surface |
+| The signs of a rotation | a corner of a triangle whose rotation points away from the first corner's gets all four signs changed |
+| Fog and alpha | fog changes the colour alone |
+| A vertex output that no program sets | 1. This was kept from the program before this one |
 
 ## Translating the shader programs
 
@@ -401,7 +415,7 @@ for Metal, fed by the same decoded program.
   gives 0 for 0 times infinity, and the translation has to as well.
 - **The larger and the smaller of two numbers** (`max`, `min`). nihstro has the instructions' names, which say what they
   do. When neither number is the larger one, they are equal, or one of them is not a number. **Chosen:** the result is
-  the one that is a number, which is what Metal's `fmax` and `fmin` give. Only `GzwShader` uses either, `max` five
+  the one that is a number, which is what Metal's precise `fmax` and `fmin` give. Only `GzwShader` uses either, `max` five
   times: four times against 0, and once to take a depth without its sign.
 - **Depth.** The chip's depth goes from -1 to 0 where the card's goes from 0 to 1. The last instruction of every
   translated program converts it.
@@ -529,10 +543,13 @@ These are on top of the cases in [64bit_layouts.md](64bit_layouts.md):
 |---|---|
 | Registers and their names | libctru (`registers.h`, `enums.h`); Azahar was read for behaviour |
 | The work in a list, the frame, the two lists | mm3d-decomp (`docs/frame.md`, `include/z3Dgfx.h`) |
-| Copies, and the forms of pictures for a screen | libctru (`gspgpu.h`, `gx.c`) and the game's code; Azahar was read for behaviour |
+| Copies of rows | libctru (`gx.h`) and the game's code (`0x1368B4`, `0x13EEAC`, `0x1107F8`, `0x11E50C`). What neither says was chosen, [see above](#copies-of-rows) |
+| The other copies, and the forms of pictures for a screen | libctru (`gspgpu.h`, `gx.c`) and the game's code; Azahar was read for behaviour. The rounding, and the order of halving and turning over, were chosen |
+| Arrays of vertices, and that no bytes are skipped between attributes | libctru (`registers.h`, `enums.h`) for the names and the kinds of numbers; the game's code for the rest (`0x156B98`, `0x10AD7C`, `0x141818`), [see above](#arrays-of-vertices) |
 | Shader files | libctru (`shbin.h`, `shbin.c`) |
 | How an instruction is encoded | [nihstro](https://github.com/neobrain/nihstro) |
 | What an instruction does | nihstro; Azahar was read for its edges, such as 0 times infinity |
+| The larger and the smaller of two numbers | nihstro for what they do; what they give when neither number is larger was chosen |
 | A material's fields and what they become | the game's code |
 | Depth range | Azahar was read for it |
 | What the game writes for them | the game's code |
@@ -540,9 +557,11 @@ These are on top of the cases in [64bit_layouts.md](64bit_layouts.md):
 | What SDL's GPU API can do | SDL 3.4.22's headers and source |
 
 Azahar is an emulator under the GPL, and this project is under CC0. Its source was read while the drawing was written,
-and the program that colours the pixels followed it too closely. That program was removed and written again without it,
-from the sources in this table and OpenGL's specification. No emulator is a source for new code here. nihstro is under
-the BSD license and was read for the encoding. The table of what an output means is written after libctru, whose license
-is in `libimamura/licenses/libctru.txt`.
+and the program that colours the pixels followed it too closely. That program was removed and written again without its
+source, from this table, OpenGL's specification and the plain facts in
+[the third list above](#how-a-pixel-gets-its-colour), which come from Azahar. The copy of rows, the reading of vertex
+arrays, and the instructions for the larger and the smaller of two numbers were replaced for the same reason. No
+emulator's source is read for new code here. nihstro is under the BSD license and was read for the encoding. The table
+of what an output means is written after libctru, whose license is in `libimamura/licenses/libctru.txt`.
 
 Drawing on Linux and Windows needs a second language, which the library does not have.
