@@ -10,11 +10,11 @@
 #include "imamura/memory.h"
 #include "imamura/os.h"
 #include "imamura/record.h"
-#include "imamura/sound_memory.h"
 #include "imamura/storage.h"
 #include "imamura/texture.h"
 #include "imamura/time.h"
 #include "imamura/video.h"
+#include "imamura/voices.h"
 
 int main() {
     return sizeof(u32) == 4 && sizeof(Imamura::Ticks) == 8 ? 0 : 1;
