@@ -87,19 +87,28 @@ These are not reached by the start:
 | `0x5D07FC`, `0x5D0B24`, `0x5D0698`, `0x115420` | load, prepare, start and end one of the system's programs over the game | success, and the program ends at once |
 | `0x1D8804`, `0x12DA54`, `0x1C1254` | share memory with another program, and end that | success without a handle, and nothing |
 
-**The game cannot ask for a name yet.** It uses the 3DS's keyboard for that, at `0x5B9014` in the file selection. The
-functions above close it at once and leave its result at -1. The game only takes a name when the result is 2, so it goes
-on as if the player had cancelled. The program that sets a Circle Pad Pro up closes at once as well.
+The program that sets a Circle Pad Pro up is one of them.
 
-libimamura has a keyboard, which answers the requests below these functions (`imamura/applet_requests.h`). The game can
-use it once these functions come from mm3d-decomp and send the requests:
+### The keyboard
 
-- `0x5D017C` asks for up to 8 characters, not empty and not only spaces, with two buttons and a hint from the game's
-  messages. It sets the filter for bad words, which has no effect here.
-- `0x5D0B24` and `0x5D0698` send `APT_PrepareToStartLibraryApplet` and `APT_StartLibraryApplet`, and `0x154B20` waits for
-  the answer with `APT_ReceiveParameter`.
-- The text comes back in the memory `0x1D5FE8` shares. The game takes the place it starts at as a number of characters,
-  and libctru as a number of bytes. It is always 0 here, which is the same for both.
+The file selection (`0x5B9014`) asks for a name with the 3DS's keyboard. libimamura has a panel for that
+(`imamura/keyboard.h`), which takes the place of three functions:
+
+| Function | On the 3DS | Here |
+|---|---|---|
+| `0x5D0004` | sets up the record in which the game says what it wants | the same |
+| `0x5D00E0` | how much memory the game has to give | what the text needs, in pages of 4,096 bytes |
+| `0x5D017C` | shows the keyboard and returns when the player is done | shows the panel |
+
+- The game sets the fields of the record itself, so the record has the 3DS's layout, which libctru describes.
+- It asks for up to 8 characters, not empty and not only spaces, with two buttons. It sets the filter for bad words,
+  which has no effect here.
+- One of the game's messages is the usual name. The game gives it both as the hint and as the text to start with, so the
+  player only has to confirm it.
+- The game takes the text when the result is 2 and goes on without one after every other. The text starts at a place the
+  record gives as a number of characters, which is always 0 here. libctru takes that place for a number of bytes.
+- The panel can't give several lines, passwords, or more than 16 characters. A program that asks for these gets the
+  result -2, and the error output says what it was.
 
 The game's font for its messages has every letter the panel can enter.
 

@@ -8,8 +8,8 @@ How libimamura takes the place of the 3DS's save memory and of its sound chip. T
 - **Sound** is played at the functions of Nintendo's sound driver, which gives a program 24 voices. libimamura has its own
   voices, mixer and effects in place of the driver and of the chip under it. Nintendo's library above the driver, which
   plays the game's sequences, comes from mm3d-decomp.
-- **Save data** goes through **requests** to a service: small functions such as `FSFILE_Write`, each of which sends one
-  message. libimamura answers these requests.
+- **Save data** is a folder of this system. The game reaches it through a few functions of Nintendo's library and through
+  objects for an archive and a file, which the port has its own of.
 - `src/bindings/functions.csv` lists every function with what takes its place. The ones for voices can't be joined to the
   game yet, because mm3d-decomp doesn't declare the structure of a voice.
 
@@ -18,7 +18,7 @@ How libimamura takes the place of the 3DS's save memory and of its sound chip. T
 - The voices, `imamura/voices.h` in libimamura: filters, two buses for effects, a reverb and an echo.
 - `imamura_sounds`, a program for the game's recorded music.
 - The folder for save data, `imamura/save.h`.
-- The requests for it, `imamura/file_requests.h`.
+- What the game calls to use it, in `src/bindings`.
 
 ## Sound
 
@@ -204,22 +204,46 @@ game changes one file for each commit.
 - **Two programs** cannot use the same folder at once. The second is refused.
 - Nothing else in the program runs while a commit waits for the disk.
 
-### The requests
+### The functions
 
-| Request | What it does here |
+The game reaches its save data through these. `src/bindings/files.cpp` has what they do.
+
+| Function | What it does here |
 |---|---|
-| `FSUSER_OpenArchive` | opens the save data. Every other archive does not exist |
-| `FSUSER_CloseArchive` | the last one drops what was not committed |
-| `FSUSER_FormatSaveData` | formats. The numbers of files and folders the program asks for are not used |
-| `FSUSER_OpenFile`, `FSUSER_DeleteFile` | a path is a slash and a name, in ASCII or UTF-16. There are no folders |
-| `FSUSER_ControlArchive` | commits |
-| `FSFILE_Read`, `FSFILE_Write`, `FSFILE_GetSize`, `FSFILE_SetSize`, `FSFILE_Close` | on an open file, whose handle is one of libimamura's |
+| `0x12D1F0` | opens the save data and gives it the place `data:` |
+| `0x13C20C` | closes it, which drops what was not committed |
+| `0x1514D0` | formats. The numbers of files and folders the game asks for are not used |
+| `0x13C120` | commits |
+| `0x5C6690` | deletes a file |
+| `0x5C6EA0`, `0x5C6EE8` | set the size of an open file, and write to it where the last write ended |
+| `0x129FD4` | finds the archive of a place, an object of the port whose functions the game calls by their position |
 
-They return the 3DS's own results, because the game's code decides by the number what to do. Four failures have no such
-number for now and give -1, because theirs came from Azahar alone: no room left, a file that was not opened for what is
-asked, an action that is refused, and a folder that cannot be used. That number does not make the game format its save
-data. Flags with which the 3DS refuses to open a file are not refused for now, for the same reason. The flag of
-`FSFILE_Write` that asks for the bytes to be on the disk is not followed, since only a commit makes them count.
+The archive opens a file as an object, which reads, writes, gives and sets the size, and closes. The game's functions
+that use these objects to open a file and read it, `0x151548` and `0x13C184`, come from mm3d-decomp.
+
+The game asks for bytes to be on the disk at once when it writes. That is not followed, since only a commit makes them
+count.
+
+### Found and chosen
+
+**Found in the game's code:**
+
+- Mounting fails with `0xC92044E7` when the save data is mounted already, and a place without an archive gives
+  `0xC8804465`. A function of an open file gives `0xE0E046BC` when there is no file.
+- After opening, the descriptions 100 to 179 of the file service mean that a file is missing. `0xC8804470`, which the
+  game's own files give too, is one of them.
+- The lowest bit of an open file's object says that something was written and not flushed. The game stops when it closes a
+  file like that.
+
+**Chosen:**
+
+- Save data that is not formatted gives `0xC8A04554`. Its description, 340, is the lowest of those after which the game
+  formats.
+- Every other failure gives -1: no room, a folder that cannot be used, a file that was not opened for what is asked. It
+  is not one of the 3DS's numbers. The game does not format after it or take the file for a missing one; it stops.
+- A name that libimamura refuses names no file, so it gives the result for a missing one if it isn't ASCII or has no slash
+  in front, and -1 otherwise.
+- A commit for the place of the game's own files is refused.
 
 ### Names
 
@@ -249,15 +273,15 @@ None of these needs a file of the game, and each works in a folder inside the bu
   it confirmed.
 - **Refusals.** Every operation fails once, and the save has to survive and be possible to repeat.
 - **The rest:** sizes, positions, names, two programs at once, unreadable and missing folders.
-- **The requests** are made in the order in which the game makes them for each job, and with wrong handles and
-  paths.
+- **The game's jobs** (`game_saves.*`) are done with the functions the game calls, in its order: the first start,
+  writing, reading and erasing. The rest is names, files that are not open, and a disk that fails.
 
 ## Sources
 
 | For | Source |
 |---|---|
 | what the game does | the game's code and mm3d-decomp |
-| commits, flags and names of the requests | libctru |
+| commits, and the flags to open a file | libctru |
 | the kinds of samples, and how they are decoded | libctru, and the game's own sounds |
 | the voices, buses and effects | the game's code; what it does not say was chosen, see above |
 | which filters and effects the game uses | the game's code and its sequences |

@@ -72,7 +72,8 @@ at `0x15CC28` is matched code, which works for whole numbers.
 - `src/game/grezzo/class_0063b314.cpp` and `free_flagged_object_4.cpp` keep an object's address in a `u32`, with a flag
   in the lowest bit, and free it from there.
 - `include/grezzo/class_0063acdc.h` declares an open file, `Unk13C184File`, with the address of the object that reads
-  it in a `u32`, again with a flag in the lowest bit. The functions that open and read a file with it are not matched.
+  it in a `u32`, again with a flag in the lowest bit. The functions that open and read a file with it are not matched. The port's
+  functions for writing (`GameOpenFile`) already expect an address that fits.
 - `global_word_loads.cpp` reads the address of the memory for graphics as 32 bits, and its size from the word behind it
   (`FUN_0017a9b8`, `FUN_00192c60`). The two are not bound to the library.
 - The code that casts a pointer to a 32-bit integer does not compile: 42 files, in compile_report.md.
