@@ -1,7 +1,7 @@
 # Changes mm3d-decomp needs for a 64-bit system
 
 These changes to mm3d-decomp's source remove the cases in [64bit_layouts.md](64bit_layouts.md), under the same numbers.
-Cases 8 and 9 are what the graphics and sound chips and shared memory need, and are described here alone. None of the
+Cases 8 and 9 are what the graphics chip and shared memory need, and are described here alone. None of the
 changes is made here: `mm3d-decomp/` is a submodule and is never changed in this repository.
 
 **Every change marked "same bytes" was compiled with the compilers of the original,** armcc 5.04 build 82, or 4.1 build
@@ -151,9 +151,9 @@ copy the argument and call the entry; the 3DS's stack is not needed.
 `include/unk_17f1f4.h` still declares that class as `char unk_000[0x59C]`, so its size does not grow until the pointers
 in it are named. `z_en_guard_nuts.h` keeps one as `char[0x59C]` and should use the class.
 
-## 8. Addresses the graphics and sound chips read
+## 8. Addresses the graphics chip reads
 
-The chips and the graphics service read addresses of 32 bits from memory, and those stay that way. A pointer has to be
+The chip and the graphics service read addresses of 32 bits from memory, and those stay that way. A pointer has to be
 turned into one where it is stored, and back where it is read. That takes two conversions in `include/types.h`:
 
 ```cpp
@@ -178,7 +178,6 @@ The figures and files in this case are for mm3d-decomp `a7045cd`.
 | `GxRequest`, and `buffer` in `GxCmdlist`, in `include/z3Dgfx.h` | `u32` fields | what the service reads stays `u32`, stored with `TO_ADDRESS`. `buffer` is read by the program as well: a pointer if its code writes through it, and otherwise the same | not tried: the functions that use them are not matched |
 | `0x13ECEC`, `0x13EDDC`, `0x13ED6C`, `0x13F18C`, `0x13EEAC`: put a copy, a list, a fill, a transfer or a copy of a picture into the queue | no matched code | take pointers, and store them with `TO_ADDRESS`; or take `u32` from `GxRequest` as it is | not tried |
 | `0x164D90`, gives a screen its new picture | no matched code | the two addresses as pointers, stored with `TO_ADDRESS` | not tried |
-| `0x1DE20C`, `0x1DE418`, give a voice its samples | no matched code | `TO_ADDRESS` before the sum that makes the chip's address | not tried |
 
 - **The queues of the graphics service** are changed with the processor's exclusive reads and writes, in `0x164D90` and
   the functions around it. The matched code has to use armcc's intrinsics for them, `__ldrex` and `__strex`, and not

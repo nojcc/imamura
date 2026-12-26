@@ -59,9 +59,8 @@ screen lists the other keys. A name, or part of one, starts at the first texture
 
 ## What does not work for now
 
-libimamura does not play sounds: the sound chip with its shared memory, and most requests to the graphics service, were
-removed, because they followed the source of the emulator Azahar too closely. They are to be written again. Until then
-`imamura_sounds` plays nothing.
+Most requests to the graphics service were removed, because they followed the source of the emulator Azahar too closely.
+The game's own frames will be drawn at the functions of Nintendo's graphics library, which is not written yet.
 
 ## Looking at models
 
@@ -102,7 +101,7 @@ The sky, the sun and the moon go by the day and the time, and water flows as in 
 
 ## Listening to the recorded music
 
-`imamura_sounds` plays the game's recorded music through libimamura's sound chip. The arrow keys go to other streams, K
+`imamura_sounds` plays the game's recorded music with libimamura's voices. The arrow keys go to other streams, K
 pauses, and J goes to four seconds before the end, to hear how a stream loops. A name, or part of one, starts at the
 first stream that has it:
 
@@ -132,8 +131,8 @@ game calls, the part of the library it belongs to, the library function that pro
 it does. A function that has nothing to do on a computer has an answer there instead, which it always gives. One that
 nothing provides yet gets a stand-in, which records the call. The build fails when a function is missing from the table.
 
-Some of them are not the library's to provide. The parts of Nintendo's library that draw, play sound and open files are
-above the requests libimamura answers, so their code is to come from mm3d-decomp. The `owner` column marks them, and the
+Some of them are not the library's to provide. The parts of Nintendo's library that draw and open files are above the
+requests libimamura answers, so their code is to come from mm3d-decomp. The `owner` column marks them, and the
 build fails when one of them is given a provider, an answer or a function here.
 
 The game's code reaches the library through `src/bindings/game_calls.cpp`, which has a function for each 3DS function
@@ -158,7 +157,7 @@ prints how many functions are provided, answered, only recorded or left to mm3d-
 | `src/viewer/` | the program that shows the textures in it |
 | `src/models/` | writes the command lists for the game's models, and the program that shows one |
 | `src/scenes/` | chooses the light of the game's scenes and what moves in them, and the program that shows one |
-| `src/sounds/` | plays the game's recorded music on the sound chip, and the program for it |
+| `src/sounds/` | plays the game's recorded music, and the program for it |
 | `src/drawing/` | text and frames for the programs' lower screen |
 | `src/bindings/` | joins the game's functions to libimamura |
 | `src/compat/` | what the decompilation needs from its original compiler, for clang and GCC |

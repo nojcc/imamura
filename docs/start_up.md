@@ -156,8 +156,8 @@ These only record that they were called:
 - **Heaps:** `0x17BC34` and `0x17BC60` fill a new or a freed block with a value, if the heap is set to, and `0x165028`
   takes a heap out of the list it is in. They read the heap's options and its place in the list. mm3d-decomp does
   not declare a structure with these, and where they are on a 64-bit system depends on how it will.
-- **Sound:** `0x1CDC6C` reads the state of a piece of music, and `0x1DCCC4` passes a voice's next blocks of sound on.
-  Nothing plays either yet. The start does not reach them.
+- **Sound:** `0x1CDC6C` reads the state of a piece of music, which Nintendo's library above the voices keeps. The start
+  does not reach it.
 
 Nothing has run the whole start yet. The tests `game_start.*` run the parts of it that mm3d-decomp has matched, and call
 the other functions the way the game does.

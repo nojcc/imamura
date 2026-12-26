@@ -3,37 +3,22 @@
 How libimamura takes the place of the 3DS's save memory and of its sound chip. The addresses and figures are for the USA
 1.1 version. They come from the game's code and from mm3d-decomp. No content of the game is in this page.
 
-**No sound is played for now.** On December 25, 2026, these parts were removed because they followed the source of the
-emulator Azahar too closely: the layout of the memory the sound chip shares with a program and all that worked with it,
-the voices, their filters, how a sound is played faster or slower, the mixer and the reverb. Only reading the samples is
-left. They are to be written
-again from other sources.
-
 ## In short
 
-- On the 3DS, a program reaches both through **requests** to a service: small functions such as `FSFILE_Write` or
-  `DSP_LoadComponent`, each of which sends one message. libimamura answers these requests.
-- Everything above them comes from mm3d-decomp: the game's own code and the parts of Nintendo's library in it. The port
-  does not write those again. `src/bindings/functions.csv` marks the 26 functions for sound and the 4 for files that the
-  game calls there, and the build refuses a replacement for one.
-- One level lower is the system call that carries every message. It cannot be used, because a message holds addresses in
-  32 bits and half of a 64-bit pointer would be lost before it arrives.
+- **Sound** is played at the functions of Nintendo's sound driver, which gives a program 24 voices. libimamura has its own
+  voices, mixer and effects in place of the driver and of the chip under it. Nintendo's library above the driver, which
+  plays the game's sequences, comes from mm3d-decomp.
+- **Save data** goes through **requests** to a service: small functions such as `FSFILE_Write`, each of which sends one
+  message. libimamura answers these requests.
+- `src/bindings/functions.csv` lists every function with what takes its place. The ones for voices can't be joined to the
+  game yet, because mm3d-decomp doesn't declare the structure of a voice.
 
 ## What is built
 
-- The folder for save data, `imamura/save.h` in libimamura.
+- The voices, `imamura/voices.h` in libimamura: filters, two buses for effects, a reverb and an echo.
+- `imamura_sounds`, a program for the game's recorded music.
+- The folder for save data, `imamura/save.h`.
 - The requests for it, `imamura/file_requests.h`.
-- What the game's sound driver needs besides its requests: the system calls that signal an event (`0x18`) and wait for one
-  (`0x24`), in `src/compat`, and whether headphones are in use (`HasHeadphones`). The 3DS keeps that in memory all
-  programs can read. SDL cannot tell, so the answer is always no.
-- What the sound chip does with sound, in `libimamura/src/audio`: for now only how each kind of sample is
-  read.
-- The names of the requests to the sound chip, `imamura/sound_requests.h`. For now they say that sounds cannot be
-  played.
-- `imamura_sounds`, a program for the game's recorded music. It is silent until the requests work again.
-
-Nothing of the game uses any of this yet, because the functions between are not matched. Until a program loads the sound
-chip, libimamura plays silence or a test tone.
 
 ## Sound
 
@@ -42,18 +27,24 @@ chip, libimamura plays silence or a test tone.
 The chip plays samples of 8 bits, of 16 bits, and in ADPCM, which keeps 14 samples in 8 bytes. The game's copy has 801
 short sounds and 137 streams. Four of the short sounds have 8 bits, and everything else is ADPCM.
 
-A sound recorded at another rate than the chip's 32,728 samples a second is played by taking its samples faster or
+A sound recorded at another rate than the output's 32,728 samples a second is played by taking its samples faster or
 slower. Between two samples the chip can follow a curve through four, follow a line between two, or stay at the last one.
 
 The curve is made of 1,536 numbers that are in the chip's program. The program is part of the game, so they are not in
-this repository.
+this repository. `SetSoundCurves` takes them. Without them the library uses a curve of its own, which goes through all
+samples.
 
 ### Voices
 
-The chip has 24 voices. Each plays one buffer of samples, and has a queue of four more that it goes on to by itself. That
-is how a stream plays without a gap: the program fills one buffer while the voice plays another. A buffer can also loop.
-The chip works in blocks of 160 samples, about 205 a second. After each it says where every voice is, and then takes the
-new settings.
+A voice plays a queue of buffers, one after the other and without a gap. That is how a stream plays: the program fills one
+buffer while the voice plays another. A buffer can also loop.
+
+A program asks for a voice with a priority. When all 24 are in use, the one with the lowest priority is taken from its
+owner, and among equals the one that has had it for the longest time.
+
+Time passes in blocks of 160 samples, about 205 a second. The program changes its voices and then calls `UpdateSound`. All
+that was changed is heard from there on, at the same moment. Up to eight blocks are made ahead, 39 milliseconds. When the
+program is late, the voices go on as they are and nothing is lost but the program's own effects.
 
 - **Filters.** A voice has two. The game uses the first, which takes away high tones, whenever a sound's own limit is
   below 16,000 Hz (`0x1B57F4`), and it sets that limit for its sound effects. The second can change a sound in more ways.
@@ -63,31 +54,53 @@ new settings.
 
 ### The mixer
 
-The first mix is heard as it is. The other two are for effects: the chip leaves each in shared memory, the program puts
-the effect in its place, and the chip adds that to what is heard two blocks later.
+The first mix is heard as it is. The other two are **buses** for effects. What voices send there goes through an effect of
+the program, if it has set one, and then through one of the library's:
 
-The chip can also make an effect itself:
+- **Reverb.** The game turns it on for the first bus when it starts its sound (`0x13B7E4`). In its music, 20 of 32
+  sequences send something there. On the 3DS, the chip makes this one. The driver has a second one with the same settings
+  that runs as ordinary code (`0x1D9B70`), and the library's is built like that: an early echo, and later ones from two
+  repeating delays whose difference is spread by a third delay and then loses some of its high tones.
+- **Echo.** The game uses it on the second bus, with 18 different settings for its places (`0x179B9C`). It is one
+  repeating delay (`0x1D9A80`). The chip could make an echo as well, but the game never asks for that one.
 
-- **Reverb.** The game turns it on for the first of the two mixes when it starts its sound (`0x13B7E4`). In its music,
-  20 of 32 sequences send something there.
-- **Delay.** Nothing in the game turns it on: the command for it is never sent, and the only call that remains turns it
-  off.
+The game asks for surround sound (mode 2). A computer mostly has two speakers, so what is meant for behind the player
+comes from the same side in front, a little quieter.
 
-The game asks for surround sound (mode 2) and turns soft clipping on.
+### Found and chosen
 
-### Requests to the chip
+The driver's code shows what each of its functions does, but the chip's program is not read here. **Found** in the game's
+code:
 
-The game's sound driver starts the chip like this, and libctru's does the same:
+| What | Where |
+|---|---|
+| priorities, and which voice is taken | `0x1D60D0`, `0x1D67C0`, `0x1DE188` |
+| what a new voice is set to | `0x1DCB3C` |
+| states, queues and when a buffer is done | `0x1D688C`, `0x1D698C`, `0x1DCCC4` |
+| that all changes reach the chip together, once a block | `0x1D0628` |
+| the speed, and that one below 0 is 0 | `0x1C1A14` |
+| which of the three curves is used: for rates up to 1, up to 4/3 and above | `0x1CBB40` |
+| the first filter: `y = (1 - a) x + a y'`, where `a = c - sqrt(c² - 1)` and `c = 2 - cos(2π f / rate)` | `0x1C1988` |
+| the order of the second filter's five numbers | `0x1CBE28`, `0x1B4B98`, and libctru for the chip's side |
+| the settings and the structure of the reverb and of the echo | `0x1930EC`, `0x1D9DA0`, `0x1D9B70`, `0x17B1A8`, `0x1D9A80` |
 
-1. `dspInit`, then `DSP_LoadComponent` with the chip's program.
-2. `DSP_RegisterInterruptEvents` names an event the chip signals, and `DSP_GetSemaphoreHandle` gives one for the program to
-   signal.
-3. `DSP_WriteProcessPipe` sends the command to start. The answer, read with `DSP_ReadPipeIfPossible`, is where the blocks
-   of shared memory are, and `DSP_ConvertProcessAddressFromDspDram` turns each into a pointer.
+**Chosen** for this library, because none of its sources says how the chip does it:
 
-After that the two take turns: the program writes its settings and signals, the chip makes a block, says what its voices
-are doing, and signals. libimamura had a thread for the chip that did this. It was removed with the memory's layout, so
-all of these requests now fail or do nothing, and `DSP_LoadComponent` says so on the error output.
+- **Numbers** are floating-point and not rounded until the end. Between two samples a voice looks at the one before, the
+  two around the place and the one after. There is silence before the first and after the last. The start is not delayed.
+- **The library's own curve** goes through every sample, in the direction from its neighbour on one side to the other one.
+- **Speed.** 0 stands still, and so does a number that makes no sense. No sound is played faster than 64 samples for each
+  one that is heard.
+- **Volumes** change in a straight line over one block. A new sound begins at its full volume.
+- **Pausing and stopping** let the last sample get quiet over one block. A sound that goes on gets louder over one.
+- **Loud sounds** stay as they are up to three quarters of the loudest. Above that they come ever closer to it, on a
+  hyperbolic tangent, and are never cut off. The game turns the chip's soft limit on; its form is not known.
+- **Rear channels** are added to their side in front, 3 dB quieter.
+- **Mono** is half of both sides together.
+- **Effects** are heard in the same block. A bus without one is heard as it is. The reverb takes what a bus has behind
+  with what it has in front.
+- **The second filter** stays within 16 bits, because some numbers make it louder and louder.
+- **How far ahead** blocks are made.
 
 ### The recorded music
 
@@ -100,8 +113,8 @@ in the queues of its voices, one voice for each channel. After the last block, w
 starts with. Only the first buffer and the first of the loop bring the decoder's state with them; the others go on with the
 one the voice has.
 
-`imamura_sounds` does the same with the same requests. Like the game's code it reads a stream block by block while it
-plays. Only what it says to the chip is its own, in `src/sounds/player.h`:
+`imamura_sounds` does the same with libimamura's voices, in `src/sounds/player.h`. Like the game's code it reads a stream
+block by block while it plays:
 
 ```bash
 ./build/imamura_sounds clock_tower
@@ -123,25 +136,27 @@ after so many frames.
 
 What differs from the game:
 
-- **Between two samples** the chip follows lines and not the curve. The curve is in the game's program, which is not
-  among the files `imamura_extract` copies.
+- **Between two samples** it uses the library's own curve. The 3DS's is in the game's program, which is not among the
+  files `imamura_extract` copies.
 - **How loud** each stream is, and on which side its channels are, stands in the archive `JokerStreaming.bcsar`, which the
   program does not read. It plays all of them equally loud, and takes the channels as pairs of left and right. If their
   number is odd, the first is in the middle. The archive says the same of the two streams with more than two channels, but
   gives their parts different volumes. Those two play at half the volume, so that their parts together are not too loud.
-- **How many blocks are loaded ahead** was not found in the game's code. Here it is four, which is the whole queue.
+- **How many blocks are loaded ahead** was not found in the game's code. Here it is four.
 
 ### Tests
 
-- **Streams.** All of these but the reading fail until sounds are played again. Made-up ones with 1, 2, 3, 7 and 8
-  channels, whose samples are known. Each is played through the requests and compared with what is heard, sample by
-  sample, across every buffer and loop. Others pause, jump, change to another stream, have too short blocks, become
-  shorter while they play, or are damaged: cut off at every length, and with every byte before the samples changed.
+- **Voices.** What is heard is compared with numbers that were worked out by hand: priorities, each kind of sample,
+  buffers of all lengths, rates, both filters, volumes, both buses, the reverb and the echo sample by sample, the limit
+  for loud sounds, and a program that is late or early.
+- **Streams.** Made-up ones with 1, 2, 3, 7 and 8 channels, whose samples are known. Each is compared with what is heard,
+  sample by sample, across every buffer and loop. Others pause, jump, change to another stream, have too short blocks,
+  become shorter while they play, or are damaged: cut off at every length, and with every byte before the samples changed.
 - **Samples** of each kind that were worked out by hand, with the largest and smallest numbers.
 - **On a machine with the game,** a test labelled `local` decodes every sound. Sounds that loop keep the decoder's state
   at the place they loop to: all 305 of these are the same as here, to the last bit. A stream also keeps two samples of
   every block. They are of the recording from before it was packed, so those are only compared roughly. Another plays all
-  137 streams through the requests, without a sound device and much faster than they last: 2 hours and 15 minutes with
+  137 streams through the voices, without a sound device and much faster than they last: 2 hours and 15 minutes with
   18,133 changes of the buffer, and no gap.
 
 ## Save data
@@ -243,8 +258,8 @@ None of these needs a file of the game, and each works in a folder inside the bu
 |---|---|
 | what the game does | the game's code and mm3d-decomp |
 | commits, flags and names of the requests | libctru |
-| the kinds of samples, and how they are decoded | libctru; Azahar was read for behaviour |
-| the requests and the records in the shared memory | the game's code and libctru |
+| the kinds of samples, and how they are decoded | libctru, and the game's own sounds |
+| the voices, buses and effects | the game's code; what it does not say was chosen, see above |
 | which filters and effects the game uses | the game's code and its sequences |
 | the files that hold them | the game's files |
 | the numbers of the results | the game's code |

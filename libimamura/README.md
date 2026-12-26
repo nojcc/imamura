@@ -3,8 +3,8 @@
 A library that stands in for the Nintendo 3DS, so that code written for it can run on other systems. It uses
 [SDL3](https://www.libsdl.org) for everything it needs from the system it runs on, and knows nothing of any game.
 
-**Playing sounds does not work for now.** The sound chip with its shared memory, and most requests to the graphics
-service, were removed, because they followed the source of the emulator Azahar too closely. They are to be written again.
+**Most requests to the graphics service fail for now.** They were removed, because they followed the source of the
+emulator Azahar too closely.
 
 | Header | Provides |
 |---|---|
@@ -27,6 +27,7 @@ service, were removed, because they followed the source of the emulator Azahar t
 | `imamura/save.h` | a program's save data in a folder, where a commit replaces a file in one go |
 | `imamura/file_requests.h` | the 3DS's requests for save data, answered with `imamura/save.h` |
 | `imamura/audio.h` | sound output, in blocks of the size and rate the 3DS's sound processor uses |
+| `imamura/voices.h` | 24 voices that play buffers of samples, with filters, two buses, a reverb and an echo |
 | `imamura/sound_requests.h` | the requests to the 3DS's sound chip. **They play nothing for now** |
 | `imamura/sound_memory.h` | records in the memory the sound chip shares with a program, with the settings of its voices |
 | `imamura/record.h` | stand-ins that record the calls to console functions nothing provides yet |

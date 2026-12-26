@@ -242,7 +242,7 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 001c1254,os,,nothing: no memory is shared with another program,the function's code,,,
 001c12b0,audio,,1: the voices run once they were started,the function's code,,its code in mm3d-decomp reads the driver's memory,
 001c1520,audio,StopReverbAndEcho,,the function's code,,its code in mm3d-decomp calls the driver's,
-001c1530,audio,StopReverbAndEcho,,the function's code,ends the sound chip's reverb for a bus,it takes the settings in a structure mm3d-decomp does not declare,
+001c1530,audio,StopReverbAndEcho,,the function's code,ends the sound chip's reverb for a bus,"it is part of the driver, which mm3d-decomp has not matched",
 001c1608,audio,,,,,,mm3d-decomp
 001c17e8,audio,SetBusEffect,,the function's code,,its code in mm3d-decomp calls the driver's,
 001c17f8,audio,StartReverb,,the function's code,,it takes the settings in a structure mm3d-decomp does not declare,

@@ -16,7 +16,7 @@ bool OpenSound();
 void CloseSound();
 
 // Sets what makes the sound; null for silence. It is called on a thread of the host whenever the device needs another
-// block, so it may not wait or take a lock. Once this returns, the source before it is no longer in use. A source may
+// block, so it may not wait, or take a lock that another thread holds for long. Once this returns, the source before it is no longer in use. A source may
 // not call this itself.
 void SetSoundSource(SoundSource source, void* argument);
 
