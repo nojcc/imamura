@@ -289,7 +289,7 @@ None of these needs a file of the game, and each works in a folder inside the bu
 | the numbers of the results | the game's code |
 
 Azahar is an emulator under the GPL. The parts that followed its source too closely were removed, and no emulator is a
-source for new code here. The records and the names of the requests are from libctru, whose license is in
+source for new code here. The keyboard's record is from libctru, whose license is in
 `libimamura/licenses/libctru.txt`.
 
 Two things here are choices of this project, because the 3DS has nothing like them: the backups, and refusing a second

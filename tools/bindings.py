@@ -5,8 +5,8 @@ docs/3ds_functions.csv lists the functions. src/bindings/functions.csv says whic
 and which library function provides it. One that has nothing to do on this system has an answer there instead, which it
 always gives. Any other gets a stand-in that records the call, unless mm3d-decomp has code for it.
 
-One whose owner is mm3d-decomp is above the requests libimamura answers, so its code is to come from there. It cannot
-have a provider, an answer or a function in game_calls.cpp.
+One whose owner is mm3d-decomp is part of Nintendo's code above the functions libimamura replaces, so its code is to
+come from there. It cannot have a provider, an answer or a function in game_calls.cpp.
 
 src/bindings/game_calls.cpp has the functions the game's code is linked with, each under its address. The names come
 from mm3d-decomp when the program is built, so they follow it when it renames a function.

@@ -3,19 +3,14 @@
 A library that stands in for the Nintendo 3DS, so that code written for it can run on other systems. It uses
 [SDL3](https://www.libsdl.org) for everything it needs from the system it runs on, and knows nothing of any game.
 
-**Most requests to the graphics service fail for now.** They were removed, because they followed the source of the
-emulator Azahar too closely.
-
 | Header | Provides |
 |---|---|
 | `imamura/os.h` | threads, locks, events, message queues and handles, with the 3DS's scheduling: one thread runs at a time, the highest priority first |
 | `imamura/time.h` | the 3DS's tick counter and screen frames, on the host's clock or on one moved by hand |
 | `imamura/video.h` | the two screens, in one window at a whole-number scale. The graphics card draws it where it draws the pictures too |
 | `imamura/graphics.h` | the graphics chip: runs command lists, with vertex programs translated for the graphics card, on macOS only |
-| `imamura/memory.h` | the memory a program shares with the graphics and sound chips, and the 32-bit addresses both sides have for it |
+| `imamura/memory.h` | the memory a program shares with the graphics chip, and the 32-bit addresses that command lists have for it |
 | `imamura/commands.h` | the registers of the graphics chip, and a writer of command lists for it |
-| `imamura/graphics_requests.h` | the requests to the 3DS's graphics service: the right to use the chip, changed memory, black screens. **Interrupts, queued work and registers fail for now** |
-| `imamura/graphics_queues.h` | the memory the graphics service shares with a program: interrupts, pictures for the screens and work |
 | `imamura/texture.h` | turns textures from the forms the 3DS's graphics chip takes into plain pixels |
 | `imamura/input.h` | the buttons, Circle Pad, touch screen and motion sensors, from a keyboard, a mouse and controllers, by a table the user can change |
 | `imamura/keyboard.h` | asks the player for a short text, with a panel over the touch screen |

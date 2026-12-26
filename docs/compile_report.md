@@ -43,10 +43,11 @@ Each file that fails does so for one of these causes only.
   `__sti___27_duplicate_thread_handle_cpp_7a688c05` is its name for a file's static constructors. No source defines
   them, and clang does without the first and names the second its own way.
 
-`src/compat/armcc.h` supplies the rest. Eight files declare 3DS system calls with armcc's `__svc(number)` syntax, for
-three calls: clear an event, close a handle and send a request to a service. The header turns each declaration into
-another name for a function in [src/compat/system_calls.cpp](../src/compat/system_calls.cpp), which calls libimamura and
-returns the 3DS's result codes. Seven of those files compile; the eighth is the one that reads the thread register.
+`src/compat/armcc.h` supplies the rest. Eight files declare 3DS system calls with armcc's `__svc(number)` syntax. Seven
+of them clear an event or close a handle, and compile: the header turns each declaration into another name for a
+function in [src/compat/system_calls.cpp](../src/compat/system_calls.cpp), which calls libimamura and returns the 3DS's
+result codes. The eighth sends a request to a service and is the one that reads the thread register. It is a part of
+Nintendo's library that libimamura replaces, so its system call has no such name.
 
 `__fabsf` and `__sqrtf` are the same single instructions as in the original. `__current_pc`, which the game only passes
 to its error reports, gives the low 32 bits of the address on a 64-bit system.

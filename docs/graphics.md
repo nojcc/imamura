@@ -10,8 +10,8 @@ USA 1.1 version. "The parts" says what of it exists.
 - The chip has no fragment programs. How a pixel gets its colour is set by registers, and the models use 1,190 different
   settings of its colour stages.
 - There are only seven shader programs, and the game loads five of them.
-- libimamura translates the lists, because that is the one place where everything the game draws passes. It answers the
-  requests of the graphics service. The graphics library itself is to come from mm3d-decomp.
+- libimamura translates the lists, because that is the one place where everything the game draws passes. It is to take
+  the place of the graphics library too, at the 78 functions the game calls. 76 of them are not written yet.
 - Shader programs are translated when the port starts, on the player's machine, from the player's copy.
 
 ## How the game draws
@@ -223,40 +223,27 @@ view.
 | Layer | Whose code | Size | Where it comes from |
 |---|---|---:|---|
 | Models, materials, layouts, passes | the game's | see below | mm3d-decomp |
-| The graphics library: shaders, textures, state, the lists and their work | Nintendo's | 140 functions, 85,436 bytes | mm3d-decomp |
-| The service layer: requests, shared memory, the thread for interrupts | Nintendo's | 54 functions, 4,928 bytes | mm3d-decomp, down to the functions that send one request each |
-| The graphics service, the chip and the screens | the 3DS's | | libimamura |
+| The graphics library: shaders, textures, state, the lists and their work | Nintendo's | 140 functions, 85,436 bytes | libimamura, at the 78 functions the game calls |
+| The service layer: requests, shared memory, the thread for interrupts | Nintendo's | 54 functions, 4,928 bytes | nowhere: nothing calls it any more |
+| The chip and the screens | the 3DS's | | libimamura |
 
-- **Not higher:** the game writes commands through the library's own pointer and works on its records, and 53 of its
-  functions call the library directly. Another library would have to keep all of that the same.
-- **Not lower:** the system call that carries every message can't be used, because a message holds addresses in 32 bits.
+- **Not higher:** the game writes commands itself, through the pointer at `0x6A3A88`, and jumps to lists it has stored.
+  So there has to be a real list behind that pointer, and something that reads it.
+- **Not lower:** what is below only passes the work on to the chip: a queue, interrupts, and memory shared with the
+  service. Nothing of the game looks at them, and a copy or a list can simply be done when the game asks for it.
 
-The game calls 78 functions of the two Nintendo layers. The table in `src/bindings/functions.csv` marks 76 of them as
-mm3d-decomp's. The other two are still answered in their place, `0x137634` and `0x154020`. The first is not the same
-there: the game's own code waits until counters change that the refreshes raise, and the answer waits for the next frame.
+`src/bindings/functions.csv` lists the 78 functions. Two are provided: `0x137634` waits for the next frame, and
+`0x154020` turns the screens black. The other 76 only have stand-ins, which record the call. In the original, the first
+waits until counters change that the refreshes of the screens raise.
 
-### What passes there
+The copies the game asks for stay a part of the library, because they decide what a texture or a screen shows:
 
-| What | Where it is |
+| Function | Copy |
 |---|---|
-| Fifteen requests: the connection, registering for interrupts, the right to use the chip, starting work, registers, changed memory, black screens, what the screens show, and three with nothing to do | `imamura/graphics_requests.h` |
-| Shared memory of 4,096 bytes: a queue of interrupts, new pictures for the screens, a queue of work | `imamura/graphics_queues.h` |
-| Seven interrupts: five kinds for finished work, and a refresh of each screen | the same |
-| Addresses of 32 bits, for the memory both sides use | `imamura/memory.h` |
-
-**Most of this was removed on December 25, 2026,** because it followed the source of the emulator Azahar too closely:
-sending interrupts, doing the work in the queue, and the registers. A program can still take the right to use the chip,
-say which memory it changed, turn the screens black and leave pictures for them. The other requests fail and say so on
-the error output. What follows is how the 3DS does it.
-
-- **Work.** The program puts an item into the queue and sends a request only when the queue was empty. The service does
-  the item and sends its interrupt, on which the program's own thread puts in the next one.
-- **A fill of two areas** sends one interrupt, for the first. The graphics library and libctru agree on that.
-- **Swapping the screens** sends no request. The program leaves the address of the new picture in the shared memory, and
-  the next refresh takes it.
-- **Refreshes** come 59.83 times a second.
-
-None of this has run with the game's own library yet, because it is not matched.
+| `0x136868` | a drawn picture to a screen's buffer, in the form the screen has, halved in one direction, both or none, turned over or not |
+| `0x136BEC` | a drawn picture to a texture, halved in both |
+| `0x1368B4` | rows of bytes, with gaps between them |
+| `0x13ECEC` | bytes, as they are |
 
 ## The parts
 
@@ -264,8 +251,9 @@ All of them belong in libimamura, because they are about the 3DS and not about t
 
 | Part | What it does | Exists |
 |---|---|---|
-| Graphics memory | One block that stands for the two areas above. An address in it has a physical address of 32 bits and the other way round, so the lists stay as they are on 64-bit | yes |
-| Requests | What a program asks of the graphics service, the memory it shares with it, the work and the interrupts | in part: the interrupts, the work and the registers were removed |
+| Graphics memory | One block that stands for the two areas above. A pointer into it has a physical address of 32 bits and the other way round, so the lists stay as they are on 64-bit | yes |
+| Copies | From one place in the graphics memory to another: bytes, rows, and pictures in another form, turned over or halved | yes |
+| The library's functions | The 78 functions the game calls, which use the other parts | 2 of them |
 | List reader | Follows a list and its jumps, keeps the registers, and gives a description of each draw. It checks every address and number | yes |
 | Vertex programs | Reads a `DVLB` and decodes its instructions. Writing them for a graphics card is a part of its own, one for each language | yes, for Metal |
 | Pixel program | One program for all materials. It gets the stages, the lighting and the fog as data | yes, for Metal. [How it works](#how-a-pixel-gets-its-colour) |
@@ -279,8 +267,8 @@ All of them belong in libimamura, because they are about the 3DS and not about t
   game draws is the same in every picture. It is given up when its memory changes, or when no list has drawn it for a
   while.
 - **Textures** go through the decoder that exists and are kept by address, size and format.
-- **Changed memory.** The game tells the driver which memory it changed (`0x13F2E8`), because the chip does not see what
-  is still in the processor's cache. Copies name theirs. Those are the moments to decode a texture and to read
+- **Changed memory.** The game says which memory it changed (`0x13F2E8`), because the chip does not see what is still in
+  the processor's cache. Copies name theirs. Those are the moments to decode a texture and to read
   vertices again.
 - **Pictures drawn earlier** can be textures later. A texture whose memory has a drawn picture shows it: the picture
   itself when it covers the whole texture, and otherwise a copy at its place in the texture. `CopyPicture` does what the
@@ -437,8 +425,8 @@ program lists the names it finds:
 | the same | What the registers say about lights, tables and fog |
 | macOS, with a graphics card | The tests' own shaders, triangles and textures, drawn into a picture without a window and compared with known pixels: instructions, blending, alpha and depth tests |
 | the same | The colour stages, the lighting with its tables, bump maps and the fog, compared with numbers worked out by hand |
-| Everywhere | The requests: the right to use the chip, the pictures for the screens, copies and transfers. **Those that need an interrupt or the queue of work fail for now** |
-| the same | Drawn pictures as textures, whole or in part, their copies, halved or not, and what happens when their memory changes |
+| Everywhere | Copies of memory, rows and pictures, and pictures in the memory on a screen, in every form |
+| macOS, with a graphics card | Drawn pictures as textures, whole or in part, their copies, halved or not, and what happens when their memory changes |
 | the same | The tests' own models in `imamura_models`: where bones put, turn and bend them, order, offsets to the depth, sides, textures, also from the position, kept colours, turning, light, also at the vertices, and fog |
 | Local only | All 1,788 models of the player's copy are read and drawn, without comparing the pictures. Prints counts only |
 
@@ -473,11 +461,12 @@ matched.
 
 These are on top of the cases in [64bit_layouts.md](64bit_layouts.md):
 
-- What the chip and its service read keeps addresses of 32 bits: commands, `GxRequest`, the work and the pictures in the
-  shared memory. A pointer first has to be turned into the program's address, with `GetProgramAddress`.
-- `0x13EF14` makes the chip's address of that one, for the commands, by adding a number. It works as it is once it gets
-  the program's address.
-- `0x14867C` returns the start of video memory as a fixed number, which has to become a pointer, with `GetProgramMemory`.
+- What the chip reads keeps addresses of 32 bits, which are in the commands. There is one kind of address for that, the
+  physical one, and `GetGraphicsAddress` gives it for a pointer.
+- `0x13EF14` is where the game makes one, by adding a number to an address of the 3DS's programs. Here the function has
+  to be the port's own and call `GetGraphicsAddress`.
+- `0x14867C` returns the start of video memory as a fixed number. It is one of the 78 functions, and has to return a
+  pointer, from `GetGraphicsMemory`.
 
 [decomp_changes.md](decomp_changes.md) lists what mm3d-decomp has to change for that.
 
@@ -487,7 +476,7 @@ These are on top of the cases in [64bit_layouts.md](64bit_layouts.md):
 |---|---|
 | Registers and their names | libctru (`registers.h`, `enums.h`); Azahar was read for behaviour |
 | The work in a list, the frame, the two lists | mm3d-decomp (`docs/frame.md`, `include/z3Dgfx.h`) |
-| The requests, the shared memory and the interrupts | libctru (`gspgpu.h`, `gspgpu.c`, `gx.c`) and the game's code; Azahar was read for behaviour |
+| Copies, and the forms of pictures for a screen | libctru (`gspgpu.h`, `gx.c`) and the game's code; Azahar was read for behaviour |
 | Shader files | libctru (`shbin.h`, `shbin.c`) |
 | How an instruction is encoded | [nihstro](https://github.com/neobrain/nihstro) |
 | What an instruction does | nihstro; Azahar was read for its edges, such as 0 times infinity |
@@ -499,7 +488,8 @@ These are on top of the cases in [64bit_layouts.md](64bit_layouts.md):
 
 Azahar is an emulator under the GPL, and this project is under CC0. Its source was read while the drawing was written,
 and the program that colours the pixels followed it too closely. That program was removed and written again without it,
-from the sources in this table and OpenGL's specification. No emulator is a source for new code here. nihstro is under the BSD license and was read for the encoding. The table of what an output means is
-written after libctru, whose license is in `libimamura/licenses/libctru.txt`.
+from the sources in this table and OpenGL's specification. No emulator is a source for new code here. nihstro is under
+the BSD license and was read for the encoding. The table of what an output means is written after libctru, whose license
+is in `libimamura/licenses/libctru.txt`.
 
 Drawing on Linux and Windows needs a second language, which the library does not have.
