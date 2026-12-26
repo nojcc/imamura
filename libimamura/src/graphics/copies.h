@@ -17,15 +17,15 @@ PixelForm GetPixelForm(unsigned number);
 
 bool CopyMemory(unsigned from, unsigned to, unsigned size);
 
-// Rows of bytes, each followed by a gap that is left out. Without a gap, the rows are one.
+// The start of every row of a picture, to the same place in the rows of another one that is as wide. What follows in
+// each row stays as it was. The game asks for nothing else of this kind, so all numbers have to be steps of 16 and none
+// can be 0. See docs/graphics.md.
 struct RowCopy {
     unsigned from;
     unsigned to;
-    unsigned size; // of all rows together, without the gaps
-    unsigned fromWidth;
-    unsigned fromGap;
-    unsigned toWidth;
-    unsigned toGap;
+    unsigned width; // the bytes that are copied of each row
+    unsigned gap;   // and those that follow them
+    unsigned size;  // all that are copied
 };
 bool CopyRows(const RowCopy& copy);
 

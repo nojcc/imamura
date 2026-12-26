@@ -1,6 +1,7 @@
 #include "graphics/copies.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -16,7 +17,7 @@ namespace Imamura::Graphics {
 namespace {
 
 constexpr unsigned kTileSide = 8;
-constexpr unsigned kPixelSize = 4; // of a drawn picture
+constexpr unsigned kRowStep = 16; // what the widths and gaps of rows are counted in
 
 unsigned char* GetBytes(unsigned address, unsigned long long size) {
     return static_cast<unsigned char*>(
@@ -40,36 +41,6 @@ bool CopyDrawn(unsigned from, unsigned fromRow, unsigned to, unsigned toRow, uns
                bool isHalved) {
     return CopyPicture(from, static_cast<int>(fromRow), to, static_cast<int>(toRow), static_cast<int>(width),
                        static_cast<int>(height), isHalved);
-}
-
-// How many bytes there are from the first to the last one, with the gaps between them
-unsigned long long GetSpan(unsigned size, unsigned width, unsigned gap) {
-    return static_cast<unsigned long long>(size - 1) / width * gap + size;
-}
-
-// A picture that is copied row of tiles by row of tiles
-struct TileCopy {
-    unsigned fromRow; // in pixels, as the others. 0 when the rows are no such picture
-    unsigned toRow;
-    unsigned width;
-    unsigned height;
-};
-
-TileCopy FindTileCopy(const RowCopy& copy) {
-    constexpr unsigned kColumnSize = kTileSide * kPixelSize; // of one pixel's column in a row of tiles
-    const Picture* picture = FindPicture(copy.from);
-    if (!picture) {
-        return {};
-    }
-    const unsigned rowSize = static_cast<unsigned>(picture->form.rowWidth) * kColumnSize;
-    const unsigned width = copy.fromGap == 0 ? rowSize : copy.fromWidth;
-    const unsigned toWidth = copy.toGap == 0 ? width : copy.toWidth;
-    if (width + copy.fromGap != rowSize || toWidth != width || width % (kTileSide * kColumnSize) != 0 ||
-        copy.toGap % (kTileSide * kColumnSize) != 0 || copy.size % width != 0) {
-        return {};
-    }
-    return {rowSize / kColumnSize, (width + copy.toGap) / kColumnSize, width / kColumnSize,
-            copy.size / width * kTileSide};
 }
 
 struct Side {
@@ -108,32 +79,49 @@ bool CopyMemory(unsigned from, unsigned to, unsigned size) {
 }
 
 bool CopyRows(const RowCopy& copy) {
-    const unsigned fromWidth = copy.fromGap == 0 ? copy.size : copy.fromWidth;
-    const unsigned toWidth = copy.toGap == 0 ? copy.size : copy.toWidth;
-    if (copy.size == 0 || fromWidth == 0 || toWidth == 0) {
-        return Refuse("A copy of rows", copy.from, copy.to, "it is empty");
+    const auto refuse = [&](const char* reason) {
+        return Refuse("A copy of rows", copy.from, copy.to, reason);
+    };
+    for (const unsigned number : {copy.width, copy.gap, copy.size}) {
+        if (number == 0 || number % kRowStep != 0) {
+            return refuse("a width, a gap or the size is not a number of steps");
+        }
     }
-    const unsigned long long fromSpan = GetSpan(copy.size, fromWidth, copy.fromGap);
-    const unsigned long long toSpan = GetSpan(copy.size, toWidth, copy.toGap);
-    const unsigned char* source = GetBytes(copy.from, fromSpan);
-    unsigned char* target = GetBytes(copy.to, toSpan);
+    if (copy.size % copy.width != 0) {
+        return refuse("the last row is not whole");
+    }
+    const unsigned rowCount = copy.size / copy.width;
+    const std::uint64_t rowSize = std::uint64_t{copy.width} + copy.gap;
+    const std::uint64_t reach = rowCount * rowSize - copy.gap; // the last gap does not count
+    const unsigned char* source = GetBytes(copy.from, reach);
+    unsigned char* target = GetBytes(copy.to, reach);
     if (!source || !target) {
-        return Refuse("A copy of rows", copy.from, copy.to, "it is not in the graphics memory");
+        return refuse("it is not in the graphics memory");
     }
-    const TileCopy tiles = FindTileCopy(copy);
-    if (tiles.width && IsDrawn(copy.from, tiles.fromRow, tiles.width, tiles.height)) {
-        return CopyDrawn(copy.from, tiles.fromRow, copy.to, tiles.toRow, tiles.width, tiles.height, false);
+    if (std::max(copy.from, copy.to) - std::min(copy.from, copy.to) < reach) {
+        return refuse("it would change what it reads");
     }
-    StorePictures({copy.from, static_cast<unsigned>(fromSpan)});
-    StorePictures({copy.to, static_cast<unsigned>(toSpan)});
-    unsigned done = 0;
-    while (done < copy.size) {
-        const unsigned part = std::min({fromWidth - done % fromWidth, toWidth - done % toWidth, copy.size - done});
-        std::memmove(target + static_cast<std::size_t>(done / toWidth) * copy.toGap + done,
-                     source + static_cast<std::size_t>(done / fromWidth) * copy.fromGap + done, part);
-        done += part;
+
+    // Rows of tiles of a drawn picture can stay on the graphics card.
+    if (const Picture* picture = FindPicture(copy.from)) {
+        const unsigned tileSize = kTileSide * kTileSide * picture->form.bytesPerPixel;
+        if (copy.width % tileSize == 0 && copy.gap % tileSize == 0) {
+            const unsigned width = copy.width / tileSize * kTileSide;
+            const unsigned rowWidth = static_cast<unsigned>(rowSize / tileSize) * kTileSide;
+            const unsigned height = rowCount * kTileSide;
+            if (IsDrawn(copy.from, rowWidth, width, height)) {
+                return CopyDrawn(copy.from, rowWidth, copy.to, rowWidth, width, height, false);
+            }
+        }
     }
-    FlushGraphicsMemory(copy.to, static_cast<unsigned>(toSpan));
+
+    const auto size = static_cast<unsigned>(reach);
+    StorePictures({copy.from, size});
+    StorePictures({copy.to, size});
+    for (unsigned row = 0; row < rowCount; row++) {
+        std::memcpy(target + row * rowSize, source + row * rowSize, copy.width);
+    }
+    FlushGraphicsMemory(copy.to, size);
     return true;
 }
 
@@ -195,6 +183,8 @@ bool TransferMemory(const Transfer& transfer) {
                 std::transform(sums, sums + 4, pixel, sums, std::plus<>());
             }
             unsigned char pixel[4];
+            // Rounded down, as on the graphics card. That, and that the picture gets smaller before it is turned
+            // over, was chosen.
             std::transform(sums, sums + 4, pixel,
                            [&](unsigned sum) { return static_cast<unsigned char>(sum / (across * down)); });
             Video::EncodePixel(toForm.format, pixel, to.Find(x, transfer.isFlipped ? height - 1 - y : y));

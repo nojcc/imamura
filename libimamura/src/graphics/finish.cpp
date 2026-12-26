@@ -9,7 +9,7 @@ namespace Imamura::Graphics {
 namespace {
 
 // One triangle covers the target. Pixels are read by their number and not through a filter, and the mean of two is
-// rounded down, so that this gives the same bytes as TransferPicture.
+// rounded down, which was chosen, so that this gives the same bytes as TransferPicture.
 constexpr const char* kProgram = R"(
 #include <metal_stdlib>
 using namespace metal;

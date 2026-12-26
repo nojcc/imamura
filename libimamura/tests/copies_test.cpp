@@ -35,27 +35,24 @@ static void Copies() {
     CHECK(!CopyMemory(kMain, kVideo + kVideoMemorySize - 4, 8) && *At(kVideo + kVideoMemorySize - 4) == 0);
     CHECK(!CopyMemory(0x1000, kVideo, 8));
 
-    // Rows of 32 bytes with 16 between them become rows of 16 with 32 between them.
-    CHECK(CopyRows({kMain, kVideo + 0x1000, 64, 32, 16, 16, 32}));
-    constexpr unsigned kStarts[] = {0, 16, 48, 64};
-    for (unsigned row = 0; row < 4; row++) {
-        CHECK(std::memcmp(At(kMain + kStarts[row]), At(kVideo + 0x1000 + row * 48), 16) == 0);
-        CHECK(*At(kVideo + 0x1000 + row * 48 + 16) == 0);
+    // Three rows of 32 bytes with 16 after each. What is between them stays as it was.
+    constexpr unsigned kRows = kVideo + 0x1000;
+    std::memset(At(kRows, 3 * 48), 0xEE, 3 * 48);
+    CHECK(CopyRows({kMain, kRows, 32, 16, 3 * 32}));
+    for (unsigned i = 0; i < 3 * 48; i++) {
+        CHECK(*At(kRows + i) == (i % 48 < 32 ? i : 0xEE));
     }
-    CHECK(*At(kVideo + 0x1000 + 4 * 48 + 1) == 0);
-    // Without gaps the widths say nothing.
-    CHECK(CopyRows({kMain, kVideo + 0x2000, 128, 0, 0, 80, 0}));
-    CHECK(std::memcmp(At(kMain), At(kVideo + 0x2000), 128) == 0);
-    // Only the last row has to fit without its gap.
-    CHECK(CopyRows({kMain, kVideo + kVideoMemorySize - 80, 32, 0, 0, 16, 48}));
-    CHECK(*At(kVideo + kVideoMemorySize - 80 + 65) == 17);
-    // These are left out.
-    *At(kVideo + kVideoMemorySize - 64) = 99;
-    CHECK(!CopyRows({kMain + 32, kVideo + kVideoMemorySize - 64, 32, 0, 0, 16, 48}));
-    CHECK(*At(kVideo + kVideoMemorySize - 64) == 99);
-    CHECK(!CopyRows({kMain, kVideo, 0, 0, 0, 0, 0}));
-    CHECK(!CopyRows({kMain, kVideo, 32, 0, 16, 0, 0}));
-    CHECK(!CopyRows({kMain, kVideo, 32, 0, 0, 0, 16}));
+    // The gap after the last row does not have to be in the memory.
+    constexpr unsigned kEnd = kVideo + kVideoMemorySize;
+    CHECK(CopyRows({kMain, kEnd - 80, 32, 16, 64}) && *At(kEnd - 1) == 79);
+    // These are left out: not all there, no width, gap or size, half a row, half a step, and onto itself.
+    CHECK(!CopyRows({kMain + 16, kEnd - 64, 32, 16, 64}) && !CopyRows({0x1000, kRows, 32, 16, 64}));
+    CHECK(!CopyRows({kMain, kRows, 0, 16, 64}) && !CopyRows({kMain, kRows, 32, 0, 64}));
+    CHECK(!CopyRows({kMain, kRows, 32, 16, 0}) && !CopyRows({kMain, kRows, 32, 16, 48}));
+    CHECK(!CopyRows({kMain, kRows, 24, 16, 48}) && !CopyRows({kMain, kRows, 32, 8, 64}));
+    CHECK(!CopyRows({kMain, kMain + 64, 32, 16, 64}) && !CopyRows({kMain + 64, kMain, 32, 16, 64}));
+    CHECK(*At(kRows) == 0 && *At(kEnd - 1) == 79 && *At(kMain + 64) == 64);
+    CHECK(CopyRows({kMain, kMain + 80, 32, 16, 64}) && *At(kMain + 80) == 0); // right behind itself
 }
 
 // Where the pixel of a picture in tiles is, written out for its first tiles.
@@ -282,16 +279,21 @@ static bool Run(const std::function<void(CommandWriter&)>& add) {
     return RunCommandList(kList, size);
 }
 
-static void AddLeftHalf(CommandWriter& writer) {
+// Or less than the left half, up to another place from -1 to 1
+static void AddLeft(CommandWriter& writer, float end) {
     std::vector<Vertex> vertices = Cover(kRed);
     std::vector<Vertex> second = vertices;
-    // Two triangles that cover the left half
-    const float corners[6][2] = {{-1, -1}, {0, -1}, {0, 1}, {-1, -1}, {0, 1}, {-1, 1}};
+    // Two triangles
+    const float corners[6][2] = {{-1, -1}, {end, -1}, {end, 1}, {-1, -1}, {end, 1}, {-1, 1}};
     vertices.insert(vertices.end(), second.begin(), second.end());
     for (int i = 0; i < 6; i++) {
         std::copy_n(corners[i], 2, vertices[i].position);
     }
     AddDraw(writer, vertices);
+}
+
+static void AddLeftHalf(CommandWriter& writer) {
+    AddLeft(writer, 0);
 }
 
 static unsigned Expect(unsigned x) {
@@ -324,16 +326,10 @@ static void Drawn() {
     CHECK(CopyMemory(kColor, kMain + 0x110000, size));
     check(kMain + 0x110000, kSize, true);
     draw();
-    CHECK(CopyRows({kColor, kMain + 0x120000, size, 64, 64, 0, 0})); // no whole tiles
-    CHECK(GetValue(kMain + 0x120000, 4) == Expect(0) && GetValue(kMain + 0x120000 + 64, 4) == Expect(4));
-
-    draw();
-    CHECK(CopyRows({kColor, kMain + 0x130000, 256, 128, 384, 128, 256})); // half a tile
-    CHECK(GetValue(kMain + 0x130000, 4) == Expect(0) && GetValue(kMain + 0x130000 + 384, 4) == Expect(0));
+    // Half a tile of the two that a row has: no picture, so it goes to the memory.
+    CHECK(CopyRows({kColor, kMain + 0x130000, 128, 384, 256}));
+    CHECK(GetValue(kMain + 0x130000, 4) == Expect(0) && GetValue(kMain + 0x130000 + 512, 4) == Expect(0));
     CHECK(GetValue(kMain + 0x130000 + 128, 4) == 0);
-    draw();
-    CHECK(CopyRows({kColor, kMain + 0x170000, size, 512, 0, 512, 16})); // a smaller gap
-    CHECK(GetValue(kMain + 0x170000 + 528, 4) == Expect(0) && GetValue(kMain + 0x170000 + 512, 4) == 0);
     draw();
     CHECK(Move(kColor, kWhole, kMain + 0x140000, kWhole, {.isToTiled = true, .isFlipped = true}));
     check(kMain + 0x140000, kSize, true);
@@ -370,12 +366,17 @@ static void Drawn() {
     CHECK(Move(kColor, kWhole, kTexture + 0x1000, kWhole, {.isToTiled = true, .scaling = kHalfSize}));
     CHECK(GetValue(kTexture + 0x1000, 4) == 0);
     CHECK(show(kTexture + 0x1000, 8, 8) && has(7, 3, kRed) && has(8, 3, kBackground));
-    // Into the last rows of a texture of 32 by 32, which are its lower part in memory and its upper one drawn, with the
-    // gap that a wider picture needs: the first 16 of 32 pixels.
+    // As the game does: the first 16 pixels of a picture that is 32 wide, into the last rows of a texture of 32 by 32.
+    // Those are its lower part in memory and its upper one drawn.
     constexpr unsigned kLarge = kTexture + 0x2000;
     CHECK(FillGraphicsMemory(kLarge, kLarge + 0x1000, 0x010203FF, 4));
-    draw();
-    CHECK(CopyRows({kColor, kLarge + 32 * 16 * 4, size, 512, 0, 512, 512}));
+    CHECK(FillGraphicsMemory(kColor, kColor + 2 * size, kFillColor, 4));
+    CHECK(FillGraphicsMemory(kDepth, kDepth + 2 * size, 0xFFFFFF, 4));
+    CHECK(Run([](CommandWriter& writer) {
+        SetPicture(writer, 2 * kSize, kSize);
+        AddLeft(writer, -0.5f); // 8 of 32
+    }));
+    CHECK(CopyRows({kColor, kLarge + 32 * 16 * 4, 512, 512, size}));
     CHECK(GetValue(kLarge + 32 * 16 * 4, 4) == 0x010203FF);
     CHECK(show(kLarge, 32, 32));
     // Each pixel stands for two of the texture.
@@ -393,7 +394,7 @@ static void Drawn() {
     CHECK(FillGraphicsMemory(kSource, kSource + 0x400, 0x0000FFFF, 4));
     const std::function<bool()> changes[] = {
         [] { return CopyMemory(kSource, kTexture, 256); },
-        [] { return CopyRows({kSource, kTexture, 256, 0, 0, 256, 256}); },
+        [] { return CopyRows({kSource, kTexture, 256, 256, 256}); },
         [] { return Move(kSource, {8, 8}, kTexture, {8, 8}, {.isFromTiled = false, .isToTiled = true}); }};
     for (const auto& change : changes) {
         CHECK(FillGraphicsMemory(kTexture, kTexture + size, 0x00FF00FF, 4));
