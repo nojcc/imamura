@@ -51,7 +51,7 @@ can also show other kinds of errors, but the game only asks for one.
 - **Language:** the first of the player's preferred languages that the USA version has: English, French or Spanish. It
   is English when none of them is. `SDL_PREFERRED_LOCALES=fr` in the environment takes the place of the system's list.
 - **Sound:** stereo. A 3DS can also be set to mono or surround.
-- **The camera for the picture in 3D:** the values every 3DS starts with.
+- **The camera for the picture in 3D:** missing for now. The values had come from the emulator Azahar alone.
 
 ### The HOME Menu, sleep and the end
 
