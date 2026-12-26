@@ -240,9 +240,9 @@ The copies the game asks for stay a part of the library, because they decide wha
 
 | Function | Copy |
 |---|---|
-| `0x136868` | a drawn picture to a screen's buffer, in the form the screen has, halved in one direction, both or none, turned over or not |
+| `0x136868` | a drawn picture to a screen's buffer, in the form the screen has, halved in one direction, both or none, turned over or not. The game only asks for the whole picture or half its width, and never turns it over (`0x115A30`) |
 | `0x136BEC` | a drawn picture to a texture, halved in both |
-| `0x1368B4` | rows of bytes, with gaps between them |
+| `0x1368B4` | the start of every row of a picture, [see below](#copies-of-rows) |
 | `0x13ECEC` | bytes, as they are |
 
 ## The parts
@@ -293,6 +293,55 @@ All of them belong in libimamura, because they are about the 3DS and not about t
   so a lit draw gets three vertices of its own for each triangle, and each vertex also works out the first one's.
 - **Depth** has 32 bits as a floating-point number where the card has no 24-bit format, as on Apple's. Two surfaces that
   are almost in the same place can come out in another order than on the 3DS.
+
+## Copies of rows
+
+What the copy has to do. libctru has the request (`GX_TextureCopy`): two addresses, a size, and for each side the bytes
+of a row and of the gap after it. The game counts both in steps of 16 bytes (`0x1368B4`, `0x13EEAC`). It asks for this
+copy in two places, `0x1107F8` and `0x11E50C`, with the same numbers:
+
+| The setting at `0xC5` | Bytes of a row | Gap | Size | Which is |
+|---|---:|---:|---:|---|
+| off | `0x3C00` | `0x400` | `0xBB800` | 50 rows of tiles, 480 of 512 pixels wide |
+| on | `0x1E00` | `0x2200` | `0x5DC00` | 50 rows of tiles, 240 of 512 pixels wide |
+
+- Both sides always have the same width and gap. The rows go to `0x38000` bytes into a texture, which is at the
+  start of its row of tiles 14, counted from 0.
+- So a copy has one width and one gap for both sides, its size is a number of whole rows, and the gap is never 0.
+- What is in the gaps stays as it was.
+- The source is a drawn picture, so the copy has to stay on the graphics card where the rows are rows of tiles.
+
+**Refused**, because the game never asks for it: a width, gap or size of 0, a size that is not a number of whole rows,
+numbers that are not steps of 16, and two areas that overlap. **Chosen:** only the bytes from the first row to the end of
+the last one have to be in the memory, without the last gap.
+
+**Halving and turning over.** No source says how the chip rounds the mean of two or four pixels, or whether it turns a
+picture over before or after making it smaller. **Chosen:** the mean is rounded down, on the processor and on the
+graphics card, so that both give the same bytes. The picture is made smaller first. The order only shows for an odd
+height, and the game turns nothing over.
+
+## Arrays of vertices
+
+What the reader has to do. libctru names the registers `0x200` to `0x226` and has the numbers for an attribute's kind
+(`GPU_ATTRIBFMT`), but does not explain the rest. The game's code that fills them does:
+
+| Register | Content | Source |
+|---|---|---|
+| `0x200` | an address, divided by 8, that all arrays count from | `0x156B98` |
+| `0x201`, `0x202` | 4 bits for each attribute: the kind of its numbers, and how many less 1 | `0x141818`, `0x156B98` |
+| `0x202` from bit 16 | a bit for each attribute that has one value for all vertices | `0x156B98` |
+| `0x202` from bit 28 | how many attributes there are, less 1 | `0x156B98` |
+| `0x203`, then every third | where an array starts, from the address above | `0x156B98` |
+| the next one | the numbers of the array's attributes, 4 bits each | `0x156B98`, `0x10AD7C` |
+| the one after | the same for more of them; from bit 16 the bytes from one vertex to the next; from bit 28 how many attributes the array has, 0 for an array that is not used | `0x156B98`, `0x10AD7C` |
+
+**Each array of the game has one attribute.** `0x156B98` makes them that way for all its callers, and so do the models'
+files. An attribute starts where its array does, and no bytes are skipped before it.
+
+Nintendo's library can also put several attributes into one array, with bytes between them that are skipped
+(`0x10AD7C`). That is for programs that give the library its arrays one by one, which the game never does: nothing but
+the start (`0x127C7C`) writes that list. So this library **refuses** an array with several attributes. It also refuses a
+number that is not one of the 12 attributes, and an attribute that has two arrays or an array and a fixed value.
 
 ## How a pixel gets its colour
 
@@ -350,6 +399,10 @@ for Metal, fed by the same decoded program.
   after it checks that.
 - **Numbers.** The chip's numbers have 24 bits and the graphics card's 32, so the last digits can differ. The chip also
   gives 0 for 0 times infinity, and the translation has to as well.
+- **The larger and the smaller of two numbers** (`max`, `min`). nihstro has the instructions' names, which say what they
+  do. When neither number is the larger one, they are equal, or one of them is not a number. **Chosen:** the result is
+  the one that is a number, which is what Metal's `fmax` and `fmin` give. Only `GzwShader` uses either, `max` five
+  times: four times against 0, and once to take a depth without its sign.
 - **Depth.** The chip's depth goes from -1 to 0 where the card's goes from 0 to 1. The last instruction of every
   translated program converts it.
 - **The geometry program** can't be translated, because SDL's GPU API has vertex and fragment programs only. It would
