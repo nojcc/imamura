@@ -145,7 +145,6 @@ static void Lighting() {
     CHECK(IsColor(fifth.highlights[0], 10, 20, 30) && IsColor(fifth.highlights[1], 40, 0, 0));
     CHECK(IsColor(fifth.diffuse, 0, 255, 0) && IsColor(fifth.ambient, 0, 0, 7));
     CHECK(fifth.place[0] == 1.5f && fifth.place[1] == -2 && fifth.place[2] == 0.25f);
-    CHECK(fifth.spotDirection[0] == -1 && fifth.spotDirection[1] == 1 && fifth.spotDirection[2] == -1.f / 2047);
     CHECK(fifth.distanceBias == -0.5f && fifth.distanceScale == 3);
 
     // A texture that only the lighting uses is on.

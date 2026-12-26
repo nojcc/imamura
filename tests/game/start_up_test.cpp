@@ -145,8 +145,6 @@ static void Language() {
 }
 
 static void Settings() {
-    f32 camera[8] = {};
-    CHECK(CFGU_GetConfigInfoBlk2(camera, sizeof(camera), 0x50005) == 0 && camera[0] == 62.0f && camera[4] == 10.0f);
     u8 sound[4] = {9, 9, 9, 9};
     CHECK(CFGU_GetConfigInfoBlk2(sound, 1, 0x70001) == 0 && sound[0] == 1 && sound[1] == 9);
     // One the game never asks for, and one of another size

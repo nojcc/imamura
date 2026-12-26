@@ -5,7 +5,7 @@ Some files here use names, records and tables of libctru (https://github.com/dev
 - src/graphics/shader_file.cpp: the table of what a shader program's outputs mean, and how it is read
 - the names and arguments of the requests in include/imamura/file_requests.h, graphics_requests.h and sound_requests.h
 
-They are altered versions, not the original software. libctru's licence:
+They are altered versions, not the original software. libctru's license:
 
   This software is provided 'as-is', without any express or implied
   warranty.  In no event will the authors be held liable for any

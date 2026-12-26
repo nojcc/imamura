@@ -55,20 +55,12 @@ static bool IsSignalled() {
 
 static void Interrupts() {
     UseManualClock();
-    SendInterrupt(kListInterrupt); // nobody is there
     Start();
     SDL_Delay(50); // nothing comes by itself while the clock is moved by hand
     CHECK(Take() == -1);
     RefreshScreens();
-    SendInterrupt(kListInterrupt);
-    CHECK(Take() == kTopRefreshInterrupt && Take() == kTouchRefreshInterrupt && Take() == kListInterrupt);
-    CHECK(Take() == -1);
-    // The slots go round.
-    for (int i = 0; i < 60; i++) {
-        SendInterrupt(kPictureInterrupt);
-        SendInterrupt(kCopyInterrupt);
-        CHECK(Take() == kPictureInterrupt && Take() == kCopyInterrupt && Take() == -1);
-    }
+    CHECK(Take() == kTopRefreshInterrupt && Take() == kTouchRefreshInterrupt && Take() == -1);
+    CHECK(IsSignalled());
     // Refreshes come without the right to use the chip, too.
     CHECK(GSPGPU_ReleaseRight() == 0);
     RefreshScreens();
@@ -76,48 +68,6 @@ static void Interrupts() {
     CHECK(GSPGPU_UnregisterInterruptRelayQueue() == 0);
     RefreshScreens();
     CHECK(Take() == -1);
-    CHECK(IsSignalled());
-}
-
-static void Full() {
-    UseManualClock();
-    Start();
-    InterruptQueue& queue = queues->interrupts[0];
-    // Refreshes stop first, and are counted.
-    for (int i = 0; i < 31; i++) {
-        SendInterrupt(kListInterrupt);
-    }
-    RefreshScreens();
-    RefreshScreens();
-    CHECK(queue.missedTop == 1 && queue.missedTouch == 2 && GetByte(queue.head, 1) == 32);
-    for (int i = 32; i < kInterruptSlots; i++) {
-        SendInterrupt(kCopyInterrupt);
-    }
-    CHECK(GetByte(queue.head, 1) == 52 && GetByte(queue.head, 2) == 0);
-    SendInterrupt(kFillInterrupt);
-    CHECK(GetByte(queue.head, 1) == 52 && GetByte(queue.head, 2) == 1);
-    for (int i = 0; i < 31; i++) {
-        CHECK(Take() == kListInterrupt);
-    }
-    CHECK(Take() == kTopRefreshInterrupt);
-    for (int i = 32; i < kInterruptSlots; i++) {
-        CHECK(Take() == kCopyInterrupt);
-    }
-    CHECK(Take() == -1);
-    // The program can turn the refreshes off.
-    queue.head = 1 << 24;
-    RefreshScreens();
-    SendInterrupt(kFillInterrupt);
-    CHECK(Take() == kFillInterrupt && Take() == -1 && queue.missedTop == 1);
-}
-
-// A lost interrupt does not signal the event.
-static void Lost() {
-    UseManualClock();
-    Start();
-    queues->interrupts[0].head = kInterruptSlots << 8;
-    SendInterrupt(kFillInterrupt);
-    CHECK(!IsSignalled());
 }
 
 static void Swap(int screen, unsigned number, const ScreenPicture& picture) {
@@ -276,6 +226,6 @@ static void Clock() {
 
 int main(int argc, char** argv) {
     const TestCase cases[] = {
-        {"interrupts", Interrupts}, {"full", Full}, {"lost", Lost}, {"swaps", Swaps}, {"clock", Clock}};
+        {"interrupts", Interrupts}, {"swaps", Swaps}, {"clock", Clock}};
     return RunCase(cases, argc, argv);
 }

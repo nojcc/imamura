@@ -18,6 +18,8 @@ namespace {
 static_assert(sizeof(SwkbdState) == 0x400 && offsetof(SwkbdState, initial_text_offset) == 0x120 &&
               offsetof(SwkbdState, result) == 0x138 && offsetof(SwkbdState, text_offset) == 0x144);
 
+constexpr int kRemoved = -1; // not one of the 3DS's results
+
 struct Message {
     unsigned int sender;
     unsigned int command;
@@ -30,7 +32,6 @@ struct Service {
     unsigned int program = 0;
     Handle event = 0;
     std::optional<Message> message;
-    bool isOtherRunning = false; // from its preparation to its end
 };
 Service& service = *new Service; // never destroyed, because a program may end while other threads still run
 
@@ -46,10 +47,6 @@ void Send(Message message) {
 }
 
 void EndOther(unsigned int program, std::vector<unsigned char> parameter) {
-    {
-        const std::lock_guard lock(service.mutex);
-        service.isOtherRunning = false;
-    }
     Send({program, APTCMD_WAKEUP_EXIT, std::move(parameter)});
 }
 
@@ -100,30 +97,10 @@ void StartKeyboard(const SwkbdState& state, Handle memory) {
                    });
 }
 
-int GetMessage(unsigned int program, void* parameter, unsigned int size, unsigned int* sender, unsigned int* command,
-               unsigned int* actualSize, Handle* handle, bool takesIt) {
-    const std::lock_guard lock(service.mutex);
-    if (!service.message) {
-        return kNoMessage;
-    }
-    if (program != service.program) {
-        return kMessageForOther;
-    }
-    const Message& message = *service.message;
-    const auto length = static_cast<unsigned int>(message.parameter.size());
-    if (length != 0 && size != 0) {
-        std::memcpy(parameter, message.parameter.data(), std::min(size, length));
-    }
-    for (auto [target, value] : {std::pair{sender, message.sender}, std::pair{command, message.command},
-                                 std::pair{actualSize, std::min(size, length)}, std::pair{handle, 0u}}) {
-        if (target) {
-            *target = value;
-        }
-    }
-    if (takesIt) {
-        service.message.reset();
-    }
-    return 0;
+// How a message is received was removed and is to be written again.
+int Refuse(const char* request) {
+    std::fprintf(stderr, "%s was removed from the library and does nothing\n", request);
+    return kRemoved;
 }
 
 } // namespace
@@ -144,25 +121,14 @@ int APT_Initialize(unsigned int program, unsigned int, Handle* notification, Han
         const std::lock_guard lock(service.mutex);
         service.event = event;
     }
-    Send({0, APTCMD_WAKEUP, {}});
     return 0;
 }
 
 int APT_PrepareToStartLibraryApplet(unsigned int) {
-    const std::lock_guard lock(service.mutex);
-    if (service.message) {
-        return kMessageWaiting;
-    }
-    return std::exchange(service.isOtherRunning, true) ? kAlreadyThere : 0;
+    return Refuse("APT_PrepareToStartLibraryApplet");
 }
 
 int APT_StartLibraryApplet(unsigned int program, const void* parameter, unsigned int size, Handle memory) {
-    {
-        const std::lock_guard lock(service.mutex);
-        if (service.message) {
-            return kMessageWaiting;
-        }
-    }
     if (program == APPID_SOFTWARE_KEYBOARD && size == sizeof(SwkbdState)) {
         SwkbdState state;
         std::memcpy(&state, parameter, size);
@@ -174,14 +140,12 @@ int APT_StartLibraryApplet(unsigned int program, const void* parameter, unsigned
     return 0;
 }
 
-int APT_ReceiveParameter(unsigned int program, void* parameter, unsigned int size, unsigned int* sender,
-                         unsigned int* command, unsigned int* actualSize, Handle* handle) {
-    return GetMessage(program, parameter, size, sender, command, actualSize, handle, true);
+int APT_ReceiveParameter(unsigned int, void*, unsigned int, unsigned int*, unsigned int*, unsigned int*, Handle*) {
+    return Refuse("APT_ReceiveParameter");
 }
 
-int APT_GlanceParameter(unsigned int program, void* parameter, unsigned int size, unsigned int* sender,
-                        unsigned int* command, unsigned int* actualSize, Handle* handle) {
-    return GetMessage(program, parameter, size, sender, command, actualSize, handle, false);
+int APT_GlanceParameter(unsigned int, void*, unsigned int, unsigned int*, unsigned int*, unsigned int*, Handle*) {
+    return Refuse("APT_GlanceParameter");
 }
 
 bool CanEnterCharacter(unsigned short character) {

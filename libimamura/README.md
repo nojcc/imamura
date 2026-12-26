@@ -3,9 +3,9 @@
 A library that stands in for the Nintendo 3DS, so that code written for it can run on other systems. It uses
 [SDL3](https://www.libsdl.org) for everything it needs from the system it runs on, and knows nothing of any game.
 
-**Drawing and playing sounds do not work for now.** The program that colours the pixels, the sound chip's shared memory
-and parts of its mixer were removed, because they followed the source of the emulator Azahar too closely. They are to
-be written again.
+**Drawing and playing sounds do not work for now.** The program that colours the pixels, the sound chip with its shared
+memory, and most requests to the graphics service were removed, because they followed the source of the emulator Azahar
+too closely. They are to be written again.
 
 | Header | Provides |
 |---|---|
@@ -15,11 +15,11 @@ be written again.
 | `imamura/graphics.h` | the graphics chip: runs command lists, with vertex programs translated for the graphics card, on macOS only. **Draws nothing for now** |
 | `imamura/memory.h` | the memory a program shares with the graphics and sound chips, and the 32-bit addresses both sides have for it |
 | `imamura/commands.h` | the registers of the graphics chip, and a writer of command lists for it |
-| `imamura/graphics_requests.h` | the requests to the 3DS's graphics service: registration, the right to use the chip, registers. Does the work a program queues for the chip, and refreshes the screens |
+| `imamura/graphics_requests.h` | the requests to the 3DS's graphics service: the right to use the chip, changed memory, black screens. **Interrupts, queued work and registers fail for now** |
 | `imamura/graphics_queues.h` | the memory the graphics service shares with a program: interrupts, pictures for the screens and work |
 | `imamura/texture.h` | turns textures from the forms the 3DS's graphics chip takes into plain pixels |
 | `imamura/input.h` | the buttons, Circle Pad, touch screen and motion sensors, from a keyboard, a mouse and controllers, by a table the user can change |
-| `imamura/applet_requests.h` | the requests that start another program of the 3DS over this one. The keyboard is a panel over the touch screen, and any other ends at once |
+| `imamura/applet_requests.h` | the requests that start another program of the 3DS over this one. The keyboard is a panel over the touch screen. **Its answer cannot be received for now** |
 | `imamura/file.h` | files found by the 3DS's names, such as `rom:/a.bin`, in folders of this system |
 | `imamura/image.h` | reads the files of a game from a decrypted image of its cartridge |
 | `imamura/sha256.h` | the SHA-256 of a stream of bytes |
@@ -96,5 +96,5 @@ once it was let go. Closing the window ends the program, as always.
 ## License
 
 Dedicated to the public domain under [CC0 1.0](LICENSE), except for the names, records and tables that come from
-[libctru](https://github.com/devkitPro/libctru). Those are under [its licence](licenses/libctru.txt), which lists the
+[libctru](https://github.com/devkitPro/libctru). Those are under [its license](licenses/libctru.txt), which lists the
 files.

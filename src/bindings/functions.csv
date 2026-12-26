@@ -103,7 +103,7 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 0012d908,file,FSUSER_CloseArchive,,libctru,,it takes the session of the game and a path in a structure of its own,
 0012da10,os,TryEnterLock,,mm3d-decomp docs/sdk.md,,,
 0012da54,os,,nothing: no memory is shared with another program,the function's code,,,
-0012dc84,system,GetLanguage,,"libctru cfgu.h, and Azahar for what a new 3DS has",,,
+0012dc84,system,GetLanguage,,"libctru cfgu.h",,,
 0012e8d4,input,ApplyDeadZone,,the function's code,"how far the Circle Pad is pushed on one axis, from -1 to 1",,
 0012e8dc,input,,0; there is no Circle Pad Pro,the function's code,"how far a stick is pushed on one axis, for the Circle Pad Pro's",,
 0012f7f0,system,,0: nothing sets what it reads,the function's code,,,

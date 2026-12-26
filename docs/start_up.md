@@ -44,7 +44,7 @@ can also show other kinds of errors, but the game only asks for one.
 |---|---|---|
 | `0x15209C`, `0x16356C`, `0x193954` | open the manager of services, open one, tell another program something | success. There are no services, and no session with one |
 | `0x1219B4`, `0x121B8C` | open and close the service for settings | nothing |
-| `0x12DC84` | reads one of the 3DS's settings | the three the game asks for, below. For any other, the 3DS's error for one it does not have |
+| `0x12DC84` | reads one of the 3DS's settings | two of the three the game asks for, below. For any other, and for now for the camera settings of the picture in 3D (`0x50005`), the 3DS's error for one it does not have |
 | `0x13C784` | the language | its own code, with the setting above |
 | `0x151BAC` | the region | the USA, because the port reads the USA version |
 

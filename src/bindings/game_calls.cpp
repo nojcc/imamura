@@ -181,12 +181,9 @@ GAME_FUNCTION(0x0012DC84, int, (void* setting, unsigned int size, unsigned int n
     };
     // What the USA version has. It uses English for any other.
     constexpr Imamura::Language kLanguages[] = {Imamura::kEnglish, Imamura::kFrench, Imamura::kSpanish};
-    // For the picture in 3D: millimetres, and a value for each eye. Every 3DS starts with these.
-    constexpr float kStereoCamera[] = {62.0f, 289.0f, 76.8f, 46.08f, 10.0f, 5.0f, 55.58f, 21.57f};
     constexpr unsigned char kStereoSound = 1;
     switch (number) {
-        case 0x00050005:
-            return give(kStereoCamera);
+        // 0x00050005, for the picture in 3D, was removed and is to be written again.
         case 0x00070001:
             return give(kStereoSound);
         case 0x000A0002:

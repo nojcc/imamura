@@ -1,7 +1,7 @@
 // Records in the memory the 3DS's sound chip shares with the program. Where they are in it was removed from here and is
 // to be written again, so the library does not read them for now.
 //
-// What is in the records is from libctru (source/ndsp/ndsp-internal.h and ndsp-channel.c), whose licence is in
+// What is in the records is from libctru (source/ndsp/ndsp-internal.h and ndsp-channel.c), whose license is in
 // libimamura/licenses/libctru.txt. The names are changed.
 #ifndef IMAMURA_SOUND_MEMORY_H
 #define IMAMURA_SOUND_MEMORY_H

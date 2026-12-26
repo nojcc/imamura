@@ -5,7 +5,8 @@ How libimamura takes the place of the 3DS's save memory and of its sound chip. T
 
 **No sound is played for now.** On December 25, 2026, these parts were removed because they followed the source of the
 emulator Azahar too closely: the layout of the memory the sound chip shares with a program and all that worked with it,
-the reverb, the volume of the rear channels, soft clipping, and how a new volume is reached. They are to be written
+the voices, their filters, how a sound is played faster or slower, the mixer and the reverb. Only reading the samples is
+left. They are to be written
 again from other sources.
 
 ## In short
@@ -25,8 +26,8 @@ again from other sources.
 - What the game's sound driver needs besides its requests: the system calls that signal an event (`0x18`) and wait for one
   (`0x24`), in `src/compat`, and whether headphones are in use (`HasHeadphones`). The 3DS keeps that in memory all
   programs can read. SDL cannot tell, so the answer is always no.
-- What the sound chip does with sound, in `libimamura/src/audio`: the voices with their samples, speed and filters, and
-  a part of the mixer.
+- What the sound chip does with sound, in `libimamura/src/audio`: for now only how each kind of sample is
+  read.
 - The names of the requests to the sound chip, `imamura/sound_requests.h`. For now they say that sounds cannot be
   played.
 - `imamura_sounds`, a program for the game's recorded music. It is silent until the requests work again.
@@ -43,11 +44,9 @@ short sounds and 137 streams. Four of the short sounds have 8 bits, and everythi
 
 A sound recorded at another rate than the chip's 32,728 samples a second is played by taking its samples faster or
 slower. Between two samples the chip can follow a curve through four, follow a line between two, or stay at the last one.
-It is always two samples late, because the curve needs one sample ahead of the place it is at.
 
 The curve is made of 1,536 numbers that are in the chip's program. The program is part of the game, so they are not in
-this repository: libimamura finds them in the program that the game loads, by what they look like, and follows lines if
-there are none. The tests use made-up ones.
+this repository.
 
 ### Voices
 
@@ -59,7 +58,7 @@ new settings.
 - **Filters.** A voice has two. The game uses the first, which takes away high tones, whenever a sound's own limit is
   below 16,000 Hz (`0x1B57F4`), and it sets that limit for its sound effects. The second can change a sound in more ways.
   None of the game's sequences asks for it, but the code for sounds in space can turn it on by distance (`0x5D137C`). A
-  number in that code's settings decides, and what it is while the game runs is not known. So both filters are here.
+  number in that code's settings decides, and what it is while the game runs is not known.
 - **Volumes.** A voice has twelve: left, right, rear left and rear right for each of three mixes.
 
 ### The mixer
@@ -70,18 +69,17 @@ the effect in its place, and the chip adds that to what is heard two blocks late
 The chip can also make an effect itself:
 
 - **Reverb.** The game turns it on for the first of the two mixes when it starts its sound (`0x13B7E4`). In its music,
-  20 of 32 sequences send something there. It is not here for now.
+  20 of 32 sequences send something there.
 - **Delay.** Nothing in the game turns it on: the command for it is never sent, and the only call that remains turns it
-  off. It is not here.
+  off.
 
-The game asks for surround sound (mode 2) and turns soft clipping on. Neither is here for now, nor are the rear
-channels.
+The game asks for surround sound (mode 2) and turns soft clipping on.
 
 ### Requests to the chip
 
 The game's sound driver starts the chip like this, and libctru's does the same:
 
-1. `dspInit`, then `DSP_LoadComponent` with the chip's program. libimamura does not run it. It only takes the curves.
+1. `dspInit`, then `DSP_LoadComponent` with the chip's program.
 2. `DSP_RegisterInterruptEvents` names an event the chip signals, and `DSP_GetSemaphoreHandle` gives one for the program to
    signal.
 3. `DSP_WriteProcessPipe` sends the command to start. The answer, read with `DSP_ReadPipeIfPossible`, is where the blocks
@@ -139,10 +137,7 @@ What differs from the game:
   channels, whose samples are known. Each is played through the requests and compared with what is heard, sample by
   sample, across every buffer and loop. Others pause, jump, change to another stream, have too short blocks, become
   shorter while they play, or are damaged: cut off at every length, and with every byte before the samples changed.
-- **Voices and the mixer:** looping, the queue, every setting at the moment it counts, the exact samples at the borders
-  between buffers, both filters, loud sounds, and buffers that are not in memory.
-- **Samples** of each kind that were worked out by hand, with the largest and smallest numbers, and rates from 0 to not a
-  number.
+- **Samples** of each kind that were worked out by hand, with the largest and smallest numbers.
 - **On a machine with the game,** a test labelled `local` decodes every sound. Sounds that loop keep the decoder's state
   at the place they loop to: all 305 of these are the same as here, to the last bit. A stream also keeps two samples of
   every block. They are of the recording from before it was packed, so those are only compared roughly. Another plays all
@@ -205,10 +200,11 @@ game changes one file for each commit.
 | `FSUSER_ControlArchive` | commits |
 | `FSFILE_Read`, `FSFILE_Write`, `FSFILE_GetSize`, `FSFILE_SetSize`, `FSFILE_Close` | on an open file, whose handle is one of libimamura's |
 
-They return the 3DS's own results, because the game's code decides by the number what to do. A folder that cannot be
-used, or that another program uses, gives `0xD9004676`. The 3DS has nothing like either, so that is a choice: the
-description in it, 630, is not one that makes the game format its save data. The flag of `FSFILE_Write` that asks for
-the bytes to be on the disk is not followed, since only a commit makes them count.
+They return the 3DS's own results, because the game's code decides by the number what to do. Four failures have no such
+number for now and give -1, because theirs came from Azahar alone: no room left, a file that was not opened for what is
+asked, an action that is refused, and a folder that cannot be used. That number does not make the game format its save
+data. Flags with which the 3DS refuses to open a file are not refused for now, for the same reason. The flag of
+`FSFILE_Write` that asks for the bytes to be on the disk is not followed, since only a commit makes them count.
 
 ### Names
 
@@ -238,7 +234,7 @@ None of these needs a file of the game, and each works in a folder inside the bu
   it confirmed.
 - **Refusals.** Every operation fails once, and the save has to survive and be possible to repeat.
 - **The rest:** sizes, positions, names, two programs at once, unreadable and missing folders.
-- **The requests** are made in the order in which the game makes them for each job, and with wrong handles, flags and
+- **The requests** are made in the order in which the game makes them for each job, and with wrong handles and
   paths.
 
 ## Sources
@@ -247,15 +243,14 @@ None of these needs a file of the game, and each works in a folder inside the bu
 |---|---|
 | what the game does | the game's code and mm3d-decomp |
 | commits, flags and names of the requests | libctru |
-| the kinds of samples, and how they are decoded and played at another speed | libctru; Azahar was read for behaviour |
-| the requests and the records in the shared memory | the game's code and libctru; Azahar was read for behaviour |
-| voices, filters and the mixer | libctru; Azahar was read for behaviour |
+| the kinds of samples, and how they are decoded | libctru; Azahar was read for behaviour |
+| the requests and the records in the shared memory | the game's code and libctru |
 | which filters and effects the game uses | the game's code and its sequences |
 | the files that hold them | the game's files |
-| the numbers of the results | the game's code; Azahar for those that the game does not name |
+| the numbers of the results | the game's code |
 
 Azahar is an emulator under the GPL. The parts that followed its source too closely were removed, and no emulator is a
-source for new code here. The records and the names of the requests are from libctru, whose licence is in
+source for new code here. The records and the names of the requests are from libctru, whose license is in
 `libimamura/licenses/libctru.txt`.
 
 Two things here are choices of this project, because the 3DS has nothing like them: the backups, and refusing a second

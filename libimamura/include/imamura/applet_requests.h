@@ -7,7 +7,7 @@
 //
 // Each returns the 3DS's result: 0 for success, or a number with the highest bit set.
 //
-// The names, the numbers and SwkbdState are from libctru, changed for this library. Its licence is in
+// The names, the numbers and SwkbdState are from libctru, changed for this library. Its license is in
 // libimamura/licenses/libctru.txt.
 #ifndef IMAMURA_APPLET_REQUESTS_H
 #define IMAMURA_APPLET_REQUESTS_H
@@ -25,13 +25,10 @@ const unsigned int APTCMD_WAKEUP = 1;       // the program may start
 const unsigned int APTCMD_WAKEUP_EXIT = 10; // the program it started has ended
 
 // Results
-const int kNoMessage = static_cast<int>(0xC8A0CFEF);
-const int kMessageForOther = static_cast<int>(0xC880CFFA);
-const int kMessageWaiting = static_cast<int>(0xC8A0CC02); // the last one was not received yet
 const int kAlreadyThere = static_cast<int>(0xC8A0CFFC);
 
 // Gives the program two events, which the caller closes: one for notifications, of which there are none, and one that
-// is signalled when a message arrives. The first message is there at once and wakes the program.
+// is signalled when a message arrives.
 int APT_Initialize(unsigned int program, unsigned int attributes, Handle* notification, Handle* message);
 
 int APT_PrepareToStartLibraryApplet(unsigned int program);
@@ -39,6 +36,8 @@ int APT_PrepareToStartLibraryApplet(unsigned int program);
 // The parameter is copied, and the memory is what the program shares with the other one.
 int APT_StartLibraryApplet(unsigned int program, const void* parameter, unsigned int size, Handle memory);
 
+// These two, and the preparation above, were removed and fail for now, so the answer of the keyboard cannot be received.
+//
 // Gives the message for the program and takes it away, or leaves it with the second. At most `size` bytes of its
 // parameter are copied. Each of the last four may be null.
 int APT_ReceiveParameter(unsigned int program, void* parameter, unsigned int size, unsigned int* sender,

@@ -17,7 +17,6 @@ struct Object {
     virtual ~Object() = default;
     bool isSignalled = false;
     bool clearsItself = false; // when a wait ends because of it
-    void (*onSignal)() = nullptr; // for a part of the library. It runs with the scheduler's lock held
 };
 
 constexpr Nanoseconds kNever = ~0ull;

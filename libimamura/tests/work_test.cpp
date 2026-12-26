@@ -101,58 +101,6 @@ static WorkItem TransferItem(unsigned from, unsigned fromSize, unsigned to, unsi
     return {{0x01000103, from, to, fromSize, toSize, flags, 0, 0}};
 }
 
-static void Order() {
-    Start();
-    const unsigned char bytes[] = {1, 2, 3, 4, 5, 6, 7, 8};
-    std::memcpy(At(kMain, 8), bytes, 8);
-    // Without the right to use the chip, the work waits.
-    CHECK(GSPGPU_ReleaseRight() == 0);
-    CHECK(Do(CopyItem(kMain, kVideo, 4)) == -1 && GetByte(queues->work[0].head, 1) == 1 && *At(kVideo) == 0);
-    CHECK(GSPGPU_AcquireRight(0) == 0);
-    CHECK(GSPGPU_TriggerCmdReqQueue() == 0);
-    CHECK(Take() == kCopyInterrupt && Take() == -1 && *At(kVideo) == 1);
-
-    // Round the slots, in order: each copies what the one before has copied.
-    for (unsigned round = 0; round < 3; round++) {
-        for (unsigned i = 0; i < kWorkSlots; i++) {
-            Put(CopyItem(i == 0 ? kMain + round : kVideo + 0x100 + i - 1, kVideo + 0x100 + i, 1));
-        }
-        CHECK(GSPGPU_TriggerCmdReqQueue() == 0);
-        CHECK(*At(kVideo + 0x100 + kWorkSlots - 1) == bytes[round]);
-        for (int i = 0; i < kWorkSlots; i++) {
-            CHECK(Take() == kCopyInterrupt);
-        }
-        CHECK(Take() == -1 && GetHead(queues->work[0].head) == 1);
-    }
-
-    // An item can be the last for now. The program clears the status to go on.
-    WorkItem last = CopyItem(kMain, kVideo, 1);
-    last.words[0] |= 1 << 16;
-    Put(last);
-    Put(CopyItem(kMain, kVideo + 1, 1));
-    CHECK(GSPGPU_TriggerCmdReqQueue() == 0 && Take() == kCopyInterrupt && Take() == -1 && GetStatus() == 1);
-    CHECK(GSPGPU_TriggerCmdReqQueue() == 0 && Take() == -1);
-    GetHead(queues->work[0].head) &= ~0xFF0000u;
-    CHECK(GSPGPU_TriggerCmdReqQueue() == 0 && Take() == kCopyInterrupt && GetStatus() == 0);
-
-    // The program can stop it, too.
-    GetHead(queues->work[0].head) |= 1u << 24;
-    Put(CopyItem(kMain, kVideo + 1, 1));
-    CHECK(GSPGPU_TriggerCmdReqQueue() == 0 && Take() == -1 && GetStatus() == 1);
-    GetHead(queues->work[0].head) &= 0xFFFF;
-    CHECK(GSPGPU_TriggerCmdReqQueue() == 0 && Take() == kCopyInterrupt);
-
-    // What fails is told, and the next item is done.
-    Put({{9, 0, 0, 0, 0, 0, 0, 0}});
-    Put(CopyItem(kMain, kVideo + 1, 1));
-    CHECK(GSPGPU_TriggerCmdReqQueue() == 0 && Take() == kCopyInterrupt && Take() == -1);
-    CHECK(GetStatus() == 0x80 && queues->work[0].result == 0xE0C02BF4);
-    for (int i = 0; i < kWorkSlots; i++) {
-        CHECK(Do(CopyItem(kMain, kVideo, 1)) == kCopyInterrupt);
-    }
-}
-
-// A thread that waits for interrupts leaves the next item each time, as the game's library does.
 static void Chain() {
     static int count = 0;
     Start();
@@ -216,33 +164,6 @@ static void Copies() {
     // Saying that memory has changed sends no interrupt.
     CHECK(Do({{0x105, kMain, 16, kVideo, 16, 0, 0, 0}}) == -1 && GetStatus() == 0);
     CHECK(Do({{0x105, 0x1000, 16, 0, 0, 0, 0, 0}}) == -1 && GetStatus() == 0);
-}
-
-static void Fills() {
-    Start();
-    const auto fill = [](unsigned first, unsigned firstEnd, unsigned second, unsigned secondEnd, unsigned controls) {
-        return Do({{0x01000102, first, 0x44332211, firstEnd, second, 0x88776655, secondEnd, controls}});
-    };
-    const auto has = [](unsigned address, const std::vector<unsigned char>& bytes) {
-        return std::equal(bytes.begin(), bytes.end(), At(address, static_cast<unsigned>(bytes.size())));
-    };
-    CHECK(fill(kVideo, kVideo + 6, 0, 0, 0x101) == kFillInterrupt);
-    CHECK(has(kVideo, {0x11, 0x22, 0x33, 0x11, 0x22, 0x33, 0}));
-    CHECK(fill(0, 0, kVideo + 16, kVideo + 24, 0x201 << 16) == kSecondFillInterrupt);
-    CHECK(has(kVideo + 16, {0x55, 0x66, 0x77, 0x88, 0x55, 0x66, 0x77, 0x88, 0}));
-    // Both at once are one piece of work.
-    CHECK(fill(kMain, kMain + 4, kMain + 16, kMain + 20, 0x201 << 16 | 1) == kFillInterrupt);
-    CHECK(has(kMain, {0x11, 0x22, 0x11, 0x22, 0}) && has(kMain + 16, {0x55, 0x66, 0x77, 0x88, 0}));
-    CHECK(GetStatus() == 0);
-    CHECK(fill(0, 0, 0, 0, 0) == -1 && GetStatus() == 0);
-    // The program is told about places that are none.
-    CHECK(fill(0x1000, 0x2000, 0, 0, 1) == -1);
-    CHECK(GetStatus() == 0x80 && queues->work[0].result == 0xE0E02BF5);
-    GetHead(queues->work[0].head) &= 0xFFFF;
-    queues->work[0].result = 0;
-    CHECK(fill(kMain, kMain + 4, kMain + 8, kMain + 8, 1 << 16 | 1) == -1);
-    CHECK(GetStatus() == 0x80 && queues->work[0].result == 0xE0E02BF5);
-    CHECK(fill(kVideo + 8, kVideo + 12, 0, 0, 1) == kFillInterrupt); // it goes on
 }
 
 // Where the pixel of a picture in tiles is, written out for its first tiles.
@@ -556,7 +477,7 @@ static void Lists() {
 }
 
 int main(int argc, char** argv) {
-    const TestCase cases[] = {{"order", Order}, {"chain", Chain},         {"copies", Copies}, {"fills", Fills},
-                              {"lists", Lists}, {"transfers", Transfers}, {"frame", Frame},   {"drawn", Drawn}};
+    const TestCase cases[] = {{"chain", Chain},         {"copies", Copies}, {"lists", Lists},
+                              {"transfers", Transfers}, {"frame", Frame},   {"drawn", Drawn}};
     return RunCase(cases, argc, argv);
 }

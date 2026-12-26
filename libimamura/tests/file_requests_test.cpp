@@ -17,11 +17,8 @@ constexpr int kNoArchive = static_cast<int>(0xC8804465);
 constexpr int kNoArchiveId = static_cast<int>(0xC8804478);
 constexpr int kNoFile = static_cast<int>(0xC8804470);
 constexpr int kNoPath = static_cast<int>(0xC8804471);
-constexpr int kNoRoom = static_cast<int>(0xC86044D2);
-constexpr int kNotOpenedForThis = static_cast<int>(0xC92044E6);
-constexpr int kNotAllowed = static_cast<int>(0xD9004676);
 constexpr int kBadPath = static_cast<int>(0xE0E046BE);
-constexpr int kBadFlags = static_cast<int>(0xE0C046F8);
+constexpr int kFailed = -1; // for what has no number of the 3DS here yet
 constexpr int kNoHandle = static_cast<int>(0xD8E007F7);
 
 static fs::path Prepare(const char* name) {
@@ -107,8 +104,8 @@ static void Archives() {
     CHECK(OpenFile(&file, first, "/a", kOpenToRead) == kNoArchive && Delete(first, "/a") == kNoArchive);
     CHECK(Commit(first) == kNoArchive && Commit(0) == kNoArchive);
     CHECK(OpenFile(&file, second, "/a", kOpenToRead | kOpenToWrite) == 0); // not committed, but the second is open
-    CHECK(Format() == kNotAllowed);
-    CHECK(FSUSER_ControlArchive(second, 1, nullptr, 0, nullptr, 0) == kNotAllowed);
+    CHECK(Format() == kFailed);
+    CHECK(FSUSER_ControlArchive(second, 1, nullptr, 0, nullptr, 0) == kFailed);
     CHECK(FSUSER_CloseArchive(second) == 0);
 
     // The file outlives its archive. What is written to it now could not be committed.
@@ -125,24 +122,21 @@ static void Files() {
     Prepare("request_files");
     const unsigned long long archive = Start();
     Handle file = 0;
-    for (const unsigned int flags : {0u, 4u, 5u, 8u, 10u}) {
-        CHECK(OpenFile(&file, archive, "/a", flags) == kBadFlags && file == 0);
-    }
     CHECK(OpenFile(&file, archive, "/a", kOpenToWrite) == kNoFile);
     CHECK(OpenFile(&file, archive, "/a", kOpenToWrite | kOpenToCreate) == 0);
     unsigned int count = 1;
     unsigned long long size = 1;
     char bytes[4] = {};
-    CHECK(FSFILE_Read(file, &count, 0, bytes, 4) == kNotOpenedForThis && count == 0);
+    CHECK(FSFILE_Read(file, &count, 0, bytes, 4) == kFailed && count == 0);
     CHECK(FSFILE_Write(file, &count, 2, "ab", 2, 0) == 0 && count == 2);
     CHECK(FSFILE_GetSize(file, &size) == 0 && size == 4);
-    CHECK(FSFILE_Write(file, &count, 64 << 20, "ab", 2, 0) == kNoRoom && count == 0);
-    CHECK(FSFILE_Write(file, &count, ~0ull, "ab", 2, 0) == kNoRoom && FSFILE_SetSize(file, ~0ull) == kNoRoom);
+    CHECK(FSFILE_Write(file, &count, 64 << 20, "ab", 2, 0) == kFailed && count == 0);
+    CHECK(FSFILE_Write(file, &count, ~0ull, "ab", 2, 0) == kFailed && FSFILE_SetSize(file, ~0ull) == kFailed);
 
     Handle reader = 0;
     CHECK(OpenFile(&reader, archive, "/a", kOpenToRead) == 0 && reader != file);
-    CHECK(FSFILE_Write(reader, &count, 0, "x", 1, 0) == kNotOpenedForThis && count == 0);
-    CHECK(FSFILE_SetSize(reader, 0) == kNotOpenedForThis);
+    CHECK(FSFILE_Write(reader, &count, 0, "x", 1, 0) == kFailed && count == 0);
+    CHECK(FSFILE_SetSize(reader, 0) == kFailed);
     CHECK(FSFILE_Read(reader, &count, 1, bytes, 4) == 0 && count == 3 && std::memcmp(bytes, "\0ab", 3) == 0);
     CHECK(FSFILE_Read(reader, &count, 4, bytes, 4) == 0 && count == 0);
     CHECK(FSFILE_Read(reader, &count, ~0ull, bytes, 4) == 0 && count == 0);
@@ -186,17 +180,17 @@ static bool Refuse(const char*) {
 // The game formats the save data after the results 340 to 399, so a disk that fails must not give one of them.
 static void Failures() {
     unsigned long long archive = 0;
-    CHECK(Open(&archive) == kNotAllowed && Format() == kNotAllowed); // no folder was chosen
+    CHECK(Open(&archive) == kFailed && Format() == kFailed); // no folder was chosen
     const fs::path folder = Prepare("request_failures");
     archive = Start();
     Handle file = 0;
     CHECK(OpenFile(&file, archive, "/a", kOpenToWrite | kOpenToCreate) == 0);
     Save::beforeOperation = Refuse;
-    CHECK(Commit(archive) == kNotAllowed && OnDisk(folder / "a") == "nothing");
+    CHECK(Commit(archive) == kFailed && OnDisk(folder / "a") == "nothing");
     Save::beforeOperation = nullptr;
     CHECK(Commit(archive) == 0 && OnDisk(folder / "a") == "" && FSUSER_CloseArchive(archive) == 0);
     fs::remove_all(folder);
-    CHECK(Open(&archive) == kNotAllowed && archive == 0);
+    CHECK(Open(&archive) == kFailed && archive == 0);
 }
 
 int main(int argc, char** argv) {

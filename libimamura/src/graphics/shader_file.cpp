@@ -1,4 +1,4 @@
-// GetMeaning and ReadOutputs are written after libctru (source/gpu/shbin.c), and changed. Its licence is in
+// GetMeaning and ReadOutputs are written after libctru (source/gpu/shbin.c), and changed. Its license is in
 // libimamura/licenses/libctru.txt.
 #include "graphics/shader_file.h"
 

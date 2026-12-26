@@ -324,9 +324,6 @@ void WakeAt(const void* address, int count) {
 
 void Signal(Object& object) {
     object.isSignalled = true;
-    if (object.onSignal) {
-        object.onSignal();
-    }
     std::vector<Thread*> waiting;
     for (const auto& thread : GetScheduler().threads) {
         if (thread->state == Thread::State::Waiting &&

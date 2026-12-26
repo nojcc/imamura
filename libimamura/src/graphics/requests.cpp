@@ -1,18 +1,14 @@
 #include "imamura/graphics_requests.h"
 
-#include <algorithm>
-#include <chrono>
-#include <condition_variable>
+#include <atomic>
 #include <cstddef>
-#include <map>
+#include <cstdio>
 #include <mutex>
-#include <thread>
 #include <utility>
 
 #include "graphics/service.h"
 #include "imamura/graphics.h"
 #include "imamura/memory.h"
-#include "imamura/time.h"
 #include "imamura/video.h"
 
 namespace Imamura {
@@ -30,25 +26,13 @@ namespace {
 enum Result : unsigned {
     kSuccess = 0,
     kHasRightAlready = 0x2BEB,
-    kNoRight = 0xD8202A06,
-    kNotInMemory = 0xE0E02BF5,
-    kNoSuchRegister = 0xE0E02A01,
-    kWrongSize = 0xE0E02BEC,
-    kUnevenSize = 0xE0E02BF2,
-    kNoSuchPriority = 0xE0E02BE8,
+    kRemoved = 0xFFFFFFFF, // not one of the 3DS's
 };
 
 struct Service {
     std::mutex mutex; // for all but the queues. No function that takes the scheduler's lock runs under it
     bool hasRight = false;
-    bool wasRegistered = false;
-    Handle event = 0;
-    std::map<unsigned, unsigned> registers; // those that were written
     alignas(8) GraphicsQueues queues{};
-
-    std::thread refresher; // runs while the program is registered
-    std::condition_variable wake;
-    bool stops = false;
 };
 
 // Never destroyed, because other threads may still run when the program ends.
@@ -61,101 +45,10 @@ int Answer(Result result) {
     return static_cast<int>(result);
 }
 
-Result CheckRegisters(const Service& service, unsigned address, unsigned size) {
-    constexpr unsigned kEnd = 0x420000;
-    constexpr unsigned kMostBytes = 0x80;
-    if (!service.hasRight) {
-        return kNoRight;
-    }
-    if (address % 4 != 0 || address >= kEnd) {
-        return kNoSuchRegister;
-    }
-    if (size > kMostBytes) {
-        return kWrongSize;
-    }
-    return size % 4 == 0 ? kSuccess : kUnevenSize;
-}
-
-int WriteRegisters(unsigned address, const unsigned* data, unsigned size, const unsigned* mask) {
-    Service& service = GetService();
-    const std::lock_guard lock(service.mutex);
-    const Result result = CheckRegisters(service, address, size);
-    for (unsigned i = 0; result == kSuccess && i < size / 4; i++) {
-        unsigned& value = service.registers[address + i * 4];
-        value = mask ? (value & ~mask[i]) | (data[i] & mask[i]) : data[i];
-    }
-    return Answer(result);
-}
-
-// Changes the event, and closes the handle for the one before.
-void SetEvent(Handle event) {
-    Service& service = GetService();
-    {
-        const std::lock_guard lock(service.mutex);
-        std::swap(service.event, event);
-    }
-    if (event) {
-        CloseHandle(event);
-    }
-}
-
-// Refreshes the screens at the start of every frame. One whose time has passed is left out, as when the computer slept.
-void RunRefresher() {
-    Service& service = GetService();
-    std::unique_lock lock(service.mutex);
-    unsigned long long frame = GetFrame();
-    while (true) {
-        frame = std::max(frame + 1, GetFrame());
-        const Nanoseconds due = GetFrameTime(frame);
-        const Nanoseconds now = GetTime();
-        const std::chrono::nanoseconds rest(due > now ? due - now : 0);
-        if (service.wake.wait_for(lock, rest, [&] { return service.stops; })) {
-            return;
-        }
-        lock.unlock();
-        RefreshScreens();
-        lock.lock();
-    }
-}
-
-void StopRefresher() {
-    Service& service = GetService();
-    {
-        const std::lock_guard lock(service.mutex);
-        service.stops = true;
-    }
-    service.wake.notify_one();
-    if (service.refresher.joinable()) {
-        service.refresher.join();
-    }
-    service.stops = false;
-}
-
-// False when it has no place in the queue.
-bool PutInterrupt(InterruptQueue& queue, GraphicsInterrupt interrupt) {
-    constexpr unsigned kMostWithRefresh = 32;
-    constexpr unsigned kFull = 1 << 16;
-    const bool isRefresh = interrupt == kTopRefreshInterrupt || interrupt == kTouchRefreshInterrupt;
-    std::atomic<unsigned>& head = GetHead(queue.head);
-    unsigned old = head;
-    while (true) {
-        const unsigned count = GetByte(old, 1);
-        if (isRefresh && GetByte(old, 3) & 1) {
-            return false;
-        }
-        if (isRefresh && count >= kMostWithRefresh) {
-            GetHead(interrupt == kTopRefreshInterrupt ? queue.missedTop : queue.missedTouch)++;
-            return false;
-        }
-        const bool isFull = count >= kInterruptSlots;
-        if (!isFull) {
-            // The program does not read it before it is counted.
-            queue.slots[(GetByte(old, 0) + count) % kInterruptSlots] = static_cast<unsigned char>(interrupt);
-        }
-        if (head.compare_exchange_weak(old, isFull ? old | kFull : old + (1 << 8))) {
-            return !isFull;
-        }
-    }
+// What a program can ask of the graphics service was removed in part and is to be written again.
+int Refuse(const char* request) {
+    std::fprintf(stderr, "%s was removed from the library and does nothing\n", request);
+    return Answer(kRemoved);
 }
 
 // Takes the picture the program has given a screen since the last time, if there is one.
@@ -177,24 +70,15 @@ GraphicsQueues& Graphics::GetQueues() {
     return GetService().queues;
 }
 
+std::mutex& Graphics::GetChipMutex() {
+    static std::mutex& mutex = *new std::mutex;
+    return mutex;
+}
+
 bool Graphics::HasRight() {
     Service& service = GetService();
     const std::lock_guard lock(service.mutex);
     return service.hasRight;
-}
-
-void Graphics::SendInterrupt(GraphicsInterrupt interrupt) {
-    Service& service = GetService();
-    Handle event = 0;
-    {
-        const std::lock_guard lock(service.mutex);
-        if (service.event && PutInterrupt(service.queues.interrupts[0], interrupt)) {
-            event = service.event;
-        }
-    }
-    if (event) {
-        SignalEvent(event);
-    }
 }
 
 void Graphics::RefreshScreens() {
@@ -207,7 +91,6 @@ void Graphics::RefreshScreens() {
         if (isNew) {
             ShowPicture(screen, picture);
         }
-        SendInterrupt(screen == 0 ? kTopRefreshInterrupt : kTouchRefreshInterrupt);
     }
 }
 
@@ -228,50 +111,36 @@ int GSPGPU_ReleaseRight() {
     return Answer(kSuccess);
 }
 
-int GSPGPU_RegisterInterruptRelayQueue(Handle event, unsigned, Handle* memory, unsigned char* place) {
-    Service& service = GetService();
-    SetEvent(0); // so that nobody fills the queue meanwhile
-    InterruptQueue& queue = service.queues.interrupts[0];
-    GetHead(queue.head) = queue.missedTop = queue.missedTouch = 0;
-    SetEvent(CopyHandle(event));
-    *memory = NewSharedMemory(&service.queues, sizeof(service.queues));
+int GSPGPU_RegisterInterruptRelayQueue(Handle, unsigned, Handle* memory, unsigned char* place) {
+    *memory = 0;
     *place = 0;
-    if (!service.refresher.joinable() && !IsClockManual()) {
-        service.refresher = std::thread(RunRefresher);
-    }
-    return std::exchange(service.wasRegistered, true) ? Answer(kSuccess) : kFirstRegistration;
+    return Refuse("GSPGPU_RegisterInterruptRelayQueue");
 }
 
 int GSPGPU_UnregisterInterruptRelayQueue() {
-    StopRefresher();
-    SetEvent(0);
     return Answer(kSuccess);
 }
 
-int GSPGPU_WriteHWRegs(unsigned address, const unsigned* data, unsigned char size) {
-    return WriteRegisters(address, data, size, nullptr);
+int GSPGPU_WriteHWRegs(unsigned, const unsigned*, unsigned char) {
+    return Refuse("GSPGPU_WriteHWRegs");
 }
 
-int GSPGPU_WriteHWRegsWithMask(unsigned address, const unsigned* data, unsigned char size, const unsigned* mask,
-                               unsigned char) {
-    return WriteRegisters(address, data, size, mask);
+int GSPGPU_WriteHWRegsWithMask(unsigned, const unsigned*, unsigned char, const unsigned*, unsigned char) {
+    return Refuse("GSPGPU_WriteHWRegsWithMask");
 }
 
-int GSPGPU_ReadHWRegs(unsigned address, unsigned* data, unsigned char size) {
-    Service& service = GetService();
-    const std::lock_guard lock(service.mutex);
-    const Result result = CheckRegisters(service, address, size);
-    for (unsigned i = 0; result == kSuccess && i < size / 4; i++) {
-        const auto found = service.registers.find(address + i * 4);
-        data[i] = found == service.registers.end() ? 0 : found->second;
-    }
-    return Answer(result);
+int GSPGPU_ReadHWRegs(unsigned, unsigned*, unsigned char) {
+    return Refuse("GSPGPU_ReadHWRegs");
+}
+
+int GSPGPU_TriggerCmdReqQueue() {
+    return Refuse("GSPGPU_TriggerCmdReqQueue");
 }
 
 int GSPGPU_FlushDataCache(const void* address, unsigned size) {
     const unsigned programAddress = GetProgramAddress(address);
     if (!GetProgramMemory(programAddress, size)) {
-        return Answer(kNotInMemory);
+        return Answer(kRemoved);
     }
     const std::lock_guard lock(GetChipMutex());
     FlushGraphicsMemory(GetChipAddress(programAddress), size);
@@ -300,10 +169,8 @@ int GSPGPU_RestoreVramSysArea() {
     return Answer(kSuccess);
 }
 
-int GSPGPU_SetInternalPriorities(unsigned priority, unsigned priorityWithRight) {
-    const bool isPossible =
-        priority >= 0x10 && priority <= 0x3F && priorityWithRight >= 0x11 && priorityWithRight <= 0x3F;
-    return Answer(isPossible ? kSuccess : kNoSuchPriority);
+int GSPGPU_SetInternalPriorities(unsigned, unsigned) {
+    return Refuse("GSPGPU_SetInternalPriorities");
 }
 
 } // namespace Imamura

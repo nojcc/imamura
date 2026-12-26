@@ -151,9 +151,7 @@ void ReadLighting(const State& state, LightingSettings* lighting) {
         light.place[0] = ReadFloat16(GetBits(values[4], 0, 16));
         light.place[1] = ReadFloat16(GetBits(values[4], 16, 16));
         light.place[2] = ReadFloat16(GetBits(values[5], 0, 16));
-        light.spotDirection[0] = static_cast<float>(GetSignedBits(values[6], 0, 13)) / 2047;
-        light.spotDirection[1] = static_cast<float>(GetSignedBits(values[6], 16, 13)) / 2047;
-        light.spotDirection[2] = static_cast<float>(GetSignedBits(values[7], 0, 13)) / 2047;
+        // The direction of a spot was removed and is to be read again.
         light.isDirectional = GetBits(values[9], 0, 1);
         light.isTwoSided = GetBits(values[9], 1, 1);
         light.narrowsHighlights[0] = GetBits(values[9], 2, 1);

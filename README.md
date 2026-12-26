@@ -59,9 +59,10 @@ screen lists the other keys. A name, or part of one, starts at the first texture
 
 ## What does not work for now
 
-libimamura does not draw or play sounds: the program that colours the pixels, the sound chip's shared memory and parts
-of its mixer were removed, because they followed the source of the emulator Azahar too closely. They are to be written
-again. Until then `imamura_models` and `imamura_scenes` show no model or scene, and `imamura_sounds` plays nothing.
+libimamura does not draw or play sounds: the program that colours the pixels, the sound chip with its shared memory, and
+most requests to the graphics service were removed, because they followed the source of the emulator Azahar too closely.
+They are to be written again. Until then `imamura_models` and `imamura_scenes` show no model or scene, and
+`imamura_sounds` plays nothing.
 
 ## Looking at models
 
@@ -179,4 +180,4 @@ this project wrote: *Majora's Mask 3D*, its code, data and assets belong to Nint
 any rights to them.
 
 A few names, records and tables in libimamura come from [libctru](https://github.com/devkitPro/libctru) and are under
-[its licence](libimamura/licenses/libctru.txt).
+[its license](libimamura/licenses/libctru.txt).

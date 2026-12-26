@@ -173,7 +173,7 @@ private:
     output.clip[0] = -position.z;
     output.clip[1] = position.z + position.w;
     output.clip[2] = data.hasClippingPlane ? dot(data.clippingPlane, position) : 1;
-    output.color = min(abs(float4(parts[8], parts[9], parts[10], parts[11])), 1);
+    output.color = float4(parts[8], parts[9], parts[10], parts[11]);
     output.coordinates0 = float2(parts[12], parts[13]);
     output.coordinates1 = float2(parts[14], parts[15]);
     output.coordinates2 = float2(parts[22], parts[23]);

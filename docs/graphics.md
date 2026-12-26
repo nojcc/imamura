@@ -249,16 +249,17 @@ there: the game's own code waits until counters change that the refreshes raise,
 | Seven interrupts: five kinds for finished work, and a refresh of each screen | the same |
 | Addresses of 32 bits, for the memory both sides use | `imamura/memory.h` |
 
-- **Work.** The program puts an item into the queue and sends a request only when the queue was empty. The library does
-  the item and sends its interrupt, on which the program's own thread puts in the next one. An item counts as finished
-  when all it needs has been taken from the memory. The graphics card may still be drawing then, and the program can't
-  tell.
+**Most of this was removed on December 25, 2026,** because it followed the source of the emulator Azahar too closely:
+sending interrupts, doing the work in the queue, and the registers. A program can still take the right to use the chip,
+say which memory it changed, turn the screens black and leave pictures for them. The other requests fail and say so on
+the error output. What follows is how the 3DS does it.
+
+- **Work.** The program puts an item into the queue and sends a request only when the queue was empty. The service does
+  the item and sends its interrupt, on which the program's own thread puts in the next one.
 - **A fill of two areas** sends one interrupt, for the first. The graphics library and libctru agree on that.
 - **Swapping the screens** sends no request. The program leaves the address of the new picture in the shared memory, and
   the next refresh takes it.
-- **Refreshes** come 59.83 times a second on a thread of their own. A monitor with 60 shows one picture twice about
-  every six seconds.
-- **The registers of the screens and the chip** keep what is written, and nothing follows from it.
+- **Refreshes** come 59.83 times a second.
 
 None of this has run with the game's own library yet, because it is not matched.
 
@@ -269,7 +270,7 @@ All of them belong in libimamura, because they are about the 3DS and not about t
 | Part | What it does | Exists |
 |---|---|---|
 | Graphics memory | One block that stands for the two areas above. An address in it has a physical address of 32 bits and the other way round, so the lists stay as they are on 64-bit | yes |
-| Requests | What a program asks of the graphics service, the memory it shares with it, the work and the interrupts | yes |
+| Requests | What a program asks of the graphics service, the memory it shares with it, the work and the interrupts | in part: the interrupts, the work and the registers were removed |
 | List reader | Follows a list and its jumps, keeps the registers, and gives a description of each draw. It checks every address and number | yes |
 | Vertex programs | Reads a `DVLB` and decodes its instructions. Writing them for a graphics card is a part of its own, one for each language | yes, for Metal, without constants through an address register |
 | Pixel program | One program for all materials. It gets the stages, the lighting and the fog as data | no: removed, to be written again |
@@ -284,7 +285,7 @@ All of them belong in libimamura, because they are about the 3DS and not about t
   while.
 - **Textures** go through the decoder that exists and are kept by address, size and format.
 - **Changed memory.** The game tells the driver which memory it changed (`0x13F2E8`), because the chip does not see what
-  is still in the processor's cache. Fills and copies name theirs. Those are the moments to decode a texture and to read
+  is still in the processor's cache. Copies name theirs. Those are the moments to decode a texture and to read
   vertices again.
 - **Pictures drawn earlier** can be textures later. A texture whose memory has a drawn picture shows it: the picture
   itself when it covers the whole texture, and otherwise a copy at its place in the texture. `CopyPicture` does what the
@@ -401,8 +402,9 @@ program lists the names it finds:
 | Everywhere, without a graphics card | Lists built by the tests: registers, bytes left alone, repeated and following values, jumps, draws. Damaged ones: addresses outside the memory, lists that never end |
 | the same | Shader files built by the tests, read and translated. Damaged ones are refused |
 | the same | Models built by the tests, whole and damaged, with light settings and curves, and the registers and constants that the list for one of them sets. The matrices of a shape with several bones, at rest and with a bone moved. The order of the shapes of two models |
-| the same | What the registers say about lights, tables and fog |
+| the same | What the registers say about lights, tables and fog, without the direction of a spot |
 | macOS, with a graphics card | The tests' own shaders, triangles and textures, drawn into a picture without a window and compared with known pixels: instructions, blending, alpha and depth tests. **These and the next two fail until there is a pixel program again** |
+| Everywhere | The requests: the right to use the chip, the pictures for the screens, copies and transfers. **Those that need an interrupt or the queue of work fail for now** |
 | the same | Drawn pictures as textures, whole or in part, their copies, halved or not, and what happens when their memory changes |
 | the same | The tests' own models in `imamura_models`: where bones put, turn and bend them, order, offsets to the depth, sides, textures, also from the position, kept colours, turning, light, also at the vertices, and fog |
 | Local only | All 1,788 models of the player's copy are read and drawn, without comparing the pictures. Prints counts only |
@@ -464,7 +466,7 @@ These are on top of the cases in [64bit_layouts.md](64bit_layouts.md):
 
 Azahar is an emulator under the GPL, and this project is under CC0. Its source was read while the drawing was written,
 and the program that colours the pixels followed it too closely. That program was removed. No emulator is a source for
-new code here. nihstro is under the BSD licence and was read for the encoding. The table of what an output means is
-written after libctru, whose licence is in `libimamura/licenses/libctru.txt`.
+new code here. nihstro is under the BSD license and was read for the encoding. The table of what an output means is
+written after libctru, whose license is in `libimamura/licenses/libctru.txt`.
 
 Drawing on Linux and Windows needs a second language, which the library does not have.

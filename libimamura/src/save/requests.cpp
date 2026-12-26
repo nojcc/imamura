@@ -17,28 +17,17 @@ constexpr int MakeResult(unsigned int level, unsigned int summary, unsigned int 
     return static_cast<int>(level << 27 | summary << 21 | 17 << 10 | description);
 }
 
-enum Level { kStatus = 25, kPermanent = 27, kUsage = 28 };
-enum Summary {
-    kOutOfResource = 3,
-    kNotFound = 4,
-    kInvalidState = 5,
-    kNotSupported = 6,
-    kInvalidArgument = 7,
-    kWrongArgument = 8,
-    kCanceled = 9
-};
+enum Level { kStatus = 25, kUsage = 28 };
+enum Summary { kNotFound = 4, kInvalidState = 5, kInvalidArgument = 7 };
 
 constexpr int kSuccess = 0;
 constexpr int kNoSuchArchive = MakeResult(kStatus, kNotFound, 101); // the archive's handle
 constexpr int kNoSuchFile = MakeResult(kStatus, kNotFound, 112);
 constexpr int kNoSuchPath = MakeResult(kStatus, kNotFound, 113);
 constexpr int kNoSuchArchiveId = MakeResult(kStatus, kNotFound, 120);
-constexpr int kNoRoom = MakeResult(kStatus, kOutOfResource, 210);
-constexpr int kNotOpenedForThis = MakeResult(kStatus, kCanceled, 230);
 constexpr int kNotFormatted = MakeResult(kStatus, kInvalidState, 340);
-constexpr int kNotAllowed = MakeResult(kPermanent, kWrongArgument, 630);
+constexpr int kFailed = -1; // for what has no number here yet. It is not one of the 3DS's
 constexpr int kBadPath = MakeResult(kUsage, kInvalidArgument, 702);
-constexpr int kBadFlags = MakeResult(kUsage, kNotSupported, 760);
 constexpr int kNoSuchHandle = static_cast<int>(0xD8E007F7); // the kernel's
 
 int ToResult(SaveResult result) {
@@ -52,13 +41,13 @@ int ToResult(SaveResult result) {
     case kSaveBadName:
         return kBadPath;
     case kSaveNoRoom:
-        return kNoRoom;
+        return kFailed;
     // The 3DS has nothing like these two. The number must not be one that makes a program format its save data.
     case kSaveInUse:
     case kSaveFailed:
         break;
     }
-    return kNotAllowed;
+    return kFailed;
 }
 
 struct File : Os::Object {
@@ -155,9 +144,6 @@ int FSUSER_OpenFile(Handle* handle, unsigned long long archive, int pathKind, co
         return result;
     }
     const bool canCreate = flags & kOpenToCreate;
-    if (!flags || flags > 7 || (canCreate && !(flags & kOpenToWrite))) {
-        return kBadFlags;
-    }
     auto file = std::make_shared<File>();
     file->flags = flags;
     if (const SaveResult result = OpenSaveFile(name.c_str(), canCreate, &file->file); result != kSaveDone) {
@@ -181,7 +167,7 @@ int FSUSER_ControlArchive(unsigned long long archive, int action, const void*, u
     if (!GetArchives().open.contains(archive)) {
         return kNoSuchArchive;
     }
-    return action == kCommitSaveData ? ToResult(CommitSaveData()) : kNotAllowed;
+    return action == kCommitSaveData ? ToResult(CommitSaveData()) : kFailed;
 }
 
 int FSFILE_Read(Handle handle, unsigned int* bytesRead, unsigned long long offset, void* buffer, unsigned int size) {
@@ -191,7 +177,7 @@ int FSFILE_Read(Handle handle, unsigned int* bytesRead, unsigned long long offse
         return kNoSuchHandle;
     }
     if (!(file->flags & kOpenToRead)) {
-        return kNotOpenedForThis;
+        return kFailed;
     }
     // An offset that is too large becomes negative, where there is nothing to read either.
     *bytesRead = static_cast<unsigned int>(ReadSaveFile(file->file, static_cast<long long>(offset), buffer, size));
@@ -206,7 +192,7 @@ int FSFILE_Write(Handle handle, unsigned int* bytesWritten, unsigned long long o
         return kNoSuchHandle;
     }
     if (!(file->flags & kOpenToWrite)) {
-        return kNotOpenedForThis;
+        return kFailed;
     }
     // One that is too large becomes negative, which is refused.
     const SaveResult result = WriteSaveFile(file->file, static_cast<long long>(offset), buffer, size);
@@ -226,7 +212,7 @@ int FSFILE_SetSize(Handle handle, unsigned long long size) {
         return kNoSuchHandle;
     }
     if (!(file->flags & kOpenToWrite)) {
-        return kNotOpenedForThis;
+        return kFailed;
     }
     return ToResult(SetSaveFileSize(file->file, static_cast<long long>(size)));
 }

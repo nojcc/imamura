@@ -27,10 +27,7 @@ bool HasRight();
 // it.
 std::mutex& GetChipMutex();
 
-// Tells the program, if it is registered.
-void SendInterrupt(GraphicsInterrupt interrupt);
-
-// What happens at the start of a frame. It is called for the program, except when the clock is moved by hand.
+// Shows the pictures the program has given the screens since the last time.
 void RefreshScreens();
 
 // Shows a picture that is in memory on a screen: 0 the top one, 1 the touch screen.
