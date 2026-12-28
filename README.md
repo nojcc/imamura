@@ -15,30 +15,25 @@ game data, and none may be added to it; CI checks every commit with `tools/check
 
 ## How it works
 
-Imamura is a native port, not an emulator. It starts from a decompilation: source code, written by studying the finished
-game, that does what the game's own code does. The game's code is compiled from that source for your computer. It is not
-translated from the 3DS's machine code.
+Imamura is meant to be a native port of the whole game, not an emulator. It starts from a decompilation: source code,
+written by studying the finished game, that does what the game's own code does. The game's code is compiled from that
+source for your computer. It is not translated from the 3DS's machine code.
 
 The game also has a few small graphics programs, called shaders, made for the 3DS's graphics chip. Imamura converts
-those so your computer's graphics chip can run them. One of them can't be converted yet.
-
-**This is not finished.** Much of the game's code is still being decompiled, and the program `imamura` contains none of
-it yet. Today only tests compile and run parts of it.
+those so your computer's graphics chip can run them.
 
 - **The game's code** comes from [mm3d-decomp](https://github.com/nojcc/mm3d-decomp). A function there is *matched* when
   the compiler the game was built with turns its source into the same bytes as in the game. Imamura uses matched
-  functions only, and waits for the missing ones. Some of the source still needs changes for a 64-bit computer.
+  functions only, and never makes up a missing one.
 - **What the game asks of the 3DS**, such as a thread, a file or a button press, is answered by libimamura, a library
   written for this project. It takes over at the functions the game calls, so the 3DS's system does not run underneath.
   It follows the 3DS where the game's own code depends on it: one thread runs at a time, and drawing commands keep the
-  graphics chip's format and its 32-bit addresses. Not every function is joined to the game's code yet.
-- **Graphics.** The game writes lists of drawing commands. libimamura can read such lists and draw them with Metal, on
-  macOS only. The programs below that show models and scenes draw this way, with lists they write themselves. The game's
-  own frames are not drawn yet. libimamura is to draw them by taking the place of Nintendo's graphics library, at the
-  functions the game calls, and most of those are not written yet.
-- **Sound.** libimamura has voices that play sounds, and it mixes them and adds effects. `imamura_sounds` plays the
-  game's recorded music with them. Other music is stored as notes. In the game, a library of Nintendo's reads those and
-  decides what to play. Its code is to come from mm3d-decomp, and is not joined to libimamura yet.
+  graphics chip's format and its 32-bit addresses.
+- **Graphics.** The game writes lists of drawing commands. libimamura reads them and draws them on your computer's
+  graphics card. It takes the place of Nintendo's graphics library, at the functions the game calls.
+- **Sound.** libimamura plays the game's sounds, mixes them and adds effects. Some of the music is recorded, and the
+  rest is stored as notes. A library of Nintendo's reads the notes and decides what to play, and its code comes from
+  mm3d-decomp like the game's.
 - **The game's files** come from your own copy. None of them are in this repository.
 
 The pages in [docs](docs) say where their facts come from. Many come from the game's own code and from
