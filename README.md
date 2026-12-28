@@ -13,6 +13,48 @@ sound working.
 Imamura needs your own copy of the game. This repository contains no game code, models, textures, sounds or other
 game data, and none may be added to it; CI checks every commit with `tools/check_game_files.py`.
 
+## How it works
+
+Imamura is a native port, not an emulator. It starts from a decompilation: source code, written by studying the finished
+game, that does what the game's own code does. The game's code is compiled from that source for your computer. It is not
+translated from the 3DS's machine code.
+
+The game also has a few small graphics programs, called shaders, made for the 3DS's graphics chip. Imamura converts
+those so your computer's graphics chip can run them. One of them can't be converted yet.
+
+**This is not finished.** Much of the game's code is still being decompiled, and the program `imamura` contains none of
+it yet. Today only tests compile and run parts of it.
+
+- **The game's code** comes from [mm3d-decomp](https://github.com/nojcc/mm3d-decomp). A function there is *matched* when
+  the compiler the game was built with turns its source into the same bytes as in the game. Imamura uses matched
+  functions only, and waits for the missing ones. Some of the source still needs changes for a 64-bit computer.
+- **What the game asks of the 3DS**, such as a thread, a file or a button press, is answered by libimamura, a library
+  written for this project. It takes over at the functions the game calls, so the 3DS's system does not run underneath.
+  It follows the 3DS where the game's own code depends on it: one thread runs at a time, and drawing commands keep the
+  graphics chip's format and its 32-bit addresses. Not every function is joined to the game's code yet.
+- **Graphics.** The game writes lists of drawing commands. libimamura can read such lists and draw them with Metal, on
+  macOS only. The programs below that show models and scenes draw this way, with lists they write themselves. The game's
+  own frames are not drawn yet. libimamura is to draw them by taking the place of Nintendo's graphics library, at the
+  functions the game calls, and most of those are not written yet.
+- **Sound.** libimamura has voices that play sounds, and it mixes them and adds effects. `imamura_sounds` plays the
+  game's recorded music with them. Other music is stored as notes. In the game, a library of Nintendo's reads those and
+  decides what to play. Its code is to come from mm3d-decomp, and is not joined to libimamura yet.
+- **The game's files** come from your own copy. None of them are in this repository.
+
+The pages in [docs](docs) say where their facts come from. Many come from the game's own code and from
+[libctru](https://github.com/devkitPro/libctru), a public library for 3DS programs. Some come from the source of Azahar,
+an emulator, and the pages name it where they do.
+
+| Path | What it holds |
+|---|---|
+| `mm3d-decomp/` | the decompilation, as a git submodule; never changed here |
+| `libimamura/` | the library that answers the game's calls to the 3DS's functions; it builds on its own and never refers to the game |
+| `src/` | the port: what joins the game to libimamura, and the programs that read, show and play the game's files |
+| `tests/` | tests; `tests/game/` runs files of the decompilation against libimamura |
+| `tools/` | scripts that check the table of 3DS functions, keep game files out and measure what compiles |
+| `docs/` | how the game and the port work, and the sources |
+| `CMake/` | build modules |
+
 ## Building
 
 You need CMake 3.26 or later, a C++20 compiler and Python 3.9 or later. On macOS, the Xcode command line tools provide
@@ -56,11 +98,6 @@ screen lists the other keys. A name, or part of one, starts at the first texture
 ```
 
 [docs/textures.md](docs/textures.md) describes the keys, where the textures are and how they are decoded.
-
-## What does not work for now
-
-The game's own frames are not drawn. The library will draw them at the 78 functions of Nintendo's graphics library that
-the game calls, and 76 of those are not written yet.
 
 ## Looking at models
 
@@ -146,13 +183,10 @@ python3 tools/bindings.py
 
 prints how many functions are provided, answered, only recorded or left to mm3d-decomp.
 
-## Layout
+## Inside `src/` and `docs/`
 
 | Path | Contents |
 |---|---|
-| `mm3d-decomp/` | the decompilation, as a git submodule; never changed here |
-| `libimamura/` | the library that answers the game's calls to the 3DS's functions; it builds on its own and never refers to the game |
-| `src/` | the port |
 | `src/assets/` | reads the game's own file formats |
 | `src/extract/` | the program that reads your copy of the game |
 | `src/viewer/` | the program that shows the textures in it |
@@ -163,9 +197,6 @@ prints how many functions are provided, answered, only recorded or left to mm3d-
 | `src/bindings/` | joins the game's functions to libimamura |
 | `src/compat/` | what the decompilation needs from its original compiler, for clang and GCC |
 | `src/platform/` | the platform interface, with one directory per platform; the only place for platform-specific code |
-| `CMake/` | build modules |
-| `tests/` | tests; `tests/game/` runs files of the decompilation against libimamura |
-| `tools/` | scripts |
 | `docs/` | [what compiles](docs/compile_report.md), [what a 64-bit system breaks](docs/64bit_layouts.md), [the changes mm3d-decomp needs for it](docs/decomp_changes.md), [static constructors](docs/static_constructors.md), [what the game's start needs](docs/start_up.md), [reading the game's files](docs/asset_tools.md), [the game's textures](docs/textures.md), [how the game draws](docs/graphics.md), [rooms and scenes](docs/scenes.md), [sound and save data](docs/sound_and_saves.md) and [the 3DS functions the game calls](docs/3ds_functions.md) |
 
 ## Name
