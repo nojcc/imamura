@@ -4,6 +4,7 @@
 #include "grezzo/class_0063ba7c.h"
 #include "grezzo/unk_12522c.h"
 
+#include "graphics_drawing.h"
 #include "host.h"
 #include "imamura/memory.h"
 
@@ -13,6 +14,7 @@ extern "C" {
 void FUN_0011add0(u32 screen);
 void FUN_00114fdc(void);
 void FUN_001486cc(u32 amount);
+void Graph_RunBoundCmdlist(Unk131970* lists);
 extern u32 D_006A3A8C;
 void FUN_00129264(Unk1254B0* self, u32 screen);
 }
@@ -47,8 +49,8 @@ void Release(u32, u32, u32, void* memory) {
 }
 
 // Leaves the state as 0x11B184 does, the library's start, which mm3d-decomp has not matched: all of it is zero but for
-// the sizes of the screens and the mode. It also keeps the two functions the game gives it for memory, and makes list 1
-// with 0x10000 bytes and 16 requests. What it writes into that list first is not here.
+// the sizes of the screens and the mode. It also keeps the two functions the game gives it for memory. The command list
+// it makes for itself is gone again at the end, with nothing bound and nothing running.
 void Start() {
     u32* sizes = reinterpret_cast<u32*>(&gNngxState);
     sizes[0] = 240;
@@ -58,6 +60,11 @@ void Start() {
     gNngxState.mode = 0x700;
     D_006A3DB0.alloc = Allocate;
     D_006A3DB0.free = Release;
+}
+
+// A list to write to, made the way 0x11B184 makes its own: name 1, 0x10000 bytes and 16 requests
+void StartWithList() {
+    Start();
     nngxBindCmdlist(1);
     FUN_0011ae00(0x10000, 16);
 }
@@ -115,7 +122,7 @@ void TestScreens() {
         CHECK(screen.addresses[1] - screen.addresses[0] == ((sLastRequest.size + 0x7F) & ~0x7Fu));
         CHECK(!gNngxState.unk_128[0]);
     }
-    CHECK(!sLastReleased && gNngxState.boundCmdlist->unk_00 == 1);
+    CHECK(!sLastReleased);
 
     const u32 numbers[] = {0x400, 0x401, 0x410};
     for (int i = 0; i < 3; i++) {
@@ -154,7 +161,7 @@ void TestNames() {
 }
 
 void TestLists() {
-    Start();
+    StartWithList();
     CHECK(sLastRequest.kind == 0x105 && sLastRequest.name == 1);
     CHECK(sLastRequest.size == 0x10000 + 16 * sizeof(GxRequest));
     const GxCmdlist* first = gNngxState.boundCmdlist;
@@ -212,7 +219,7 @@ void TestLists() {
 // The game's pair of lists, with the size, the count and the kind that 0x1073A0 gives it. Its commands are added to the
 // list that is bound.
 void TestListPair() {
-    Start();
+    StartWithList();
     Unk12522C pair = {};
     FUN_00115af8(&pair, 0x100000, 64, 1, 0);
     CHECK(pair.initialized && pair.lists[0] == 2 && pair.lists[1] == 3 && pair.previousList == 1 && Get(0x207) == 1);
@@ -235,21 +242,109 @@ void TestListPair() {
     CheckEnd(At(first->buffer + 8));
 }
 
-void StopListQuestion() {
+// Two frames' lists, as 0x115820 makes them. Its two functions with matched code take the same object.
+Unk131970 MakeFrameLists() {
+    Unk131970 frame = {};
+    FUN_0011b050(2, frame.lists);
+    for (int i = 1; i >= 0; i--) {
+        nngxBindCmdlist(frame.lists[i]);
+        FUN_0011ae00(0x10000, 16);
+    }
+    return frame;
+}
+
+// The copies the game asks for (0x1107F8), of a whole picture and of the left half of each row
+void TestRows() {
     Start();
+    Unk131970 frame = MakeFrameLists();
+    u8* from = static_cast<u8*>(GetGraphicsMemory(kVideoMemory + 0x100000, 0xC8000));
+    u8* to = static_cast<u8*>(Allocate(0x10000, 0, 0, 0xC8000));
+    for (u32 i = 0; i < 0xC8000; i++) {
+        from[i] = static_cast<u8>(i % 251 + 1);
+    }
+    for (int i = 0; i < 2; i++) {
+        const s32 skip = i == 0 ? 0 : 0x1E00;
+        for (u32 j = 0; j < 0xC8000; j++) {
+            to[j] = 0;
+        }
+        FUN_001368b4(from, 0x3C00 - skip, skip + 0x400, to, 0x3C00 - skip, skip + 0x400, i == 0 ? 0xBB800 : 0x5DC00);
+        const GxCmdlist* list = gNngxState.boundCmdlist;
+        CHECK(list->requestCount == 1 && list->requests[0].type == 4 && list->requestsDone == 0 && to[0] == 0);
+        CHECK(list->requests[0].args[3] == ((0x3C00u - skip) / 16 << 16 | (skip + 0x400) / 16));
+        Graph_RunBoundCmdlist(&frame);
+        CHECK(list->requestsDone == 1 && frame.current == 1 - i && Get(0x207) == frame.lists[1 - i]);
+        for (u32 j = 0; j < 0xC8000; j++) {
+            CHECK(to[j] == (j % 0x4000 < 0x3C00u - skip ? from[j] : 0));
+        }
+    }
+}
+
+// Frames the way the game makes them: it adds to one list, ends it, runs it and goes on with the other.
+void TestFrames() {
+    OpenCard();
+    Start();
+    Unk131970 frame = MakeFrameLists();
+    for (int i = 0; i < 3; i++) {
+        ClearPicture();
+        const GxCmdlist* list = gNngxState.boundCmdlist;
+        const ColorList color = MakeColorList(i);
+        Write(0x25E, 0);
+        FUN_001367ac(reinterpret_cast<const u32*>(static_cast<uintptr_t>(color.address - 0xC000000)), color.size);
+        FUN_00131970(&frame);
+        CHECK(frame.longest == 64 && list->requestCount == 3 && list->requestsDone == 0 && !HasColor(i));
+        Graph_RunBoundCmdlist(&frame);
+        CHECK(list->requestsDone == 3 && !gNngxState.unk_011 && HasColor(i));
+        FUN_00148a14();
+    }
+    // What is added to the list that ran last runs at once. The other one waits.
+    const ColorList color = MakeColorList(0);
+    const u32* commands = reinterpret_cast<const u32*>(static_cast<uintptr_t>(color.address - 0xC000000));
+    FUN_001367ac(commands, color.size);
+    CHECK(HasColor(2));
+    nngxBindCmdlist(frame.lists[1 - frame.current]);
+    FUN_001367ac(commands, color.size);
+    CHECK(HasColor(0) && gNngxState.boundCmdlist->requestsDone == 4);
+    nngxBindCmdlist(0);
+    nngxRunCmdlist();
+    CloseCard();
+}
+
+void StopRows() {
+    StartWithList();
+    AllowStop();
+    void* memory = GetGraphicsMemory(kVideoMemory, 1);
+    FUN_001368b4(memory, 32, 16, memory, 16, 32, 64);
+}
+
+void StopRun() {
+    StartWithList();
+    FUN_001367ac(reinterpret_cast<const u32*>(0x1000), 16);
+    AllowStop();
+    nngxRunCmdlist();
+}
+
+void StopState() {
+    StartWithList();
+    gNngxState.boundCmdlist->state = 0x301;
+    AllowStop();
+    nngxRunCmdlist();
+}
+
+void StopListQuestion() {
+    StartWithList();
     AllowStop();
     Get(0x206);
 }
 
 void StopListMissing() {
-    Start();
+    StartWithList();
     AllowStop();
     nngxBindCmdlist(0);
     FUN_001486e4();
 }
 
 void StopListFull() {
-    Start();
+    StartWithList();
     FUN_0011ae00(32, 4);
     Write(0x41, 1);
     FUN_001486e4();
@@ -260,7 +355,7 @@ void StopListFull() {
 }
 
 void StopListRequests() {
-    Start();
+    StartWithList();
     FUN_0011ae00(0x100, 1);
     FUN_001486e4();
     AllowStop();
@@ -298,6 +393,11 @@ const TestCase kCases[] = {
     {"names", TestNames},
     {"lists", TestLists},
     {"list_pair", TestListPair},
+    {"rows", TestRows},
+    {"frames", TestFrames},
+    {"stop_rows", StopRows},
+    {"stop_run", StopRun},
+    {"stop_state", StopState},
     {"stop_list_question", StopListQuestion},
     {"stop_list_missing", StopListMissing},
     {"stop_list_full", StopListFull},

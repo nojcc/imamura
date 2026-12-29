@@ -309,6 +309,9 @@ own code, as far as the game can tell.
 - **Commands and requests.** A list has one block of memory, with the requests behind the commands. The three commands
   that end a part of it are the library's own, with a fourth in front when the size would not be a multiple of 16.
   Where the library leaves out what does not fit, the port stops the program, because the list would have no end.
+- **Running a list.** The 3DS's chip works while the game goes on, and tells it when each request is done. The port
+  does all of them when the game runs the list, in the same order. Of the kinds of requests, only commands and copies
+  of rows are here. Something that can't be done stops the program.
 - **The library's start** (`0x11B184`) is not written. The tests leave the state as it does.
 
 | Function | What it does |
@@ -326,6 +329,9 @@ own code, as far as the game can tell.
 | `0x1486E4` | ends the commands since the last request, and adds a request to run them |
 | `0x12961C` | the same, but only when there are any |
 | `0x1367AC` | the same, and then a request to run commands that are somewhere else |
+| `0x15BAB8` | runs what the list asks for. What is added to the list later runs at once, until another list runs |
+| `0x148A14` | waits for the list that runs. Nothing is left to wait for, because `0x15BAB8` returns when all is done |
+| `0x1368B4` | copies the start of every row of a picture. Different rows on the two sides are refused, because the game always gives both the same |
 | `0x137634` | waits for the next frame. In the original it waits until counters change that the refreshes of the screens raise |
 | `0x154020` | turns the screens black or not |
 

@@ -34,6 +34,12 @@ void FlushGraphicsMemory(unsigned address, unsigned size);
 // four pixels becomes one. False when nothing of that size was drawn there or the copy does not fit.
 bool CopyPicture(unsigned from, int fromRow, unsigned to, int toRow, int width, int height, bool isHalved);
 
+// Copies the start of every row of a picture to the same place in the rows of another one that is as wide. A row has
+// width bytes that are copied and gap bytes that stay as they are, and size is all that is copied. All three have to be
+// steps of 16, and none can be 0. False, with the reason on the error output, when they are not, when a part is not in
+// the graphics memory or when the two overlap.
+bool CopyPictureRows(unsigned from, unsigned to, unsigned width, unsigned gap, unsigned size);
+
 // Copies a drawn picture the way it goes to a screen: turned, because the 3DS's screens lie on their side, so that its
 // height becomes the width. With isHalved, each two pixels that end up above each other become one. Writes 4 bytes a
 // pixel from the top left along the rows, as ShowImages takes them. False when nothing of that size was drawn there.

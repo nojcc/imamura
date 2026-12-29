@@ -3,8 +3,9 @@
 #include <iterator>
 
 #include "imamura/file.h"
-#include "imamura/keyboard.h"
+#include "imamura/graphics.h"
 #include "imamura/input.h"
+#include "imamura/keyboard.h"
 #include "imamura/memory.h"
 #include "imamura/os.h"
 #include "imamura/record.h"

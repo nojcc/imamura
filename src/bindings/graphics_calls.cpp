@@ -12,6 +12,7 @@
 
 #include "bindings/game_types.h"
 #include "imamura/commands.h"
+#include "imamura/graphics.h"
 #include "imamura/memory.h"
 #include "imamura/os.h"
 
@@ -29,6 +30,8 @@ GameAllocator D_006A3DB0;
 extern "C" {
 unsigned int D_006A3A88;
 unsigned int D_006A3A8C;
+// The library's start (0x11B184) fails when this is not 0. No function of the game sets it, only 0x1366B4 clears it.
+unsigned int D_006A3A90;
 }
 
 namespace {
@@ -51,7 +54,8 @@ enum : unsigned int {
     kForCommands = 0x105,
 };
 
-enum RequestKind : unsigned char { kRunCommands = 1 };
+enum RequestKind : unsigned char { kRunCommands = 1, kCopyRows = 4 };
+const int kRowStep = 16; // what a request of kCopyRows counts widths and gaps in
 // In the third value of kRunCommands. The first says that the processor's cache is not in the way.
 const unsigned int kIsFlushed = 4;
 const unsigned int kIsForeign = 2;
@@ -116,8 +120,37 @@ GameCommandRequest& AddRequest(GameCommandList& list, RequestKind kind) {
     return request;
 }
 
+void RunRequest(const GameCommandRequest& request) {
+    const unsigned int* values = request.values;
+    bool isDone = false;
+    switch (request.kind) {
+        case kRunCommands:
+            isDone = Imamura::RunCommandList(GetChipAddress(values[0]), values[1]);
+            break;
+        case kCopyRows:
+            isDone = Imamura::CopyPictureRows(GetChipAddress(values[0]), GetChipAddress(values[1]),
+                                              (values[3] >> 16) * kRowStep, (values[3] & 0xFFFF) * kRowStep, values[2]);
+            break;
+    }
+    if (!isDone) {
+        Imamura::StopWithReport("Something the game asked of the graphics chip could not be done.");
+    }
+}
+
+// The 3DS's chip does one after the other while the game goes on. Here the game goes on when all are done.
+void RunRequests(GameCommandList& list) {
+    while (list.requestsDone < list.requestCount) {
+        RunRequest(list.requests[list.requestsDone]);
+        list.requestsStarted++;
+        list.requestsDone++;
+    }
+}
+
 void FinishRequest(GameCommandList& list) {
     list.requestCount++;
+    if (gNngxState.runningList == &list && gNngxState.isStarted) {
+        RunRequests(list);
+    }
 }
 
 // Ends the commands since the last request and makes a request of them.
@@ -330,4 +363,45 @@ GAME_FUNCTION(0x001367AC, void, (const unsigned int* commands, int size)) {
     request.values[1] = static_cast<unsigned int>(size);
     request.values[2] |= kIsFlushed | kIsForeign;
     FinishRequest(*list);
+}
+
+// Copies the start of every row of a picture. The two sides have a width and a gap each, which the game always gives
+// the same (0x1107F8, 0x11E50C).
+GAME_FUNCTION(0x001368B4, void,
+              (const void* from, int width, int gap, void* to, int toWidth, int toGap, unsigned int size)) {
+    if (width != toWidth || gap != toGap || (width | gap) % kRowStep != 0) {
+        Imamura::StopWithReport("The game asked for a copy of rows that it is not known to need.");
+        return;
+    }
+    GameCommandList* list = GetBoundList();
+    if (!list) {
+        return;
+    }
+    GameCommandRequest& request = AddRequest(*list, kCopyRows);
+    const unsigned int row = static_cast<unsigned int>((width / kRowStep) << 16 | gap / kRowStep);
+    request.values[0] = GetGameAddress(from);
+    request.values[1] = GetGameAddress(to);
+    request.values[2] = size;
+    request.values[3] = row;
+    request.values[4] = row;
+    FinishRequest(*list);
+}
+
+// Runs the list. What is added to it later runs at once, until another one is run.
+GAME_FUNCTION(0x0015BAB8, void, ()) {
+    GameCommandList* list = gNngxState.boundList;
+    if (!list) {
+        return;
+    }
+    if (list->state != kReady) {
+        Refuse("0x15BAB8", list->state);
+        return;
+    }
+    gNngxState.runningList = list;
+    gNngxState.isStarted = true;
+    RunRequests(*list);
+}
+
+// Waits for the list that runs, which has always run by then.
+GAME_FUNCTION(0x00148A14, void, ()) {
 }

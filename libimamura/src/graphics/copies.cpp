@@ -195,3 +195,11 @@ bool TransferMemory(const Transfer& transfer) {
 }
 
 } // namespace Imamura::Graphics
+
+namespace Imamura {
+
+bool CopyPictureRows(unsigned from, unsigned to, unsigned width, unsigned gap, unsigned size) {
+    return Graphics::CopyRows({from, to, width, gap, size});
+}
+
+} // namespace Imamura

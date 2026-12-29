@@ -150,31 +150,38 @@ set(GAME_GRAPHICS
     game/unsorted/call_11add0_then_entry
     game/unsorted/command_list_pair
     game/unsorted/display_buffer_pair
+    game/unsorted/end_frame_lists
     game/unsorted/global_byte_loads
     game/unsorted/global_pair_set
     game/unsorted/global_signed_byte_loads
+    game/unsorted/global_take_word
     game/unsorted/global_word_add
     game/unsorted/region_size_by_kind
+    game/unsorted/swap_command_lists
     game/unsorted/virtual_to_physical
     sdk/nngx_state
 )
 list(TRANSFORM GAME_GRAPHICS PREPEND "${CMAKE_SOURCE_DIR}/mm3d-decomp/src/")
 list(TRANSFORM GAME_GRAPHICS APPEND ".cpp")
 add_game_code(game_graphics ${GAME_GRAPHICS})
-add_executable(graphics_test graphics_test.cpp start_up_host.cpp host.cpp $<TARGET_OBJECTS:game_graphics>
+add_executable(graphics_test graphics_test.cpp graphics_drawing.cpp start_up_host.cpp host.cpp $<TARGET_OBJECTS:game_graphics>
     $<TARGET_OBJECTS:compat>)
 set_source_files_properties(graphics_test.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/mm3d-decomp/include")
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     set_source_files_properties(graphics_test.cpp PROPERTIES COMPILE_OPTIONS -Wno-return-type-c-linkage)
 endif()
+# Its drawing is that of the library's tests.
+set_source_files_properties(graphics_drawing.cpp PROPERTIES
+    INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/libimamura/tests")
 target_link_libraries(graphics_test PRIVATE bindings SDL3::SDL3-static)
-foreach(case video_memory screens names lists list_pair)
+foreach(case video_memory screens names lists list_pair rows frames)
     add_test(NAME game_graphics.${case} COMMAND graphics_test ${case})
-    set_tests_properties(game_graphics.${case} PROPERTIES TIMEOUT 60)
+    set_tests_properties(game_graphics.${case} PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
 endforeach()
 foreach(stop "screen 0x11ADD0 for 0x402" "area 0x14867C for 0x10000" "question 0x129910 for 0x601"
         "unreachable memory that it can't reach" "list_question 0x136C28 for 0x206" "list_missing it had not made"
-        "list_full list of the game is full" "list_requests more in one command list")
+        "list_full list of the game is full" "list_requests more in one command list"
+        "rows copy of rows that it is not known to need" "run could not be done" "state 0x15BAB8 for 0x301")
     string(FIND "${stop}" " " space)
     string(SUBSTRING "${stop}" 0 ${space} case)
     string(SUBSTRING "${stop}" ${space} -1 report)

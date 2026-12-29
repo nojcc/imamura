@@ -38,7 +38,7 @@ static void Copies() {
     // Three rows of 32 bytes with 16 after each. What is between them stays as it was.
     constexpr unsigned kRows = kVideo + 0x1000;
     std::memset(At(kRows, 3 * 48), 0xEE, 3 * 48);
-    CHECK(CopyRows({kMain, kRows, 32, 16, 3 * 32}));
+    CHECK(CopyPictureRows(kMain, kRows, 32, 16, 3 * 32));
     for (unsigned i = 0; i < 3 * 48; i++) {
         CHECK(*At(kRows + i) == (i % 48 < 32 ? i : 0xEE));
     }
