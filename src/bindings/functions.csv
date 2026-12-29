@@ -252,7 +252,7 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 001cabe4,input,,the error for no connection: there is no Circle Pad Pro,the function's code,,,
 001cb5f4,input,,"the error for no connection: there is no Circle Pad Pro, from its own code",the function's code,,,
 001cbaa0,audio,UpdateSound,,the function's code,"hands what was changed to the sound chip, once for each sound frame","its thread is part of the driver, which mm3d-decomp has not matched",
-001cbafc,audio,SetBusVolume,,the function's code,,,
+001cbafc,audio,SetBusVolume,,the function's code,,its code in mm3d-decomp calls the driver's,
 001cbb0c,audio,StartEcho,,the function's code,,it takes the settings in a structure mm3d-decomp does not declare,
 001cbb20,audio,StartReverb,,the function's code,,it takes the settings in a structure mm3d-decomp does not declare,
 001cbddc,audio,TurnVoiceLowPass,,the function's code,turns a voice's simple filter on or off,"it takes a voice, whose structure mm3d-decomp does not declare",

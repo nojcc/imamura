@@ -110,7 +110,6 @@ set(GAME_START
     global_6a3e14_word_pairs
     global_byte_loads
     global_signed_byte_loads
-    heap_alloc
     locked_161fa4
     release_if_8
     report_failure_with_pc

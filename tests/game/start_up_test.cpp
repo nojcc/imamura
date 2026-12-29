@@ -34,20 +34,17 @@ bool FUN_00154270(void);
 bool FUN_0013f3fc(void);
 SdkResult FUN_00124090(u32* sender, void* buffer, u32 size, u32* read, u32* handle, s64 time);
 void FUN_00105afc(void);
-void* FUN_00108518(void* reader, void* accelerometer, void* device);
-bool GyroscopeReader_Read(void* reader, GameMotion* motion);
+void* GyroscopeReader_Ctor(void* reader, void* accelerometer, void* device);
+bool FUN_001144ec(void* reader, GameMotion* motion);
 s32 FUN_0013d300(void);
 s32 FUN_001cb5f4(void);
 s32 FUN_00161fa4(void);
 s32 FUN_0013c47c(void);
 s32 FUN_0013c4bc(void);
 s32 IRUSER_Disconnect_CheckResult(void);
-void* FUN_002ff590(u32 size, const void* tag);
 void FUN_001218f0(void* object);
-bool FUN_00162278(void* range, u32 size);
 s32 APT_AppletUtility_Locked(s32 id, const void* in, u32 inSize, void* out, u32 outSize, s32* result);
 SdkResult FUN_001246d8(bool cancel);
-s32 FUN_00124488(const void* parameter, s32 size, u32 handle);
 void FUN_001622ec(void);
 void FUN_0017a9c8(SdkResult result);
 void FUN_00114420(s32 result, s32 kind, u32 pc);
@@ -67,15 +64,15 @@ void* FUN_001149f0(void* reader, void* hid);
 s32 ptmuInit(void);
 s32 ptmuExit(void);
 void FUN_00162294(u16* counts, u32 hours, s64 from);
+void FUN_001cfd04(u32* event);
+void FUN_001d55ac(u32* event);
+void FUN_001d5d00(u32* event);
 SdkResult FUN_001d536c(void* memory, u32 size, u32 receive, u32 receiveCount, u32 send, u32 sendCount, s32 rate);
 SdkResult FUN_001d5a00(u32 device);
 SdkResult FUN_001d5d44(const void* data, s32 size);
 SdkResult FUN_001d5e64(void* data, u32 capacity, u32* size, s32* left, bool isLast);
 SdkResult FUN_001d016c(void);
 u8 FUN_001d5ca8(void);
-void IRUSER_GetSendEvent_ToEvent(u32* event);
-void IRUSER_GetReceiveEvent_ToEvent(u32* event);
-void IRUSER_GetConnectionStatusEvent_ToEvent(u32* event);
 void FUN_0012da54(void* block);
 s32 svcCreateMemoryBlock(u32* block, void* address, u32 size, u32 mine, u32 other);
 void FUN_001082e4(void);
@@ -92,10 +89,8 @@ extern void* D_006A450C[2];
 extern void* D_006A4530[2];
 extern u32 D_006B08A8;
 extern Unk6A3E14 D_006A3E14;
-extern char D_006A3DF8[0x20];
 extern u8 D_006A3F0D;
 extern OsCriticalSection D_007B2D7C;
-extern u32 D_007B2D30[0x18];
 
 void FUN_00124dc0(Unk124DF0* self) {
     FUN_0017a900(&self->unk_0C);
@@ -176,7 +171,7 @@ static void Screens() {
         CHECK(APT_AppletUtility_Locked(4, NULL, 0, NULL, 0, NULL) == 0);
 
         // The flag the HOME Menu sets to close the game still does.
-        D_006A3DF8[6] = 1;
+        D_006A3DF8.unk_06 = 1;
         CHECK(!FUN_00115770(&object, &thread, nullptr));
     });
 }
@@ -187,14 +182,15 @@ static void Devices() {
     TurnRight(500);
     Run([](void*) {
         FUN_00105afc();
-        const Handle gyroscope = D_007B2D30[7];
+        u32* const device = reinterpret_cast<u32*>(&D_007B2D30);
+        const Handle gyroscope = device[7];
         CHECK(Wait(gyroscope, 0) == kSignalled && Wait(gyroscope, 0) == kSignalled);
-        CHECK(D_007B2D30[6] == 0 && D_007B2D30[8] == 0);
+        CHECK(device[6] == 0 && device[8] == 0);
         static char reader[16];
         GameMotion motion;
-        CHECK(GyroscopeReader_Read(reader, &motion) && motion.direction[0] < 0.9f);
-        CHECK(FUN_00108518(reader, NULL, &D_007B2D30[6]) == reader);
-        CHECK(GyroscopeReader_Read(reader, &motion) && motion.direction[0] == 1); // a new reader starts level
+        CHECK(FUN_001144ec(reader, &motion) && motion.direction[0] < 0.9f);
+        CHECK(GyroscopeReader_Ctor(reader, NULL, &device[6]) == reader);
+        CHECK(FUN_001144ec(reader, &motion) && motion.direction[0] == 1); // a new reader starts level
 
         CHECK(FUN_0013d300() == (s32)0xE0A04FF8); // the Circle Pad Pro was never opened
         D_006A3F0D = 1;
@@ -212,9 +208,9 @@ static void Devices() {
         s32 left = 5;
         CHECK(FUN_001d5e64(NULL, 6, &size, &left, false).value == (s32)0xD8210FF8 && size == 0 && left == 0);
         u32 event = 5;
-        IRUSER_GetSendEvent_ToEvent(&event);
-        IRUSER_GetReceiveEvent_ToEvent(&event);
-        IRUSER_GetConnectionStatusEvent_ToEvent(&event);
+        FUN_001cfd04(&event);
+        FUN_001d55ac(&event);
+        FUN_001d5d00(&event);
         CHECK(event == 5);
 
         static u64 accelerometer[16];
@@ -224,7 +220,7 @@ static void Devices() {
 
 static void Memory() {
     for (u32 size = 0; size < 3000; size += 100) {
-        u8* block = static_cast<u8*>(FUN_002ff590(size, NULL));
+        u8* block = static_cast<u8*>(FUN_002ff594(size));
         CHECK(block != NULL && reinterpret_cast<unsigned long>(block) % 8 == 0);
         for (u32 i = 0; i < size; i++) {
             CHECK(block[i] == 0);

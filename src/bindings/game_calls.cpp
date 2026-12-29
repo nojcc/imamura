@@ -809,7 +809,3 @@ GAME_FUNCTION(0x00151F5C, bool, (int output)) {
     Imamura::SetSoundOutput(static_cast<Imamura::SoundOutput>(output));
     return true;
 }
-
-GAME_FUNCTION(0x001CBAFC, void, (int bus, float volume)) {
-    Imamura::SetBusVolume(bus, volume);
-}

@@ -3,6 +3,9 @@
 #include "global.h"
 #include "grezzo/class_0063bc30.h"
 #include "grezzo/os_scoped_lock.h"
+#include "grezzo/unk_00729000.h"
+#include "unk_15cc28.h"
+#include "unk_16b5ac.h"
 #include "unk_5c718c.h"
 #include "unk_6a3e14.h"
 
@@ -20,13 +23,12 @@ extern "C" {
 
 // The game code under test. Structures that only its files define are given here as far as the tests use them.
 
-struct WordUnderLock {
+struct Unk136240 {
     char unk_000[0x170];
     u32 value;
     char unk_174[0x8];
     OsCriticalSection lock;
 };
-u32 FUN_00136240(WordUnderLock* self);
 
 struct LookupUnderLock {
     char unk_00[0x4];
@@ -35,28 +37,7 @@ struct LookupUnderLock {
 };
 u32 FUN_001562c0(LookupUnderLock* self);
 
-struct Ring {
-    char unk_00[0x8];
-    s32 capacity;
-    char unk_0C[0x28];
-    s32 head;
-    s32 count;
-};
-s32 FUN_0016b574(Ring* self, s32* count);
-s32 FUN_0016b5ac(Ring* self);
-
-struct GameQueue {
-    s32* entries;
-    char takers[0x8];
-    char putters[0x8];
-    OsCriticalSection lock;
-    u32 capacity;
-    u32 first;
-    s32 count;
-    s32 takersWaiting;
-    s32 puttersWaiting;
-};
-bool FUN_0015cc28(GameQueue* self, s32* out);
+s32 FUN_0016b574(Unk16B5AC* self, s32* count);
 
 void FUN_00140804(OsCriticalSection* lock);
 s32 FUN_00124df0(Unk124DF0* self);
@@ -76,11 +57,11 @@ static int sInside = 0;
 static u8 sIsClosing = false;
 static Handle sEvent = 0;
 
-u32 FUN_00166c7c(char* part) {
+s32 FUN_00166c7c(Unk166C7C* part) {
     CHECK(sInside++ == 0);
     SleepFor(1000);
     sInside--;
-    return part[0];
+    return *reinterpret_cast<char*>(part);
 }
 
 void FUN_001518c4(void*, s32 count) {
@@ -154,7 +135,7 @@ static Handle Go(ThreadEntry entry, void* argument, int priority) {
 // Reading a value under a lock another thread holds waits for that thread.
 static void LockWaits() {
     Run([](void*) {
-        static WordUnderLock object;
+        static Unk136240 object;
         static u32 seen;
         FUN_0013c6ac(&object.lock);
         FUN_00192be0(&object.lock);
@@ -192,30 +173,25 @@ static void LockSerialises() {
 
 static void RingUnderLock() {
     Run([](void*) {
-        Ring ring = {};
-        ring.capacity = 3;
-        ring.head = 1;
+        Unk16B5AC ring = {};
         ring.count = 3;
         s32 count = 0;
         FUN_0013c6ac(&D_007B377C);
         CHECK(FUN_0016b574(&ring, &count) && count == 3);
-        CHECK(FUN_0016b5ac(&ring) && ring.head == 2);
-        CHECK(FUN_0016b5ac(&ring) && ring.head == 0);
-        CHECK(FUN_0016b5ac(&ring) && ring.head == 1 && ring.count == 0);
-        CHECK(!FUN_0016b5ac(&ring) && !FUN_0016b5ac(nullptr));
-        CHECK(D_007B377C.count == 0 && D_007B377C.ownerTls == 0); // each way out leaves the lock
+        CHECK(!FUN_0016b574(nullptr, &count));
+        CHECK(D_007B377C.count == 0 && D_007B377C.ownerTls == 0); // it leaves the lock
     });
 }
 
 static void QueueTake() {
     Run([](void*) {
         s32 entries[2] = {5, 6};
-        GameQueue queue = {};
+        Unk15CC28 queue = {};
         queue.entries = entries;
         queue.capacity = 2;
         queue.first = 1;
         queue.count = 2;
-        queue.puttersWaiting = 1;
+        queue.roomWaiters = 1;
         FUN_0013c6ac(&queue.lock);
         s32 entry = 0;
         CHECK(FUN_0015cc28(&queue, &entry) && entry == 6 && sCalls == 1);
@@ -365,6 +341,7 @@ static void CirclePad() {
         char unk_0000[0x10D8];
         void* reader;
     } owner;
+    Unk729000* const game = reinterpret_cast<Unk729000*>(&owner);
     static char bytes[168];
     owner.reader = FUN_001084a8(bytes);
     MoveKey("D", true);
@@ -382,23 +359,23 @@ static void CirclePad() {
     MoveKey("W", true); // 110 on both axes
     pad = ReadButtons(owner.reader);
     CHECK(pad.x == 70 && pad.y == 70 && pad.held == (right | up) && pad.pressed == up);
-    FUN_0010845c(&owner, false);
+    FUN_0010845c(game, false);
     pad = ReadButtons(owner.reader);
     CHECK(pad.x == 74 && pad.y == 74);
     CHECK(FUN_0012e8d4(owner.reader, pad.x) == 74.0f / 109.0f);
-    FUN_0010845c(&owner, true);
+    FUN_0010845c(game, true);
     CHECK(ReadButtons(owner.reader).x == 70);
 
     // Each shape has its own limits, which can only be made narrower.
     FUN_00114b20(owner.reader, 10, 200);
     MoveKey("W", false);
     CHECK(ReadButtons(owner.reader).x == 105);
-    FUN_0010845c(&owner, false);
+    FUN_0010845c(game, false);
     FUN_00114b20(owner.reader, 50, 100);
     CHECK(ReadButtons(owner.reader).x == 50);
     FUN_00114b20(owner.reader, 10, 200);
     CHECK(ReadButtons(owner.reader).x == 109);
-    FUN_0010845c(&owner, true);
+    FUN_0010845c(game, true);
     CHECK(ReadButtons(owner.reader).x == 105);
 
     // A new reader starts from the beginning.

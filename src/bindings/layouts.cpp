@@ -6,34 +6,32 @@
 // game_calls.cpp and for the cases in docs/64bit_layouts.md.
 #include "global.h"
 #include "grezzo/class_0063acdc.h"
-#include "grezzo/class_0063b148.h"
-#include "grezzo/class_0063b344.h"
 #include "grezzo/class_0063ba7c.h"
 #include "grezzo/class_0063bc30.h"
 #include "grezzo/locked_heap.h"
 #include "grezzo/locked_list.h"
+#include "grezzo/movie_player.h"
+#include "sdk/fs.h"
 #include "sdk/sound.h"
+#include "sound/unk_63b344.h"
+#include "unk_15cc28.h"
+#include "unk_16b5ac.h"
 #include "unk_5c718c.h"
 #include "unk_6a3e14.h"
+#include "z3Daudio.h"
 
 // These structures are only defined in the files that use them.
-#include "../src/game/grezzo/movie_player.cpp"
-#include "../src/game/unsorted/class_0063b4e4.cpp"
 #include "../src/game/unsorted/close_handle_after_17c73c.cpp"
 #include "../src/game/unsorted/close_handle_word.cpp"
 #include "../src/game/unsorted/flag_28_then_182468.cpp"
 #include "../src/game/unsorted/lock_then_14952c.cpp"
 #include "../src/game/unsorted/locked_166ba0.cpp"
 #include "../src/game/unsorted/locked_block_size.cpp"
-#include "../src/game/unsorted/locked_byte_8.cpp"
 #include "../src/game/unsorted/locked_list_max.cpp"
 #include "../src/game/unsorted/locked_lookup_166c7c.cpp"
-#include "../src/game/unsorted/locked_store_to_other.cpp"
 #include "../src/game/unsorted/locked_word_170.cpp"
 #include "../src/game/unsorted/loop_until_byte_14.cpp"
 #include "../src/game/unsorted/return_to_pool.cpp"
-#include "../src/game/unsorted/ring_pop.cpp"
-#include "../src/game/unsorted/ring_take.cpp"
 #include "../src/game/unsorted/store_and_init_lock_110.cpp"
 #include "../src/sdk/first_of_queue.cpp"
 
@@ -172,8 +170,8 @@ CHECK_SIZE(Unk5C6260Owner, 244, 256);
 CHECK_FIELD(Unk5C6260Owner, pool, 184, 184);
 CHECK_SIZE(Unk5C6260, 8, 16);
 CHECK_FIELD(Unk5C6260, owner, 4, 8);
-CHECK_SIZE(Unk6A3EE8, 8, 16);
-CHECK_FIELD(Unk6A3EE8, unk_0, 0, 0);
+CHECK_SIZE(Unk6A3EE8, 20, 32);
+CHECK_FIELD(Unk6A3EE8, unk_00, 0, 0);
 CHECK_FIELD(Unk6A3EE8, pool, 4, 8);
 
 // Objects that hold a lock or an event
@@ -181,25 +179,27 @@ CHECK_SIZE(Unk63BC30, 240, 256);
 CHECK_FIELD(Unk63BC30, state, 197, 201);
 CHECK_FIELD(Unk63BC30, timer, 198, 202);
 CHECK_FIELD(Unk63BC30, unk_D4, 212, 216);
-CHECK_SIZE(Unk1D6F7C, 404, 408);
-CHECK_FIELD(Unk1D6F7C, unk_D4, 212, 216);
-CHECK_FIELD(Unk1D6F7C, unk_E0, 224, 228);
-CHECK_FIELD(Unk1D6F7C, list, 240, 244);
-CHECK_FIELD(Unk1D6F7C, unk_190, 400, 404);
-CHECK_SIZE(Unk63B344Item, 76, 104);
-CHECK_FIELD(Unk63B344Item, unk_24, 36, 40);
-CHECK_FIELD(Unk63B344Item, unk_3C, 60, 72);
-CHECK_FIELD(Unk63B344Item, link, 68, 88);
-CHECK_SIZE(Unk63B35CItem, 136, 160);
-CHECK_FIELD(Unk63B35CItem, unk_24, 36, 40);
-CHECK_FIELD(Unk63B35CItem, unk_78, 120, 128);
-CHECK_FIELD(Unk63B35CItem, link, 128, 144);
+CHECK_SIZE(Unk1D6F7C, 404, 424);
+CHECK_FIELD(Unk1D6F7C, unk_D4, 212, 232);
+CHECK_FIELD(Unk1D6F7C, unk_E0, 224, 244);
+CHECK_FIELD(Unk1D6F7C, list, 240, 260);
+CHECK_FIELD(Unk1D6F7C, unk_190, 400, 420);
+CHECK_SIZE(Unk63B548, 76, 128);
+CHECK_FIELD(Unk63B548, event, 12, 16);
+CHECK_FIELD(Unk63B548, entry, 60, 96);
+CHECK_FIELD(Unk63B548, link, 68, 112);
+CHECK_SIZE(Unk63B640, 136, 248);
+CHECK_FIELD(Unk63B640, event, 12, 16);
+CHECK_FIELD(Unk63B640, entry, 120, 216);
+CHECK_FIELD(Unk63B640, link, 128, 232);
 CHECK_SIZE(Unk63B148, 404, 416);
 CHECK_FIELD(Unk63B148, unk_180, 384, 392);
 CHECK_FIELD(Unk63B148, cs, 388, 400);
 CHECK_SIZE(LockedHeap, 100, 112);
 CHECK_FIELD(LockedHeap, lock, 88, 96);
 CHECK_SIZE(MoviePlayer, 3208, 3224);
+CHECK_FIELD(MoviePlayer, unk_008, 8, 8);
+CHECK_FIELD(MoviePlayer, lock, 380, 380);
 CHECK_FIELD(MoviePlayer, heap, 396, 400);
 CHECK_SIZE(Unk162EC0, 64, 88);
 CHECK_FIELD(Unk162EC0, unk_00, 0, 0);
@@ -218,12 +218,9 @@ CHECK_FIELD(Unk19347C, lock, 68, 104);
 CHECK_SIZE(Unk136240, 392, 392);
 CHECK_FIELD(Unk136240, unk_170, 368, 368);
 CHECK_FIELD(Unk136240, cs, 380, 380);
-CHECK_SIZE(Unk140600, 20, 20);
+CHECK_SIZE(Unk140600, 32, 48);
 CHECK_FIELD(Unk140600, unk_00, 0, 0);
 CHECK_FIELD(Unk140600, lock, 4, 4);
-CHECK_SIZE(Unk146360, 392, 392);
-CHECK_FIELD(Unk146360, unk_008, 8, 8);
-CHECK_FIELD(Unk146360, lock, 380, 380);
 CHECK_SIZE(Unk149508, 56, 56);
 CHECK_FIELD(Unk149508, cs, 44, 44);
 CHECK_SIZE(Unk156274, 20, 20);
@@ -240,39 +237,38 @@ CHECK_FIELD(Unk165970, lock, 8, 8);
 CHECK_FIELD(Unk165970, unk_14, 20, 20);
 CHECK_SIZE(Unk182454, 60, 60);
 CHECK_FIELD(Unk182454, unk_28, 40, 40);
-CHECK_SIZE(Unk5D1E08, 372, 384);
-CHECK_FIELD(Unk5D1E08, unk_164, 356, 360);
-CHECK_FIELD(Unk5D1E08, cs, 360, 368);
+CHECK_FIELD(Unk63B204, unk_164, 356, 376);
+CHECK_FIELD(Unk63B204, cs, 360, 384);
 CHECK_SIZE(Unk60A15C, 92, 96);
 CHECK_FIELD(Unk60A15C, cs, 88, 88);
 
 // What offset_tails.cpp reaches past
-CHECK_SIZE(SkelAnime, 140, 184);
+CHECK_SIZE(SkelAnime, 140, 192);
 CHECK_FIELD(SkelAnime, zarInfo, 4, 8);
 CHECK_FIELD(SkelAnime, cmb, 8, 16);
-CHECK_FIELD(SkelAnime, unk_2C, 44, 56);
+CHECK_FIELD(SkelAnime, limbCallback, 44, 56);
 CHECK_FIELD(SkelAnime, model, 52, 72);
 CHECK_FIELD(SkelAnime, unk_38, 56, 80);
-CHECK_FIELD(SkelAnime, animation, 60, 88);
-CHECK_FIELD(SkelAnime, morphWeight, 64, 96);
-CHECK_FIELD(SkelAnime, morphRate, 68, 100);
-CHECK_FIELD(SkelAnime, curFrame, 72, 104);
-CHECK_FIELD(SkelAnime, playSpeed, 76, 108);
-CHECK_FIELD(SkelAnime, startFrame, 80, 112);
-CHECK_FIELD(SkelAnime, endFrame, 84, 116);
-CHECK_FIELD(SkelAnime, animLength, 88, 120);
-CHECK_FIELD(SkelAnime, taper, 92, 124);
-CHECK_FIELD(SkelAnime, unk_5D, 93, 125);
-CHECK_FIELD(SkelAnime, mode, 98, 130);
-CHECK_FIELD(SkelAnime, update, 99, 131);
-CHECK_FIELD(SkelAnime, limbCount, 124, 156);
-CHECK_FIELD(SkelAnime, unk_7D, 125, 157);
-CHECK_FIELD(SkelAnime, unk_7E, 126, 158);
-CHECK_FIELD(SkelAnime, unk_7F, 127, 159);
-CHECK_FIELD(SkelAnime, jointTable, 128, 160);
-CHECK_FIELD(SkelAnime, morphTable, 132, 168);
-CHECK_FIELD(SkelAnime, unk_88, 136, 176);
-CHECK_FIELD(SkelAnime, unk_89, 137, 177);
-CHECK_FIELD(SkelAnime, ownsTables, 138, 178);
+CHECK_FIELD(SkelAnime, unk_3C.animation, 60, 88);
+CHECK_FIELD(SkelAnime, unk_3C.morphWeight, 64, 96);
+CHECK_FIELD(SkelAnime, unk_3C.morphRate, 68, 100);
+CHECK_FIELD(SkelAnime, unk_3C.curFrame, 72, 104);
+CHECK_FIELD(SkelAnime, unk_3C.playSpeed, 76, 108);
+CHECK_FIELD(SkelAnime, unk_3C.startFrame, 80, 112);
+CHECK_FIELD(SkelAnime, unk_3C.endFrame, 84, 116);
+CHECK_FIELD(SkelAnime, unk_3C.animLength, 88, 120);
+CHECK_FIELD(SkelAnime, unk_3C.taper, 92, 124);
+CHECK_FIELD(SkelAnime, unk_3C.unk_21, 93, 125);
+CHECK_FIELD(SkelAnime, unk_3C.mode, 98, 130);
+CHECK_FIELD(SkelAnime, unk_3C.update, 99, 131);
+CHECK_FIELD(SkelAnime, limbCount, 124, 160);
+CHECK_FIELD(SkelAnime, unk_7D, 125, 161);
+CHECK_FIELD(SkelAnime, unk_7E, 126, 162);
+CHECK_FIELD(SkelAnime, unk_7F, 127, 163);
+CHECK_FIELD(SkelAnime, jointTable, 128, 168);
+CHECK_FIELD(SkelAnime, morphTable, 132, 176);
+CHECK_FIELD(SkelAnime, unk_88, 136, 184);
+CHECK_FIELD(SkelAnime, unk_89, 137, 185);
+CHECK_FIELD(SkelAnime, ownsTables, 138, 186);
 CHECK_SIZE(Actor, 504, 568);
 CHECK_SIZE(DynaPolyActor, 524, 592);
