@@ -69,7 +69,33 @@ struct GameScreenBuffer {
     unsigned int place;
 };
 
-struct GameCommandList;
+// One thing for the graphics chip to do. What the values mean depends on the kind. Addresses are the 3DS's.
+struct GameCommandRequest {
+    unsigned char kind;
+    char unknown01[0x3];
+    unsigned int values[6];
+};
+
+// A buffer of commands for the graphics chip, and what is to be done with them and besides them, in order
+struct GameCommandList {
+    unsigned int name;
+    unsigned int buffer; // the 3DS's address
+    unsigned int size;
+    unsigned int used; // as it was when the library last looked
+    unsigned int unknown10;
+    unsigned int start; // where the commands start that no request has yet
+    GameCommandRequest* requests;
+    unsigned int requestCapacity;
+    int requestCount;
+    int requestsStarted;
+    int requestsDone;
+    unsigned int state;
+    char unknown30[0x8];
+    unsigned int unknown38;
+    unsigned char unknown3C;
+    unsigned char unknown3D;
+    char unknown3E[0x6];
+};
 
 // What the graphics library remembers. The game's own code reads and changes some of it.
 struct GameGraphics {

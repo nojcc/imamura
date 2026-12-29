@@ -2,6 +2,7 @@
 // matched code makes a call, or it needs code without a match, the test makes the same call itself.
 #include "global.h"
 #include "grezzo/class_0063ba7c.h"
+#include "grezzo/unk_12522c.h"
 
 #include "host.h"
 #include "imamura/memory.h"
@@ -11,6 +12,8 @@ using namespace Imamura;
 extern "C" {
 void FUN_0011add0(u32 screen);
 void FUN_00114fdc(void);
+void FUN_001486cc(u32 amount);
+extern u32 D_006A3A8C;
 void FUN_00129264(Unk1254B0* self, u32 screen);
 }
 
@@ -44,7 +47,8 @@ void Release(u32, u32, u32, void* memory) {
 }
 
 // Leaves the state as 0x11B184 does, the library's start, which mm3d-decomp has not matched: all of it is zero but for
-// the sizes of the screens and the mode. It also keeps the two functions the game gives it for memory.
+// the sizes of the screens and the mode. It also keeps the two functions the game gives it for memory, and makes list 1
+// with 0x10000 bytes and 16 requests. What it writes into that list first is not here.
 void Start() {
     u32* sizes = reinterpret_cast<u32*>(&gNngxState);
     sizes[0] = 240;
@@ -54,6 +58,35 @@ void Start() {
     gNngxState.mode = 0x700;
     D_006A3DB0.alloc = Allocate;
     D_006A3DB0.free = Release;
+    nngxBindCmdlist(1);
+    FUN_0011ae00(0x10000, 16);
+}
+
+// The memory at an address the game keeps, by way of the game's own code for the chip's address
+u32* At(u32 address) {
+    u32* memory = static_cast<u32*>(GetGraphicsMemory(FUN_0013ef14(address), 4));
+    CHECK(memory);
+    return memory;
+}
+
+u32 Get(u32 what) {
+    u32 value = 0xDEADBEEF;
+    FUN_00136c28(what, &value);
+    return value;
+}
+
+// Writes a command the way the game does: to where the next one goes, and then says how much it wrote.
+void Write(u32 id, u32 value) {
+    u32* command = At(D_006A3A88);
+    command[0] = value;
+    command[1] = PICA_COMMAND_ALL_BYTES | id;
+    FUN_001486cc(8);
+}
+
+// The commands the library ends a list with (0x1486E4)
+void CheckEnd(const u32* end) {
+    CHECK(end[0] == 1 && end[1] == 0xF0111 && end[2] == 1 && end[3] == 0xF0110);
+    CHECK(end[4] == 0x12345678 && end[5] == 0xF0010);
 }
 
 // The game's 0x110F94 asks these four things and gives the answers to its two heaps. 0x114FDC keeps a part back.
@@ -82,7 +115,7 @@ void TestScreens() {
         CHECK(screen.addresses[1] - screen.addresses[0] == ((sLastRequest.size + 0x7F) & ~0x7Fu));
         CHECK(!gNngxState.unk_128[0]);
     }
-    CHECK(!sLastReleased);
+    CHECK(!sLastReleased && gNngxState.boundCmdlist->unk_00 == 1);
 
     const u32 numbers[] = {0x400, 0x401, 0x410};
     for (int i = 0; i < 3; i++) {
@@ -120,6 +153,120 @@ void TestNames() {
     CHECK(address == 0);
 }
 
+void TestLists() {
+    Start();
+    CHECK(sLastRequest.kind == 0x105 && sLastRequest.name == 1);
+    CHECK(sLastRequest.size == 0x10000 + 16 * sizeof(GxRequest));
+    const GxCmdlist* first = gNngxState.boundCmdlist;
+    const u32 start = D_006A3A88;
+    CHECK(first->buffer == start && first->bufferSize == 0x10000 && D_006A3A8C == start + 0x10000);
+    CHECK(first->requestCapacity == 16 && first->state == 0x300 && Get(0x207) == 1 && Get(0x208) == start);
+    CHECK(reinterpret_cast<u32*>(first->requests) == At(start) + 0x10000 / 4);
+
+    // An odd number of commands takes three more, and an even one four.
+    Write(0x41, 5);
+    CHECK(Get(0x202) == 8);
+    FUN_001486e4();
+    CHECK(Get(0x202) == 32 && first->requestCount == 1 && first->requests[0].type == 1);
+    CHECK(first->requests[0].args[0] == start && first->requests[0].args[1] == 32 && first->requests[0].args[2] == 0);
+    CHECK(At(start)[0] == 5 && At(start)[1] == 0xF0041);
+    CheckEnd(At(start + 8));
+    FUN_0012961c(); // nothing to end
+    CHECK(Get(0x202) == 32 && first->requestCount == 1);
+    Write(0x42, 6);
+    Write(0x43, 7);
+    FUN_0012961c();
+    CHECK(Get(0x202) == 80 && first->requestCount == 2);
+    CHECK(first->requests[1].args[0] == start + 32 && first->requests[1].args[1] == 48);
+    CHECK(first->requests[1].args[2] == 4);
+    CHECK(At(start + 48)[0] == 0 && At(start + 48)[1] == 0x8025E);
+    CheckEnd(At(start + 56));
+
+    // Another list, which the first one is left for and goes on after. The steps are those of 0x11644C, which calls
+    // code that mm3d-decomp has not matched.
+    u32 names[2];
+    FUN_0011b050(2, names);
+    CHECK(names[0] == 2 && names[1] == 3);
+    Write(0x44, 8);
+    const u32 bound = Get(0x207);
+    nngxBindCmdlist(names[0]);
+    CHECK(Get(0x207) == 2 && Get(0x208) == 0 && D_006A3A8C == 0 && first->usedBytes == 88);
+    FUN_00136b5c(); // it has no memory yet
+    FUN_0011ae00(0x100, 2);
+    Write(0x45, 9);
+    FUN_00136b5c();
+    CHECK(Get(0x202) == 0 && gNngxState.boundCmdlist->requestCount == 0);
+    nngxBindCmdlist(bound);
+    CHECK(gNngxState.boundCmdlist == first && Get(0x208) == start + 88);
+    FUN_00136b5c();
+    CHECK(Get(0x208) == start && first->requestCount == 0 && first->requests[1].args[1] == 0);
+
+    // New memory in place of the old
+    void* old = At(start);
+    FUN_0011ae00(0x200, 1);
+    CHECK(sLastReleased == old && first->bufferSize == 0x200 && Get(0x208) != start);
+    nngxBindCmdlist(0);
+    CHECK(Get(0x207) == 0 && Get(0x208) == 0);
+}
+
+// The game's pair of lists, with the size, the count and the kind that 0x1073A0 gives it. Its commands are added to the
+// list that is bound.
+void TestListPair() {
+    Start();
+    Unk12522C pair = {};
+    FUN_00115af8(&pair, 0x100000, 64, 1, 0);
+    CHECK(pair.initialized && pair.lists[0] == 2 && pair.lists[1] == 3 && pair.previousList == 1 && Get(0x207) == 1);
+    Write(0x41, 1);
+    const GxCmdlist* first = gNngxState.boundCmdlist;
+    for (int i = 0; i < 2; i++) {
+        FUN_00125404(&pair);
+        CHECK(pair.index == 1 - i && Get(0x207) == pair.lists[1 - i] && pair.start == Get(0x208));
+        Write(0x42, 2);
+        FUN_0012531c(&pair);
+        CHECK(pair.used == 32 && pair.maxUsed == 32 && Get(0x207) == 1);
+        CheckEnd(At(pair.start + 8));
+        FUN_0012522c(&pair);
+    }
+    // What was there first is ended before the pair's commands come.
+    CHECK(first->requestCount == 3 && first->usedBytes == 32);
+    CHECK(first->requests[0].args[0] == first->buffer && first->requests[0].args[1] == 32);
+    CHECK(first->requests[2].type == 1 && first->requests[2].args[0] == pair.start && first->requests[2].args[1] == 32);
+    CHECK(first->requests[2].args[2] == 6 && first->requests[1].args[0] != pair.start);
+    CheckEnd(At(first->buffer + 8));
+}
+
+void StopListQuestion() {
+    Start();
+    AllowStop();
+    Get(0x206);
+}
+
+void StopListMissing() {
+    Start();
+    AllowStop();
+    nngxBindCmdlist(0);
+    FUN_001486e4();
+}
+
+void StopListFull() {
+    Start();
+    FUN_0011ae00(32, 4);
+    Write(0x41, 1);
+    FUN_001486e4();
+    CHECK(Get(0x202) == 32);
+    FUN_001486cc(8); // and the game itself can write past the end
+    AllowStop();
+    FUN_001486e4();
+}
+
+void StopListRequests() {
+    Start();
+    FUN_0011ae00(0x100, 1);
+    FUN_001486e4();
+    AllowStop();
+    FUN_001486e4();
+}
+
 void StopScreen() {
     AllowStop();
     FUN_0011add0(0x402);
@@ -149,6 +296,12 @@ const TestCase kCases[] = {
     {"video_memory", TestVideoMemory},
     {"screens", TestScreens},
     {"names", TestNames},
+    {"lists", TestLists},
+    {"list_pair", TestListPair},
+    {"stop_list_question", StopListQuestion},
+    {"stop_list_missing", StopListMissing},
+    {"stop_list_full", StopListFull},
+    {"stop_list_requests", StopListRequests},
     {"stop_screen", StopScreen},
     {"stop_area", StopArea},
     {"stop_question", StopQuestion},

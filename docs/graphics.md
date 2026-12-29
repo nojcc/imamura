@@ -306,6 +306,9 @@ own code, as far as the game can tell.
   and `0x1F000000` for the video memory. The game's own code makes the chip's addresses of them (`0x13EF14`). Memory the
   chip could not reach stops the program.
 - **A case the game never asks for** stops the program with a report, instead of a guess at what the library would do.
+- **Commands and requests.** A list has one block of memory, with the requests behind the commands. The three commands
+  that end a part of it are the library's own, with a fourth in front when the size would not be a multiple of 16.
+  Where the library leaves out what does not fit, the port stops the program, because the list would have no end.
 - **The library's start** (`0x11B184`) is not written. The tests leave the state as it does.
 
 | Function | What it does |
@@ -315,6 +318,14 @@ own code, as far as the game can tell.
 | `0x1297D8` | makes names for finished pictures, the lowest that are free |
 | `0x129288` | gives the screen a picture by its name, or none for 0. A name that is new gets a picture without memory |
 | `0x129910` | the address of the screen's picture. The game asks for nothing else, so its format and size are refused |
+| `0x11B050` | makes names for command lists, the lowest that are free |
+| `0x1369F4` | chooses the list that commands go to, by its name, or none for 0. It remembers how far the last one got, and goes on where this one was left |
+| `0x11AE00` | gives the list memory for commands and requests, in place of what it had |
+| `0x136B5C` | empties the list, with its requests |
+| `0x136C28` | how many bytes of the list are used, its name, or where the next command goes. The other questions are refused, because the matched code only asks them together with functions that don't exist yet |
+| `0x1486E4` | ends the commands since the last request, and adds a request to run them |
+| `0x12961C` | the same, but only when there are any |
+| `0x1367AC` | the same, and then a request to run commands that are somewhere else |
 | `0x137634` | waits for the next frame. In the original it waits until counters change that the refreshes of the screens raise |
 | `0x154020` | turns the screens black or not |
 

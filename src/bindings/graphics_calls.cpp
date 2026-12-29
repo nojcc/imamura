@@ -5,10 +5,13 @@
 // never asks for stops the program with a report.
 //
 // These take the place of run_command_list.cpp and of FUN_00148a14 in src/sdk/ of mm3d-decomp.
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <map>
 
 #include "bindings/game_types.h"
+#include "imamura/commands.h"
 #include "imamura/memory.h"
 #include "imamura/os.h"
 
@@ -22,11 +25,17 @@ GAME_CODE(0x0013F384, int, ()); // whether the game gives up a part of the video
 
 GameGraphics gNngxState;
 GameAllocator D_006A3DB0;
+// Where the next command goes, and the end of the memory for commands. The 3DS's addresses, both 0 without any
+extern "C" {
+unsigned int D_006A3A88;
+unsigned int D_006A3A8C;
+}
 
 namespace {
 
 // OpenGL's and the library's numbers for what the game asks for
 enum : unsigned int {
+    kHeap = 0x10000, // memory of the game that is not video memory
     kVideoMemoryA = 0x20000,
     kVideoMemoryB = 0x30000,
 
@@ -34,7 +43,18 @@ enum : unsigned int {
     kTopScreenRight = 0x401, // for the right eye
     kTouchScreen = 0x410,
     kScreenAddress = 0x600,
+
+    kUsedBytes = 0x202,
+    kListName = 0x207,
+    kNextCommand = 0x208,
+    kReady = 0x300, // a list that runs when it is asked to
+    kForCommands = 0x105,
 };
+
+enum RequestKind : unsigned char { kRunCommands = 1 };
+// In the third value of kRunCommands. The first says that the processor's cache is not in the way.
+const unsigned int kIsFlushed = 4;
+const unsigned int kIsForeign = 2;
 
 void Refuse(const char* function, unsigned int number) {
     char report[96];
@@ -55,9 +75,88 @@ unsigned int GetGameAddress(const void* pointer) {
     return address >= Imamura::kMainMemory ? address - 0xC000000 : address + 0x7000000;
 }
 
+// The opposite
+unsigned int GetChipAddress(unsigned int address) {
+    return address >= 0x1F000000 ? address - 0x7000000 : address + 0xC000000;
+}
+
 // Names that are taken stay taken. The library starts with 1 (0x11B184).
 std::map<unsigned int, GameScreenBuffer> screenBuffers;
 unsigned int nextScreenBuffer = 1;
+std::map<unsigned int, GameCommandList> commandLists;
+unsigned int nextCommandList = 1;
+
+GameCommandList& GetCommandList(unsigned int name) {
+    GameCommandList& list = commandLists[name];
+    if (list.name == 0) {
+        list.name = name;
+        list.state = kReady;
+    }
+    return list;
+}
+
+// Null when the list that commands go to has no memory for them, or there is no such list.
+GameCommandList* GetBoundList() {
+    GameCommandList* list = gNngxState.boundList;
+    if (!list || list->buffer == 0) {
+        Imamura::StopWithReport("The game used a command list that it had not made.");
+        return nullptr;
+    }
+    list->used = D_006A3A88 - list->buffer;
+    return list;
+}
+
+// To be filled in by the caller. All that no one has set are zero.
+GameCommandRequest& AddRequest(GameCommandList& list, RequestKind kind) {
+    if (list.requestCount >= static_cast<int>(list.requestCapacity)) {
+        Imamura::StopWithReport("The game asked for more in one command list than it has room for.");
+    }
+    GameCommandRequest& request = list.requests[list.requestCount];
+    request.kind = kind;
+    return request;
+}
+
+void FinishRequest(GameCommandList& list) {
+    list.requestCount++;
+}
+
+// Ends the commands since the last request and makes a request of them.
+void EndCommands(GameCommandList& list, unsigned int flag) {
+    // A list for the chip has a multiple of 16 bytes. The first of these only fills it up: it writes the highest byte
+    // of a register, which means nothing.
+    const unsigned int kCommands[][2] = {
+        {0, 0x80000 | Imamura::kTriangles},
+        {1, 0xF0000 | Imamura::kPictureFlush},
+        {1, 0xF0000 | Imamura::kPictureForget},
+        {0x12345678, 0xF0000 | Imamura::kListEnd},
+    };
+    const unsigned int skipped = list.used & 8 ? 1 : 0;
+    const unsigned int size = sizeof(kCommands) - skipped * sizeof(kCommands[0]);
+    const bool isEnough = D_006A3A88 <= D_006A3A8C && D_006A3A8C - D_006A3A88 >= size;
+    void* end = isEnough ? Imamura::GetGraphicsMemory(GetChipAddress(D_006A3A88), size) : nullptr;
+    if (!end) {
+        Imamura::StopWithReport("A command list of the game is full.");
+        return;
+    }
+    std::memcpy(end, kCommands[skipped], size);
+    D_006A3A88 += size;
+    list.used += size;
+
+    GameCommandRequest& request = AddRequest(list, kRunCommands);
+    request.values[0] = list.buffer + list.start;
+    request.values[1] = list.used - list.start;
+    request.values[2] = (request.values[2] & ~kIsForeign) | flag;
+    list.start = list.used;
+    FinishRequest(list);
+}
+
+void ClearRequests(GameCommandList& list) {
+    list.used = 0;
+    list.unknown10 = 0;
+    list.requestCount = 0;
+    list.requestsStarted = 0;
+    list.requestsDone = 0;
+}
 
 } // namespace
 
@@ -122,4 +221,113 @@ GAME_FUNCTION(0x00129910, void, (unsigned int what, unsigned int* value)) {
         return;
     }
     *value = GetGameAddress(buffer->data);
+}
+
+// Command lists
+
+GAME_FUNCTION(0x0011B050, void, (int count, unsigned int* names)) {
+    for (int i = 0; i < count; i++) {
+        while (commandLists.contains(nextCommandList)) {
+            nextCommandList++;
+        }
+        names[i] = nextCommandList++;
+        GetCommandList(names[i]);
+    }
+}
+
+GAME_FUNCTION(0x001369F4, void, (unsigned int name)) {
+    if (GameCommandList* last = gNngxState.boundList) {
+        last->used = D_006A3A88 - last->buffer;
+    }
+    GameCommandList* list = name != 0 ? &GetCommandList(name) : nullptr;
+    gNngxState.boundList = list;
+    const bool hasMemory = list && list->buffer != 0;
+    D_006A3A88 = hasMemory ? list->buffer + list->used : 0;
+    D_006A3A8C = hasMemory ? list->buffer + list->size : 0;
+}
+
+GAME_FUNCTION(0x0011AE00, void, (int size, int requestCount)) {
+    GameCommandList* list = gNngxState.boundList;
+    if (!list) {
+        return;
+    }
+    if (list->buffer != 0) {
+        D_006A3DB0.release(kHeap, kForCommands, list->name,
+                           Imamura::GetGraphicsMemory(GetChipAddress(list->buffer), list->size));
+    }
+    const unsigned int requestSize = static_cast<unsigned int>(requestCount * sizeof(GameCommandRequest));
+    void* memory = D_006A3DB0.allocate(kHeap, kForCommands, list->name, size + requestSize);
+    if (!memory) {
+        Imamura::StopWithReport("There is no memory for a command list of the game.");
+        return;
+    }
+    list->buffer = GetGameAddress(memory);
+    list->size = static_cast<unsigned int>(size);
+    list->requests = reinterpret_cast<GameCommandRequest*>(static_cast<char*>(memory) + size);
+    list->requestCapacity = static_cast<unsigned int>(requestCount);
+    std::memset(list->requests, 0, requestSize);
+    ClearRequests(*list);
+    D_006A3A88 = list->buffer;
+    D_006A3A8C = list->buffer + list->size;
+}
+
+GAME_FUNCTION(0x00136B5C, void, ()) {
+    GameCommandList* list = gNngxState.boundList;
+    if (!list || list->buffer == 0) {
+        return;
+    }
+    std::memset(list->requests, 0, list->requestCount * sizeof(GameCommandRequest));
+    ClearRequests(*list);
+    list->start = 0;
+    D_006A3A88 = list->buffer;
+    D_006A3A8C = list->buffer + list->size;
+}
+
+GAME_FUNCTION(0x00136C28, void, (unsigned int what, unsigned int* value)) {
+    switch (what) {
+        case kUsedBytes:
+            if (const GameCommandList* list = GetBoundList()) {
+                *value = list->used;
+            }
+            break;
+        case kListName:
+            *value = gNngxState.boundList ? gNngxState.boundList->name : 0;
+            break;
+        case kNextCommand:
+            *value = D_006A3A88;
+            break;
+        default:
+            Refuse("0x136C28", what);
+    }
+}
+
+GAME_FUNCTION(0x001486E4, void, ()) {
+    if (GameCommandList* list = GetBoundList()) {
+        EndCommands(*list, 0);
+    }
+}
+
+// The same, unless there is nothing to end
+GAME_FUNCTION(0x0012961C, void, ()) {
+    GameCommandList* list = GetBoundList();
+    if (list && list->used != list->start) {
+        EndCommands(*list, kIsFlushed);
+    }
+}
+
+// Runs commands that are somewhere else after those of the list so far.
+GAME_FUNCTION(0x001367AC, void, (const unsigned int* commands, int size)) {
+    GameCommandList* list = GetBoundList();
+    if (!list) {
+        return;
+    }
+    if (list->used != list->start) {
+        EndCommands(*list, 0);
+    }
+    GameCommandRequest& request = AddRequest(*list, kRunCommands);
+    // The game has the address as a number and only makes a pointer of it for this call.
+    request.values[0] = static_cast<unsigned int>(reinterpret_cast<std::uintptr_t>(commands));
+    request.values[1] = static_cast<unsigned int>(size);
+    request.values[2] |= kIsFlushed | kIsForeign;
+    FinishRequest(*list);
 }

@@ -148,9 +148,12 @@ endforeach()
 # The functions of the graphics library, called by the game's code that uses them
 set(GAME_GRAPHICS
     game/unsorted/call_11add0_then_entry
+    game/unsorted/command_list_pair
     game/unsorted/display_buffer_pair
     game/unsorted/global_byte_loads
+    game/unsorted/global_pair_set
     game/unsorted/global_signed_byte_loads
+    game/unsorted/global_word_add
     game/unsorted/region_size_by_kind
     game/unsorted/virtual_to_physical
     sdk/nngx_state
@@ -165,14 +168,16 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     set_source_files_properties(graphics_test.cpp PROPERTIES COMPILE_OPTIONS -Wno-return-type-c-linkage)
 endif()
 target_link_libraries(graphics_test PRIVATE bindings SDL3::SDL3-static)
-foreach(case video_memory screens names)
+foreach(case video_memory screens names lists list_pair)
     add_test(NAME game_graphics.${case} COMMAND graphics_test ${case})
     set_tests_properties(game_graphics.${case} PROPERTIES TIMEOUT 60)
 endforeach()
 foreach(stop "screen 0x11ADD0 for 0x402" "area 0x14867C for 0x10000" "question 0x129910 for 0x601"
-        "unreachable memory that it can't reach")
-    string(REGEX MATCH "^[a-z]+" case "${stop}")
-    string(REGEX REPLACE "^[a-z]+ " "" report "${stop}")
+        "unreachable memory that it can't reach" "list_question 0x136C28 for 0x206" "list_missing it had not made"
+        "list_full list of the game is full" "list_requests more in one command list")
+    string(FIND "${stop}" " " space)
+    string(SUBSTRING "${stop}" 0 ${space} case)
+    string(SUBSTRING "${stop}" ${space} -1 report)
     add_test(NAME game_graphics.stop_${case} COMMAND graphics_test stop_${case})
     set_tests_properties(game_graphics.stop_${case} PROPERTIES TIMEOUT 60 PASS_REGULAR_EXPRESSION "${report}")
 endforeach()

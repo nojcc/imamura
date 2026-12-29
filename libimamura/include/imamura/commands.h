@@ -49,6 +49,7 @@ enum Register {
     kStencilTest = 0x105,
     kStencilOperations = 0x106,
     kDepthTest = 0x107, // and which colours are written
+    kPictureForget = 0x110, // what the chip has read of the picture. Nothing here keeps any
     kPictureFlush = 0x111,
     kColorRead = 0x112, // then writing colours, reading depth, writing depth
     kColorWrite = 0x113,
