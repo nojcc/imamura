@@ -64,6 +64,12 @@ enum : unsigned int {
     kInHeap = 0x01000000 | kHeap,
     kInVideoMemoryA = 0x02000000 | kVideoMemoryA,
     kInVideoMemoryB = 0x02000000 | kVideoMemoryB,
+
+    kTestDepth = 0x0B71,
+    kCullFaces = 0x0B44,
+    kIfLess = 0x0201,
+    kCounterclockwise = 0x0901,
+    kBackFaces = 0x0405,
 };
 
 enum RequestKind : unsigned char { kCopyMemory = 0, kRunCommands = 1, kCopyRows = 4 };
@@ -95,6 +101,10 @@ unsigned int GetGameAddress(const void* pointer) {
 unsigned int GetChipAddress(unsigned int address) {
     return address >= 0x1F000000 ? address - 0x7000000 : address + 0xC000000;
 }
+
+// What the game has turned on. Both are off at the start (0x127C7C).
+bool isDepthTested;
+bool areFacesCulled;
 
 // Names that are taken stay taken. The library starts with 1 (0x11B184).
 std::map<unsigned int, GameScreenBuffer> screenBuffers;
@@ -210,6 +220,21 @@ void EndCommands(GameCommandList& list, unsigned int flag) {
     request.values[2] = (request.values[2] & ~kIsForeign) | flag;
     list.start = list.used;
     FinishRequest(list);
+}
+
+void AddCommand(unsigned int value, unsigned int header) {
+    if (!GetBoundList()) {
+        return;
+    }
+    const unsigned int command[] = {value, header};
+    const bool isEnough = D_006A3A88 < D_006A3A8C && D_006A3A8C - D_006A3A88 >= sizeof(command);
+    void* place = isEnough ? Imamura::GetGraphicsMemory(GetChipAddress(D_006A3A88), sizeof(command)) : nullptr;
+    if (!place) {
+        Imamura::StopWithReport("A command list of the game is full.");
+        return;
+    }
+    std::memcpy(place, command, sizeof(command));
+    D_006A3A88 += sizeof(command);
 }
 
 void ClearRequests(GameCommandList& list) {
@@ -543,5 +568,48 @@ GAME_FUNCTION(0x0015B4C4, void, (int count, const unsigned int* names)) {
         }
         nextBuffer = std::min(nextBuffer, names[i]);
         allBuffers.erase(entry);
+    }
+}
+
+// What is drawn (0x105F08)
+
+GAME_FUNCTION(0x001175E8, void, (unsigned int what)) {
+    switch (what) {
+        case kTestDepth:
+            if (!isDepthTested) {
+                // On, if less, and everything is written, which is what the library starts with (0x136548). Only the
+                // first byte goes to the register.
+                AddCommand(0x1F41, 0x10000 | Imamura::kDepthTest);
+                isDepthTested = true;
+            }
+            break;
+        case kCullFaces:
+            if (!areFacesCulled) {
+                AddCommand(2, 0xF0000 | Imamura::kCulling); // the back, where the front is counterclockwise
+                areFacesCulled = true;
+            }
+            break;
+        default:
+            Refuse("0x1175E8", what);
+    }
+}
+
+// The library starts with the only value that the game gives each of these (0x127C7C), so there is nothing to change.
+
+GAME_FUNCTION(0x0010EEA0, void, (unsigned int condition)) {
+    if (condition != kIfLess) {
+        Refuse("0x10EEA0", condition);
+    }
+}
+
+GAME_FUNCTION(0x0010F000, void, (unsigned int front)) {
+    if (front != kCounterclockwise) {
+        Refuse("0x10F000", front);
+    }
+}
+
+GAME_FUNCTION(0x0010EDD8, void, (unsigned int faces)) {
+    if (faces != kBackFaces) {
+        Refuse("0x10EDD8", faces);
     }
 }

@@ -340,6 +340,8 @@ own code, as far as the game can tell.
 | `0x147750` | gives that buffer memory in the heap or in one of the two parts of the video memory, and fills it |
 | `0x1BDE88` | replaces a part of what is in the buffer |
 | `0x15B4C4` | gives back buffers with their memory |
+| `0x1175E8` | turns on the depth test or the culling of faces. The other switches are refused |
+| `0x10EEA0`, `0x10F000`, `0x10EDD8` | when a depth passes the test, which side of a face is the front, and which one is left out. The game only asks for "less", counterclockwise and the back (`0x105F08`). The library starts with all three (`0x127C7C`), so nothing has to change, and anything else is refused |
 | `0x137634` | waits for the next frame. In the original it waits until counters change that the refreshes of the screens raise |
 | `0x154020` | turns the screens black or not |
 

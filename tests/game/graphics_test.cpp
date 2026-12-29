@@ -429,6 +429,38 @@ void TestBuffers() {
     CHECK(names[0] == 1 && names[1] == 2 && names[2] == 3 && names[3] == 6);
 }
 
+// The calls of 0x105F08. Its own code can't run, because it first calls a function that isn't here (0x10F0C8).
+void SetDepthAndCulling() {
+    FUN_001175e8(0x0B71);
+    FUN_0010eea0(0x0201);
+    FUN_001175e8(0x0B44);
+    FUN_0010f000(0x0901);
+    FUN_0010edd8(0x0405);
+}
+
+void TestDepth() {
+    StartWithList();
+    const u32* commands = At(D_006A3A88);
+    SetDepthAndCulling();
+    CHECK(Get(0x202) == 16);
+    CHECK(commands[0] == 0x1F41 && commands[1] == 0x10107); // the test is on, and the condition 4 is "less"
+    CHECK(commands[2] == 2 && commands[3] == 0xF0040);
+    SetDepthAndCulling(); // nothing changes
+    CHECK(Get(0x202) == 16);
+}
+
+void StopSwitch() {
+    StartWithList();
+    AllowStop();
+    FUN_001175e8(0x0BE2);
+}
+
+void StopCondition() {
+    StartWithList();
+    AllowStop();
+    FUN_0010eea0(0x0203);
+}
+
 void StopBufferTarget() {
     Start();
     AllowStop();
@@ -537,6 +569,9 @@ const TestCase kCases[] = {
     {"rows", TestRows},
     {"frames", TestFrames},
     {"buffers", TestBuffers},
+    {"depth", TestDepth},
+    {"stop_switch", StopSwitch},
+    {"stop_condition", StopCondition},
     {"stop_buffer_target", StopBufferTarget},
     {"stop_buffer_place", StopBufferPlace},
     {"stop_buffer_end", StopBufferEnd},
