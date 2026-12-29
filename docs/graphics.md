@@ -310,8 +310,11 @@ own code, as far as the game can tell.
   that end a part of it are the library's own, with a fourth in front when the size would not be a multiple of 16.
   Where the library leaves out what does not fit, the port stops the program, because the list would have no end.
 - **Running a list.** The 3DS's chip works while the game goes on, and tells it when each request is done. The port
-  does all of them when the game runs the list, in the same order. Of the kinds of requests, only commands and copies
-  of rows are here. Something that can't be done stops the program.
+  does all of them when the game runs the list, in the same order. Of the kinds of requests, commands, copies
+  of memory and copies of rows are here. Something that can't be done stops the program.
+- **Buffers.** The game's code only asks for the heap, or for video memory that the processor doesn't write to. So
+  copies to a buffer in the video memory are requests in the command list, and the others are made at once. Other
+  places, a second time for the same buffer, and vertex array objects (`0x6800`) are refused.
 - **The library's start** (`0x11B184`) is not written. The tests leave the state as it does.
 
 | Function | What it does |
@@ -332,6 +335,11 @@ own code, as far as the game can tell.
 | `0x15BAB8` | runs what the list asks for. What is added to the list later runs at once, until another list runs |
 | `0x148A14` | waits for the list that runs. Nothing is left to wait for, because `0x15BAB8` returns when all is done |
 | `0x1368B4` | copies the start of every row of a picture. Different rows on the two sides are refused, because the game always gives both the same |
+| `0x147FC8` | makes names for buffers of vertices or indices, the lowest that are free |
+| `0x16AF44` | chooses the buffer of vertices or of indices to work on, by its name |
+| `0x147750` | gives that buffer memory in the heap or in one of the two parts of the video memory, and fills it |
+| `0x1BDE88` | replaces a part of what is in the buffer |
+| `0x15B4C4` | gives back buffers with their memory |
 | `0x137634` | waits for the next frame. In the original it waits until counters change that the refreshes of the screens raise |
 | `0x154020` | turns the screens black or not |
 
@@ -341,6 +349,7 @@ The game's matched code in mm3d-decomp is used where it only works with the stat
 |---|---|
 | `0x1299A4` | the size of an area of video memory |
 | `0x129390` | gives the screen's picture memory of a size and format, in place of what it had |
+| `0x148234` | the address, size or use of the buffer of vertices or indices |
 
 ## Copies of rows
 

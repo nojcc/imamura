@@ -198,6 +198,10 @@ bool TransferMemory(const Transfer& transfer) {
 
 namespace Imamura {
 
+bool CopyGraphicsMemory(unsigned from, unsigned to, unsigned size) {
+    return Graphics::CopyMemory(from, to, size);
+}
+
 bool CopyPictureRows(unsigned from, unsigned to, unsigned width, unsigned gap, unsigned size) {
     return Graphics::CopyRows({from, to, width, gap, size});
 }

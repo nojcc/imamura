@@ -8,6 +8,7 @@
 #include <SDL3/SDL.h>
 
 #include "imamura/input.h"
+#include "imamura/os.h"
 #include "imamura/video.h"
 
 void Fail(const char* file, int line, const char* condition) {
@@ -28,6 +29,12 @@ int RunCase(const TestCase* cases, int count, int argc, char** argv) {
 
 void AllowStop() {
     std::signal(SIGABRT, [](int) { std::_Exit(0); });
+}
+
+void RunOnThread(void (*run)()) {
+    static void (*code)();
+    code = run;
+    CHECK(Imamura::RunProgram([](void*) { code(); }, nullptr, 32, nullptr) == 0);
 }
 
 void OpenInputs() {

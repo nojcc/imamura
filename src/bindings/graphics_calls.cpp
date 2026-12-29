@@ -5,6 +5,7 @@
 // never asks for stops the program with a report.
 //
 // These take the place of run_command_list.cpp and of FUN_00148a14 in src/sdk/ of mm3d-decomp.
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -33,6 +34,8 @@ unsigned int D_006A3A8C;
 // The library's start (0x11B184) fails when this is not 0. No function of the game sets it, only 0x1366B4 clears it.
 unsigned int D_006A3A90;
 }
+static GameBuffers buffers;
+GameBuffers* D_006A3DD0 = &buffers;
 
 namespace {
 
@@ -52,9 +55,18 @@ enum : unsigned int {
     kNextCommand = 0x208,
     kReady = 0x300, // a list that runs when it is asked to
     kForCommands = 0x105,
+
+    kVertices = 0x8892,
+    kIndices = 0x8893,
+    kForBuffers = 0x102,
+    kDrawnOften = 0x88E4,
+    // Where a buffer goes: the part of the memory, and whether the processor can write to it there
+    kInHeap = 0x01000000 | kHeap,
+    kInVideoMemoryA = 0x02000000 | kVideoMemoryA,
+    kInVideoMemoryB = 0x02000000 | kVideoMemoryB,
 };
 
-enum RequestKind : unsigned char { kRunCommands = 1, kCopyRows = 4 };
+enum RequestKind : unsigned char { kCopyMemory = 0, kRunCommands = 1, kCopyRows = 4 };
 const int kRowStep = 16; // what a request of kCopyRows counts widths and gaps in
 // In the third value of kRunCommands. The first says that the processor's cache is not in the way.
 const unsigned int kIsFlushed = 4;
@@ -89,6 +101,20 @@ std::map<unsigned int, GameScreenBuffer> screenBuffers;
 unsigned int nextScreenBuffer = 1;
 std::map<unsigned int, GameCommandList> commandLists;
 unsigned int nextCommandList = 1;
+struct Buffer {
+    GameBufferName name = {};
+    GameBuffer buffer = {};
+};
+std::map<unsigned int, Buffer> allBuffers;
+unsigned int nextBuffer = 1;
+
+template <typename Taken>
+unsigned int TakeName(const Taken& taken, unsigned int& next) {
+    while (taken.contains(next)) {
+        next++;
+    }
+    return next++;
+}
 
 GameCommandList& GetCommandList(unsigned int name) {
     GameCommandList& list = commandLists[name];
@@ -124,6 +150,9 @@ void RunRequest(const GameCommandRequest& request) {
     const unsigned int* values = request.values;
     bool isDone = false;
     switch (request.kind) {
+        case kCopyMemory:
+            isDone = Imamura::CopyGraphicsMemory(GetChipAddress(values[0]), GetChipAddress(values[1]), values[2]);
+            break;
         case kRunCommands:
             isDone = Imamura::RunCommandList(GetChipAddress(values[0]), values[1]);
             break;
@@ -191,6 +220,34 @@ void ClearRequests(GameCommandList& list) {
     list.requestsDone = 0;
 }
 
+// Null for anything the game doesn't have two of
+GameBufferName** GetBufferPlace(unsigned int target) {
+    return target == kVertices ? &buffers.vertices : target == kIndices ? &buffers.indices : nullptr;
+}
+
+GameBuffer* GetBoundBuffer(const char* function, unsigned int target) {
+    GameBufferName** place = GetBufferPlace(target);
+    if (!place || !*place) {
+        Refuse(function, target);
+        return nullptr;
+    }
+    return (*place)->buffer;
+}
+
+// The processor writes to the heap itself. The chip copies to the video memory, after what the list asks for so far.
+void WriteBuffer(const GameBuffer& buffer, unsigned int offset, const void* data, unsigned int size) {
+    if (buffer.location == kInHeap) {
+        std::memcpy(static_cast<char*>(buffer.memory) + offset, data, size);
+        Imamura::FlushGraphicsMemory(GetChipAddress(buffer.address + offset), size);
+    } else if (GameCommandList* list = GetBoundList()) {
+        GameCommandRequest& request = AddRequest(*list, kCopyMemory);
+        request.values[0] = GetGameAddress(data);
+        request.values[1] = buffer.address + offset;
+        request.values[2] = size;
+        FinishRequest(*list);
+    }
+}
+
 } // namespace
 
 // Video memory
@@ -230,10 +287,7 @@ GAME_FUNCTION(0x0011ADD0, void, (unsigned int screen)) {
 
 GAME_FUNCTION(0x001297D8, void, (int count, unsigned int* names)) {
     for (int i = 0; i < count; i++) {
-        while (screenBuffers.contains(nextScreenBuffer)) {
-            nextScreenBuffer++;
-        }
-        names[i] = nextScreenBuffer++;
+        names[i] = TakeName(screenBuffers, nextScreenBuffer);
         screenBuffers[names[i]].name = names[i];
     }
 }
@@ -260,10 +314,7 @@ GAME_FUNCTION(0x00129910, void, (unsigned int what, unsigned int* value)) {
 
 GAME_FUNCTION(0x0011B050, void, (int count, unsigned int* names)) {
     for (int i = 0; i < count; i++) {
-        while (commandLists.contains(nextCommandList)) {
-            nextCommandList++;
-        }
-        names[i] = nextCommandList++;
+        names[i] = TakeName(commandLists, nextCommandList);
         GetCommandList(names[i]);
     }
 }
@@ -404,4 +455,93 @@ GAME_FUNCTION(0x0015BAB8, void, ()) {
 
 // Waits for the list that runs, which has always run by then.
 GAME_FUNCTION(0x00148A14, void, ()) {
+}
+
+// Buffers of vertices and indices
+
+GAME_FUNCTION(0x00147FC8, void, (int count, unsigned int* names)) {
+    for (int i = 0; i < count; i++) {
+        names[i] = TakeName(allBuffers, nextBuffer);
+        Buffer& buffer = allBuffers[names[i]];
+        buffer.name = {names[i], 0, &buffer.buffer};
+        buffer.buffer.usage = kDrawnOften;
+    }
+}
+
+GAME_FUNCTION(0x0016AF44, void, (unsigned int target, unsigned int name)) {
+    GameBufferName** place = GetBufferPlace(target);
+    const auto buffer = allBuffers.find(name);
+    if (!place || buffer == allBuffers.end()) {
+        Refuse("0x16AF44", place ? name : target);
+        return;
+    }
+    *place = &buffer->second.name;
+}
+
+// Gives the buffer memory, and fills it when there is something to fill it with. The game does this once for each. It
+// adds the place to the target, and nothing or kInHeap for the heap (0x105F54, 0x5E1574, 0x5E15A0, 0x5E15CC, 0x6020CC).
+GAME_FUNCTION(0x00147750, void, (unsigned int target, unsigned int size, const void* data, unsigned int usage)) {
+    GameBuffer* buffer = GetBoundBuffer("0x147750", target & 0xFFFF);
+    if (!buffer || size == 0) {
+        return;
+    }
+    const unsigned int location = target >> 16 != 0 ? target & 0xFFFF0000 : kInHeap;
+    if (location != kInHeap && location != kInVideoMemoryA && location != kInVideoMemoryB) {
+        Refuse("0x147750", location);
+        return;
+    }
+    if (usage != kDrawnOften) {
+        Refuse("0x147750", usage);
+        return;
+    }
+    if (buffer->memory) {
+        Imamura::StopWithReport("The game gave a buffer new memory, which it is not known to do.");
+        return;
+    }
+    const unsigned int name = (*GetBufferPlace(target & 0xFFFF))->name;
+    buffer->memory = D_006A3DB0.allocate(location & 0xFF0000, kForBuffers, name, size);
+    if (!buffer->memory) {
+        Imamura::StopWithReport("There is no memory for a buffer of the game.");
+        return;
+    }
+    buffer->address = GetGameAddress(buffer->memory);
+    buffer->size = size;
+    buffer->location = location;
+    if (data) {
+        WriteBuffer(*buffer, 0, data, size);
+    }
+}
+
+// Replaces a part of what is in the buffer.
+GAME_FUNCTION(0x001BDE88, void, (unsigned int target, unsigned int offset, int size, const void* data)) {
+    const GameBuffer* buffer = GetBoundBuffer("0x1BDE88", target);
+    if (!buffer || size == 0) {
+        return;
+    }
+    if (size < 0 || offset > buffer->size || static_cast<unsigned int>(size) > buffer->size - offset) {
+        Imamura::StopWithReport("The game wrote behind the end of a buffer.");
+        return;
+    }
+    WriteBuffer(*buffer, offset, data, static_cast<unsigned int>(size));
+}
+
+// Names that are 0 or not taken are left out.
+GAME_FUNCTION(0x0015B4C4, void, (int count, const unsigned int* names)) {
+    for (int i = 0; i < count; i++) {
+        const auto entry = allBuffers.find(names[i]);
+        if (entry == allBuffers.end()) {
+            continue;
+        }
+        for (GameBufferName** place : {&buffers.vertices, &buffers.indices}) {
+            if (*place == &entry->second.name) {
+                *place = nullptr;
+            }
+        }
+        const GameBuffer& buffer = entry->second.buffer;
+        if (buffer.memory) {
+            D_006A3DB0.release(buffer.location & 0xFF0000, kForBuffers, names[i], buffer.memory);
+        }
+        nextBuffer = std::min(nextBuffer, names[i]);
+        allBuffers.erase(entry);
+    }
 }

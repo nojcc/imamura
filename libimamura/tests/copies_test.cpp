@@ -29,7 +29,7 @@ static void Copies() {
     for (unsigned i = 0; i < 256; i++) {
         *At(kMain + i) = static_cast<unsigned char>(i);
     }
-    CHECK(CopyMemory(kMain + 3, kVideo + 5, 100));
+    CHECK(CopyGraphicsMemory(kMain + 3, kVideo + 5, 100));
     CHECK(std::memcmp(At(kMain + 3), At(kVideo + 5), 100) == 0 && *At(kVideo + 105) == 0 && *At(kVideo + 4) == 0);
     // One that is not in the memory is left out.
     CHECK(!CopyMemory(kMain, kVideo + kVideoMemorySize - 4, 8) && *At(kVideo + kVideoMemorySize - 4) == 0);

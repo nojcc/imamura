@@ -98,6 +98,29 @@ struct GameCommandList {
 };
 
 // What the graphics library remembers. The game's own code reads and changes some of it.
+// Memory for vertices or indices. Only the fields that the game's own code reads (0x148234) are at its places.
+struct GameBuffer {
+    unsigned int address; // the 3DS's
+    char unknown04[0x8];
+    unsigned int size;
+    unsigned int usage;
+    unsigned int location; // where the game wants it
+    void* memory;
+};
+
+struct GameBufferName {
+    unsigned int name;
+    unsigned int kind;
+    GameBuffer* buffer;
+};
+
+// The buffers that the game works on now
+struct GameBuffers {
+    char unknown000[0x808];
+    GameBufferName* vertices;
+    GameBufferName* indices;
+};
+
 struct GameGraphics {
     char unknown000[0x8];
     int width;

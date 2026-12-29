@@ -57,6 +57,10 @@ or an event: `locked_list_max.cpp`, `locked_store_to_other.cpp`, `locked_block_s
 at different offsets. `locked_list_max.cpp` shows how far they move: its lock pointer goes from 88 to 96. Which files
 describe the same object is often not known yet, so each pair has to be checked when it is.
 
+`call_15b4c4_by_byte.cpp` has such a pair that is known. It releases the buffers of `unk_140c08.h` and `unk_1996cc.h`,
+and looks for the number of names at +0x14 and +0x18. Behind the pointer to the data, that byte is at +0x18 and +0x1C
+on a 64-bit system, so only one of two names would be released.
+
 ### 4. Message queues
 
 An entry of the game's queue is a 32-bit word (`ring_take.cpp`), and the queue is 52 bytes, or 56 on a 64-bit system.

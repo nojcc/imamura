@@ -3,6 +3,8 @@
 #include "global.h"
 #include "grezzo/class_0063ba7c.h"
 #include "grezzo/unk_12522c.h"
+#include "unk_140c08.h"
+#include "unk_1996cc.h"
 
 #include "graphics_drawing.h"
 #include "host.h"
@@ -15,6 +17,11 @@ void FUN_0011add0(u32 screen);
 void FUN_00114fdc(void);
 void FUN_001486cc(u32 amount);
 void Graph_RunBoundCmdlist(Unk131970* lists);
+void FUN_00132814(Unk1996CCBuffer* self, u32 location, u32 size, const void* data, s32 twice);
+void FUN_00140c08(Unk140C08* self, u32 location, u32 size, const void* data, s32 twice);
+void FUN_001996cc(struct Unk1996CC* self, s32 size, const void* data);
+struct Unk140CF0* FUN_00140cf0(struct Unk140CF0* self);
+struct Unk140E5C* FUN_00140e5c(struct Unk140E5C* self);
 extern u32 D_006A3A8C;
 void FUN_00129264(Unk1254B0* self, u32 screen);
 }
@@ -309,6 +316,140 @@ void TestFrames() {
     CloseCard();
 }
 
+// What the game's code for copying into a buffer (0x1996CC) and for releasing two of them (0x140CF0, 0x140E5C) takes.
+// mm3d-decomp has these three structures only inside the files.
+struct BufferPartInfo {
+    char unknown00[44];
+    u32 start, offset;
+    u32 unknown34;
+    s32 count;
+};
+struct BufferPart {
+    char unknown00[8];
+    Unk1996CCBuffer* buffers;
+    char unknown0C[12];
+    BufferPartInfo* info;
+};
+struct IndexBufferNames {
+    u32 names[2];
+    char unknown08[0xC];
+    u8 isTwice;
+};
+struct VertexBufferNames {
+    u32 names[2];
+    char unknown08[0x10];
+    u8 isTwice;
+};
+
+bool IsSame(const void* a, const void* b, u32 size) {
+    for (u32 i = 0; i < size; i++) {
+        if (static_cast<const u8*>(a)[i] != static_cast<const u8*>(b)[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Buffers in the heap and in the video memory, made, changed and released by the game's code
+void TestBuffers() {
+    Start();
+    u8* data = static_cast<u8*>(Allocate(0x10000, 0, 0, 0x100));
+    for (u32 i = 0; i < 0x100; i++) {
+        data[i] = static_cast<u8>(i + 1);
+    }
+
+    // One for vertices in the heap, which is where 0 puts it, and two of the same for indices
+    Unk1996CCBuffer vertices = {};
+    FUN_00132814(&vertices, 0, 0x100, data, 0);
+    CHECK(vertices.ids[0] == 1 && vertices.ids[1] == 0 && vertices.addr[1] == 0);
+    CHECK(sLastRequest.place == 0x10000 && sLastRequest.kind == 0x102 && sLastRequest.name == 1);
+    CHECK(sLastRequest.size == 0x100 && IsSame(At(vertices.addr[0]), data, 0x100));
+    Unk140C08 indices = {};
+    FUN_00140c08(&indices, 0x1010000, 0x40, data, 1);
+    CHECK(indices.ids[0] == 2 && indices.ids[1] == 3 && indices.addr[0] != indices.addr[1]);
+    CHECK(sLastRequest.place == 0x10000 && sLastRequest.name == 3 && IsSame(At(indices.addr[0]), data, 0x40));
+    s32 value = 0;
+    FUN_00148234(0x8893, 0x8764, &value);
+    CHECK(value == 0x40);
+    FUN_00148234(0x8893, 0x8765, &value);
+    CHECK(value == 0x88E4);
+
+    // The chip copies what goes to the video memory when the list runs.
+    Unk131970 frame = MakeFrameLists();
+    const u32 locations[] = {0x2020000, 0x2030000};
+    for (u32 location : locations) {
+        Unk1996CCBuffer video = {};
+        FUN_00132814(&video, location, 0x100, data, 0);
+        CHECK(sLastRequest.place == (location & 0xFF0000) && !IsSame(At(video.addr[0]), data, 0x100));
+        const GxCmdlist* list = gNngxState.boundCmdlist;
+        CHECK(list->requestCount == 1 && list->requests[0].type == 0 && list->requests[0].args[2] == 0x100);
+        Graph_RunBoundCmdlist(&frame);
+        CHECK(IsSame(At(video.addr[0]), data, 0x100));
+    }
+
+    // A part of the buffer, and one that is larger than what the game says there is
+    BufferPartInfo info = {};
+    info.start = 0x20;
+    info.offset = 0x10;
+    info.count = 0x40;
+    BufferPart part = {};
+    part.buffers = &vertices;
+    part.info = &info;
+    // It sleeps for a moment after each copy.
+    static Unk1996CC* sPart;
+    static const u8* sData;
+    sPart = reinterpret_cast<Unk1996CC*>(&part);
+    sData = data;
+    RunOnThread([] {
+        FUN_001996cc(sPart, 0x40, sData);
+        FUN_001996cc(sPart, 0x41, sData + 1);
+    });
+    const u8* changed = reinterpret_cast<const u8*>(At(vertices.addr[0]));
+    CHECK(IsSame(changed, data, 0x30) && IsSame(changed + 0x30, data, 0x40));
+    CHECK(IsSame(changed + 0x70, data + 0x70, 0x90));
+
+    // Names that are free again are given first.
+    IndexBufferNames indexNames = {};
+    indexNames.names[0] = indices.ids[0];
+    indexNames.names[1] = indices.ids[1];
+    indexNames.isTwice = 1;
+    void* second = At(indices.addr[1]);
+    CHECK(FUN_00140cf0(reinterpret_cast<Unk140CF0*>(&indexNames)) == reinterpret_cast<Unk140CF0*>(&indexNames));
+    CHECK(sLastReleased == second);
+    VertexBufferNames vertexNames = {};
+    vertexNames.names[0] = vertices.ids[0];
+    void* first = At(vertices.addr[0]);
+    FUN_00140e5c(reinterpret_cast<Unk140E5C*>(&vertexNames));
+    CHECK(sLastReleased == first);
+    sLastReleased = nullptr;
+    FUN_00140e5c(reinterpret_cast<Unk140E5C*>(&vertexNames)); // there is none any more
+    CHECK(!sLastReleased);
+    u32 names[4];
+    FUN_00147fc8(4, names);
+    CHECK(names[0] == 1 && names[1] == 2 && names[2] == 3 && names[3] == 6);
+}
+
+void StopBufferTarget() {
+    Start();
+    AllowStop();
+    FUN_0016af44(0x6800, 1);
+}
+
+void StopBufferPlace() {
+    Start();
+    AllowStop();
+    Unk1996CCBuffer vertices = {};
+    FUN_00132814(&vertices, 0x1020000, 0x100, nullptr, 0);
+}
+
+void StopBufferEnd() {
+    Start();
+    Unk1996CCBuffer vertices = {};
+    FUN_00132814(&vertices, 0, 0x100, nullptr, 0);
+    AllowStop();
+    FUN_001bde88(0x8892, 0x81, 0x80, &vertices);
+}
+
 void StopRows() {
     StartWithList();
     AllowStop();
@@ -395,6 +536,10 @@ const TestCase kCases[] = {
     {"list_pair", TestListPair},
     {"rows", TestRows},
     {"frames", TestFrames},
+    {"buffers", TestBuffers},
+    {"stop_buffer_target", StopBufferTarget},
+    {"stop_buffer_place", StopBufferPlace},
+    {"stop_buffer_end", StopBufferEnd},
     {"stop_rows", StopRows},
     {"stop_run", StopRun},
     {"stop_state", StopState},
