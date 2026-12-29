@@ -1,5 +1,5 @@
-// The game's structures that its calls to libimamura pass, for game_calls.cpp. layouts.cpp checks them against
-// mm3d-decomp's own.
+// The game's structures that its calls to libimamura pass, for game_calls.cpp and graphics_calls.cpp. layouts.cpp checks
+// them against mm3d-decomp's own.
 #pragma once
 
 #include "imamura/os.h"
@@ -51,4 +51,49 @@ struct GameMotion {
     float speed[3];
     float angle[3];
     float direction[9];
+};
+
+// The functions the graphics library takes and gives back memory with, which the game hands it when it starts.
+struct GameAllocator {
+    void* (*allocate)(unsigned int place, unsigned int kind, unsigned int name, unsigned int size);
+    void (*release)(unsigned int place, unsigned int kind, unsigned int name, void* memory);
+};
+
+// A finished picture for a screen
+struct GameScreenBuffer {
+    unsigned int name;
+    void* data;
+    unsigned int format;
+    int width;
+    int height;
+    unsigned int place;
+};
+
+struct GameCommandList;
+
+// What the graphics library remembers. The game's own code reads and changes some of it.
+struct GameGraphics {
+    char unknown000[0x8];
+    int width;
+    char unknown00C[0x5];
+    bool isBusy;
+    bool isStarted; // requests added to the list that runs are done at once
+    char unknown013[0x89];
+    GameCommandList* boundList; // what the game adds commands and requests to
+    GameCommandList* runningList;
+    char unknown0A4[0x80];
+    int screen; // which of the three below the next functions are about
+    GameScreenBuffer* screenBuffers[3];
+    unsigned int unknown134[3];
+    unsigned int unknown140[3];
+    char unknown14C[0x8];
+    int unknown154;
+    int unknown158;
+    void (*unknown15C)(unsigned int);
+    void (*unknown160)(unsigned int);
+    unsigned int mode;
+    char unknown168[0x8];
+    void (*unknown170)();
+    char unknown174[0x4];
+    long long timeLimit;
 };

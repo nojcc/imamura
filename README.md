@@ -168,9 +168,9 @@ A few of them are not the library's to provide. They are parts of Nintendo's cod
 replaces, such as its sound library, so their code is to come from mm3d-decomp. The `owner` column marks them, and the
 build fails when one of them is given a provider, an answer or a function here.
 
-The game's code reaches the library through `src/bindings/game_calls.cpp`, which has a function for each 3DS function
-that is provided or answered, under its address. A few need nothing of the 3DS, and the game's own code for them in
-mm3d-decomp is used. The build takes the names from mm3d-decomp, so they follow it when it renames one.
+The game's code reaches the library through `src/bindings/game_calls.cpp` and `graphics_calls.cpp`, which have a function
+for each 3DS function that is provided or answered, under its address. A few need nothing of the 3DS, and the game's own
+code for them in mm3d-decomp is used. The build takes the names from mm3d-decomp, so they follow it when it renames one.
 
 ```bash
 python3 tools/bindings.py

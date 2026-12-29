@@ -1,5 +1,5 @@
-// What the matched files that start_up_test.cpp links name besides what it uses. The functions belong to parts of the
-// game the test does not reach, and the types of the variables do not matter.
+// What the matched files that start_up_test.cpp and graphics_test.cpp link name besides what the tests use. The functions
+// belong to parts of the game the tests do not reach, and the types of the variables do not matter.
 #include "host.h"
 
 #define GAME_DATA(name, size) alignas(8) char name[size]

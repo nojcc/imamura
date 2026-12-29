@@ -125,7 +125,7 @@ Its weakness is the silent error, which the checks below are for.
 
 [src/bindings/layouts.cpp](../src/bindings/layouts.cpp) lists the size and field offsets of the structures used by the
 matched code that calls the functions in `game_calls.cpp`, for the 3DS and for a 64-bit system. It also checks that the
-structures `game_calls.cpp` passes have the game's layout. A difference stops the build. The test `layouts_3ds` compiles
+structures of `game_types.h` have the game's layout. A difference stops the build. The test `layouts_3ds` compiles
 the same file with 4-byte pointers, so that the 3DS's numbers are checked too.
 
 The checks notice a structure that changes. They cannot notice a pointer that mm3d-decomp still describes as `char` or

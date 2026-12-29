@@ -3,7 +3,7 @@
 // layouts_3ds compiles this file for the 3DS's processor to check the first.
 //
 // A structure that changes in mm3d-decomp has to be changed here as well, after checking what it means for
-// game_calls.cpp and for the cases in docs/64bit_layouts.md.
+// game_calls.cpp, graphics_calls.cpp and for the cases in docs/64bit_layouts.md.
 #include "global.h"
 #include "grezzo/class_0063acdc.h"
 #include "grezzo/class_0063ba7c.h"
@@ -42,7 +42,7 @@
 #define CHECK_FIELD(type, field, offset32, offset64)                                                                  \
     static_assert(__builtin_offsetof(type, field) == (sizeof(void*) == 4 ? offset32 : offset64),                      \
                   "the offset of " #type "::" #field " changed")
-// A structure of game_calls.cpp and the game's own
+// A structure of game_types.h and the game's own
 #define CHECK_SAME_FIELD(ours, field, theirs, their_field)                                                            \
     static_assert(__builtin_offsetof(ours, field) == __builtin_offsetof(theirs, their_field) &&                       \
                       sizeof(ours::field) == sizeof(theirs::their_field),                                             \
@@ -62,6 +62,29 @@ CHECK_SAME_FIELD(Imamura::Lock, count, OsCriticalSection, count);
 static_assert(sizeof(Imamura::LightEvent) == sizeof(OsLightEvent));
 CHECK_SAME_FIELD(Imamura::LightEvent, state, OsLightEvent, state);
 CHECK_SAME_FIELD(Imamura::LightEvent, lock, OsLightEvent, lock);
+
+// Graphics
+static_assert(sizeof(GameAllocator) == sizeof(NngxAllocator));
+CHECK_SAME_FIELD(GameAllocator, allocate, NngxAllocator, alloc);
+CHECK_SAME_FIELD(GameAllocator, release, NngxAllocator, free);
+static_assert(sizeof(GameScreenBuffer) == sizeof(NngxDisplayBuffer));
+CHECK_SAME_FIELD(GameScreenBuffer, name, NngxDisplayBuffer, name);
+CHECK_SAME_FIELD(GameScreenBuffer, data, NngxDisplayBuffer, data);
+CHECK_SAME_FIELD(GameScreenBuffer, format, NngxDisplayBuffer, format);
+CHECK_SAME_FIELD(GameScreenBuffer, width, NngxDisplayBuffer, width);
+CHECK_SAME_FIELD(GameScreenBuffer, height, NngxDisplayBuffer, height);
+CHECK_SAME_FIELD(GameScreenBuffer, place, NngxDisplayBuffer, location);
+static_assert(sizeof(GameGraphics) == sizeof(NngxState));
+CHECK_SAME_FIELD(GameGraphics, width, NngxState, width);
+CHECK_SAME_FIELD(GameGraphics, isBusy, NngxState, unk_011);
+CHECK_SAME_FIELD(GameGraphics, isStarted, NngxState, unk_012);
+CHECK_SAME_FIELD(GameGraphics, boundList, NngxState, boundCmdlist);
+CHECK_SAME_FIELD(GameGraphics, runningList, NngxState, runningCmdlist);
+CHECK_SAME_FIELD(GameGraphics, screen, NngxState, unk_124);
+CHECK_SAME_FIELD(GameGraphics, screenBuffers, NngxState, unk_128);
+CHECK_SAME_FIELD(GameGraphics, mode, NngxState, mode);
+CHECK_SAME_FIELD(GameGraphics, unknown170, NngxState, unk_170);
+CHECK_SAME_FIELD(GameGraphics, timeLimit, NngxState, unk_178);
 
 // Threads
 CHECK_SIZE(Unk5C718C, 8, 8);

@@ -11,7 +11,8 @@ USA 1.1 version. "The parts" says what of it exists.
   settings of its colour stages.
 - There are only seven shader programs, and the game loads five of them.
 - libimamura translates the lists, because that is the one place where everything the game draws passes. It is to take
-  the place of the graphics library too, at the 78 functions the game calls. 76 of them are not written yet.
+  the place of the graphics library too, at the 78 functions the game calls. [Which ones exist](#the-librarys-functions)
+  is below.
 - Shader programs are translated when the port starts, on the player's machine, from the player's copy.
 
 ## How the game draws
@@ -232,9 +233,8 @@ view.
 - **Not lower:** what is below only passes the work on to the chip: a queue, interrupts, and memory shared with the
   service. Nothing of the game looks at them, and a copy or a list can simply be done when the game asks for it.
 
-`src/bindings/functions.csv` lists the 78 functions. Two are provided: `0x137634` waits for the next frame, and
-`0x154020` turns the screens black. The other 76 only have stand-ins, which record the call. In the original, the first
-waits until counters change that the refreshes of the screens raise.
+`src/bindings/functions.csv` lists the 78 functions. Those that nothing provides yet have a stand-in, which records the
+call, or matched code in mm3d-decomp.
 
 The copies the game asks for stay a part of the library, because they decide what a texture or a screen shows:
 
@@ -247,13 +247,13 @@ The copies the game asks for stay a part of the library, because they decide wha
 
 ## The parts
 
-All of them belong in libimamura, because they are about the 3DS and not about this game.
+All but one belong in libimamura, because they are about the 3DS and not about this game.
 
 | Part | What it does | Exists |
 |---|---|---|
 | Graphics memory | One block that stands for the two areas above. A pointer into it has a physical address of 32 bits and the other way round, so the lists stay as they are on 64-bit | yes |
 | Copies | From one place in the graphics memory to another: bytes, rows, and pictures in another form, turned over or halved | yes |
-| The library's functions | The 78 functions the game calls, which use the other parts | 2 of them |
+| The library's functions | The 78 functions the game calls, which use the other parts. They are in `src/bindings/`, because their numbers and structures are the game's | [some of them](#the-librarys-functions) |
 | List reader | Follows a list and its jumps, keeps the registers, and gives a description of each draw. It checks every address and number | yes |
 | Vertex programs | Reads a `DVLB` and decodes its instructions. Writing them for a graphics card is a part of its own, one for each language | yes, for Metal |
 | Pixel program | One program for all materials. It gets the stages, the lighting and the fog as data | yes, for Metal. [How it works](#how-a-pixel-gets-its-colour) |
@@ -293,6 +293,37 @@ All of them belong in libimamura, because they are about the 3DS and not about t
   so a lit draw gets three vertices of its own for each triangle, and each vertex also works out the first one's.
 - **Depth** has 32 bits as a floating-point number where the card has no 24-bit format, as on Apple's. Two surfaces that
   are almost in the same place can come out in another order than on the 3DS.
+
+## The library's functions
+
+`src/bindings/graphics_calls.cpp` has those that exist. Each does what the function at its address does, by the game's
+own code, as far as the game can tell.
+
+- **The state is shared.** What the library remembers (`0x7B2700`) and the two functions it takes memory with
+  (`0x6A3DB0`) are where the game's own code expects them. What only the library itself looks at, such as its tables
+  from a name to a thing, is kept in the port's own memory.
+- **Addresses.** Where the game keeps an address in 32 bits, it gets the 3DS's: `0x14000000` and up for the main memory
+  and `0x1F000000` for the video memory. The game's own code makes the chip's addresses of them (`0x13EF14`). Memory the
+  chip could not reach stops the program.
+- **A case the game never asks for** stops the program with a report, instead of a guess at what the library would do.
+- **The library's start** (`0x11B184`) is not written. The tests leave the state as it does.
+
+| Function | What it does |
+|---|---|
+| `0x14867C` | the start of an area of video memory, as a pointer. The second area starts in the middle. Each starts later once the game has given a part up (`0x114FDC`) |
+| `0x11ADD0` | chooses the screen the next four are about: the top one, the same for the right eye, or the touch screen |
+| `0x1297D8` | makes names for finished pictures, the lowest that are free |
+| `0x129288` | gives the screen a picture by its name, or none for 0. A name that is new gets a picture without memory |
+| `0x129910` | the address of the screen's picture. The game asks for nothing else, so its format and size are refused |
+| `0x137634` | waits for the next frame. In the original it waits until counters change that the refreshes of the screens raise |
+| `0x154020` | turns the screens black or not |
+
+The game's matched code in mm3d-decomp is used where it only works with the state:
+
+| Function | What it does |
+|---|---|
+| `0x1299A4` | the size of an area of video memory |
+| `0x129390` | gives the screen's picture memory of a size and format, in place of what it had |
 
 ## Copies of rows
 
@@ -537,8 +568,7 @@ These are on top of the cases in [64bit_layouts.md](64bit_layouts.md):
   physical one, and `GetGraphicsAddress` gives it for a pointer.
 - `0x13EF14` is where the game makes one, by adding a number to an address of the 3DS's programs. Here the function has
   to be the port's own and call `GetGraphicsAddress`.
-- `0x14867C` returns the start of video memory as a fixed number. It is one of the 78 functions, and has to return a
-  pointer, from `GetGraphicsMemory`.
+- `0x14867C` returns the start of video memory as a fixed number. The port's returns a pointer.
 
 [decomp_changes.md](decomp_changes.md) lists what mm3d-decomp has to change for that.
 
@@ -548,6 +578,7 @@ These are on top of the cases in [64bit_layouts.md](64bit_layouts.md):
 |---|---|
 | Registers and their names | libctru (`registers.h`, `enums.h`); Azahar was read for behaviour |
 | The work in a list, the frame, the two lists | mm3d-decomp (`docs/frame.md`, `include/z3Dgfx.h`) |
+| The library's functions | the game's code at their addresses, and `0x11B184` for how they start |
 | Copies of rows | libctru (`gx.h`) and the game's code (`0x1368B4`, `0x13EEAC`, `0x1107F8`, `0x11E50C`). What neither says was chosen, [see above](#copies-of-rows) |
 | The other copies, and the forms of pictures for a screen | libctru (`gspgpu.h`, `gx.c`) and the game's code; Azahar was read for behaviour. The rounding, and the order of halving and turning over, were chosen |
 | Arrays of vertices, and that no bytes are skipped between attributes | libctru (`registers.h`, `enums.h`) for the names and the kinds of numbers; the game's code for the rest (`0x156B98`, `0x10AD7C`, `0x141818`), [see above](#arrays-of-vertices) |

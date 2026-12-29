@@ -6,10 +6,11 @@ and which library function provides it. One that has nothing to do on this syste
 always gives. Any other gets a stand-in that records the call, unless mm3d-decomp has code for it.
 
 One whose owner is mm3d-decomp is part of Nintendo's code above the functions libimamura replaces, so its code is to
-come from there. It cannot have a provider, an answer or a function in game_calls.cpp.
+come from there. It cannot have a provider, an answer or a function in one of the two files below.
 
-src/bindings/game_calls.cpp has the functions the game's code is linked with, each under its address. The names come
-from mm3d-decomp when the program is built, so they follow it when it renames a function.
+src/bindings/game_calls.cpp and graphics_calls.cpp have the functions the game's code is linked with, each under its
+address. The names come from mm3d-decomp when the program is built, so they follow it when it renames a function. The
+same goes for the game's own functions that these files call, which they declare with GAME_CODE.
 """
 
 import argparse
@@ -23,7 +24,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FUNCTIONS = ROOT / "docs/3ds_functions.csv"
 BINDINGS = ROOT / "src/bindings/functions.csv"
-GAME_CALLS = ROOT / "src/bindings/game_calls.cpp"
+GAME_CALLS = [ROOT / "src/bindings/game_calls.cpp", ROOT / "src/bindings/graphics_calls.cpp"]
 DECOMP = ROOT / "mm3d-decomp/config/us/functions.csv"
 MATCHED = ROOT / "mm3d-decomp/config/us/matched.csv"
 SYMBOLS = ROOT / "mm3d-decomp/symbols/functions.csv"
@@ -52,8 +53,13 @@ def is_inside(address, functions):
 
 
 def find_game_calls(source):
-    """The addresses game_calls.cpp defines a function for."""
+    """The addresses a source file defines a function for."""
     return [int(a, 16) for a in re.findall(r"^GAME_FUNCTION\((0x[0-9A-F]{8}),", source, re.MULTILINE)]
+
+
+def find_game_code(source):
+    """The addresses of the game's own functions that a source file calls."""
+    return [int(a, 16) for a in re.findall(r"^GAME_CODE\((0x[0-9A-F]{8}),", source, re.MULTILINE)]
 
 
 def link_name(address, symbols):
@@ -63,8 +69,8 @@ def link_name(address, symbols):
 
 
 def check_game_calls(bindings, game_calls, matched):
-    """Returns the functions with a provider or an answer that game_calls.cpp should define and does not, and the other
-    way round."""
+    """Returns the functions with a provider or an answer that should be defined and are not, and the other way
+    round."""
     problems = [f"0x{a:06X} is defined twice" for a, n in collections.Counter(game_calls).items() if n > 1]
     owned = {int(b["address"], 16) for b in bindings if b["owner"]}
     problems += [f"0x{a:06X} is defined but comes from mm3d-decomp" for a in game_calls if a in owned]
@@ -77,7 +83,8 @@ def check_game_calls(bindings, game_calls, matched):
                 problems.append(f"0x{address:06X} is defined, so its unbound column must be empty")
         elif address not in matched and not binding["unbound"]:
             problems.append(f"0x{address:06X} is not defined; define it or say why not in the unbound column")
-    return [f"{p} ({GAME_CALLS.name})" for p in problems]
+    files = " or ".join(path.name for path in GAME_CALLS)
+    return [f"{p} ({files})" for p in problems]
 
 
 def check(called, bindings, functions):
@@ -128,9 +135,9 @@ def generate(called, bindings):
 
 
 def generate_names(game_calls, symbols):
-    """The names of the functions game_calls.cpp defines, as macros it looks up by address."""
+    """The names of the functions at these addresses, as macros that are looked up by address."""
     lines = ["// Written by tools/bindings.py."]
-    lines += [f"#define GAME_NAME_0x{a:08X} {link_name(a, symbols)}" for a in sorted(game_calls)]
+    lines += [f"#define GAME_NAME_0x{a:08X} {link_name(a, symbols)}" for a in sorted(set(game_calls))]
     return "\n".join(lines) + "\n"
 
 
@@ -175,8 +182,12 @@ def main():
     functions = sorted((int(f["address"], 16), int(f["size"])) for f in read(DECOMP) if f["kind"] == "func")
     matched = {int(f["address"], 16) for f in read(MATCHED)}
     symbols = {int(s["vaddr"], 16): s for s in read(SYMBOLS)}
-    game_calls = find_game_calls(GAME_CALLS.read_text(encoding="utf-8"))
+    sources = [path.read_text(encoding="utf-8") for path in GAME_CALLS]
+    game_calls = [a for source in sources for a in find_game_calls(source)]
+    game_code = [a for source in sources for a in find_game_code(source)]
     problems = check(called, bindings, functions) + check_game_calls(bindings, game_calls, matched)
+    problems += [f"0x{a:06X} is called but mm3d-decomp has no matched code for it" for a in game_code
+                 if a not in matched]
     if problems:
         print("\n".join(problems), file=sys.stderr)
         return 1
@@ -184,7 +195,7 @@ def main():
         arguments.output.mkdir(parents=True, exist_ok=True)
         for name, text in {
             "function_table.inc": generate(called, bindings),
-            "game_names.inc": generate_names(game_calls, symbols),
+            "game_names.inc": generate_names(game_calls + game_code, symbols),
             "stand_ins.inc": generate_stand_ins(bindings, game_calls, matched, symbols),
         }.items():
             (arguments.output / name).write_text(text, encoding="utf-8")

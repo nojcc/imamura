@@ -59,6 +59,7 @@ class Check(unittest.TestCase):
         unbound = {**provided, "unbound": "a reason"}
         source = "GAME_FUNCTION(0x00000100, void, ()) {\n}\n// GAME_FUNCTION(0x00000200, void, ())\n"
         self.assertEqual(bindings.find_game_calls(source), [0x100])
+        self.assertEqual(bindings.find_game_code(source + "GAME_CODE(0x00000300, int, ());\n"), [0x300])
         for expected, arguments in {
             None: ([provided, binding(0x200)], [0x100], set()),
             "": ([provided], [], {0x100}),

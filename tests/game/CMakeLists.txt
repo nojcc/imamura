@@ -144,3 +144,35 @@ foreach(stop "17a9c8 error 0xD8601837" "13caf0 error 0xE0A0CFF8" "192e1c error 0
     add_test(NAME game_start.stop_${function} COMMAND start_up_test stop_${function})
     set_tests_properties(game_start.stop_${function} PROPERTIES TIMEOUT 60 PASS_REGULAR_EXPRESSION "${report}\\.")
 endforeach()
+
+# The functions of the graphics library, called by the game's code that uses them
+set(GAME_GRAPHICS
+    game/unsorted/call_11add0_then_entry
+    game/unsorted/display_buffer_pair
+    game/unsorted/global_byte_loads
+    game/unsorted/global_signed_byte_loads
+    game/unsorted/region_size_by_kind
+    game/unsorted/virtual_to_physical
+    sdk/nngx_state
+)
+list(TRANSFORM GAME_GRAPHICS PREPEND "${CMAKE_SOURCE_DIR}/mm3d-decomp/src/")
+list(TRANSFORM GAME_GRAPHICS APPEND ".cpp")
+add_game_code(game_graphics ${GAME_GRAPHICS})
+add_executable(graphics_test graphics_test.cpp start_up_host.cpp host.cpp $<TARGET_OBJECTS:game_graphics>
+    $<TARGET_OBJECTS:compat>)
+set_source_files_properties(graphics_test.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/mm3d-decomp/include")
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set_source_files_properties(graphics_test.cpp PROPERTIES COMPILE_OPTIONS -Wno-return-type-c-linkage)
+endif()
+target_link_libraries(graphics_test PRIVATE bindings SDL3::SDL3-static)
+foreach(case video_memory screens names)
+    add_test(NAME game_graphics.${case} COMMAND graphics_test ${case})
+    set_tests_properties(game_graphics.${case} PROPERTIES TIMEOUT 60)
+endforeach()
+foreach(stop "screen 0x11ADD0 for 0x402" "area 0x14867C for 0x10000" "question 0x129910 for 0x601"
+        "unreachable memory that it can't reach")
+    string(REGEX MATCH "^[a-z]+" case "${stop}")
+    string(REGEX REPLACE "^[a-z]+ " "" report "${stop}")
+    add_test(NAME game_graphics.stop_${case} COMMAND graphics_test stop_${case})
+    set_tests_properties(game_graphics.stop_${case} PROPERTIES TIMEOUT 60 PASS_REGULAR_EXPRESSION "${report}")
+endforeach()
