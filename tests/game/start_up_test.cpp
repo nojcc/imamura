@@ -83,6 +83,7 @@ s32 svcQueryMemory(u32* range, u32* page, u32 address);
 void FUN_0010f5d0(void* block, u32 size);
 void FUN_0010894c(void* memory, u32 size);
 void** FUN_0015af6c(void);
+void* Game_operator_new(__SIZE_TYPE__ size, const void* nothrow); // compat/decomp.h names it
 
 // The variables that code uses
 extern void* D_006A450C[2];
@@ -220,7 +221,7 @@ static void Devices() {
 
 static void Memory() {
     for (u32 size = 0; size < 3000; size += 100) {
-        u8* block = static_cast<u8*>(FUN_002ff594(size));
+        u8* block = static_cast<u8*>(Game_operator_new(size, NULL));
         CHECK(block != NULL && reinterpret_cast<unsigned long>(block) % 8 == 0);
         for (u32 i = 0; i < size; i++) {
             CHECK(block[i] == 0);

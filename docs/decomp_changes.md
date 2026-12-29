@@ -20,7 +20,8 @@ say what else a case needs.
 | `include/types.h` | `uintptr_t`, `size_t` and `intptr_t` are always 32 bits wide | keep those under `#ifdef __ARMCC_VERSION`; otherwise use `__UINTPTR_TYPE__`, `__SIZE_TYPE__` and `__INTPTR_TYPE__` | same bytes |
 
 This one change repairs most of the files that cast a pointer to a 32-bit integer, because `OFFSETOF`, and with it every
-`ICHAIN_` macro, goes through `size_t`. It also ends the conflict with the system's own declarations.
+`ICHAIN_` macro, goes through `size_t`. It also ends the conflict with the system's own declarations. The port does not
+wait for it: [src/compat/decomp.h](../src/compat/decomp.h) gives the three types their 64 bits.
 
 ## 1. Pointers stored too close together
 

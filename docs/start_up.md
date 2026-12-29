@@ -136,7 +136,7 @@ The program itself opens the window and the input, on the thread the system star
 
 | Function | On the 3DS | Here |
 |---|---|---|
-| `0x2FF594`, `0x300238` | take and give back a block for the C++ library | the computer's memory, filled with zeros as on the 3DS |
+| `0x2FF594`, `0x300238` | take and give back a block for the C++ library | the computer's memory, filled with zeros as on the 3DS. The game's own `operator new` (`0x2FF590`) takes its blocks here |
 | `0x17A9B8`, `0x192C60` | the address and the size of the memory for graphics | **not usable yet.** Their code in mm3d-decomp gives the address as a number of 32 bits. [decomp_changes.md](decomp_changes.md), case 5, has the change |
 | `0x162258`, `0x162278`, `0x1218F0` | whether addresses have to be reserved for a thread's stack, reserve them, give them back | 0, success, nothing |
 | `0x140600`, `0x19410C` | take the first entry of a queue | their own code |

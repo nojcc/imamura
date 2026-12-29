@@ -26,7 +26,7 @@ function(add_game_code name)
     target_include_directories(${name} PRIVATE "${CMAKE_SOURCE_DIR}/mm3d-decomp/include")
     target_link_libraries(${name} PRIVATE libimamura) # for the sanitizer it may be built with
     target_compile_options(${name} PRIVATE
-        -include "${CMAKE_SOURCE_DIR}/src/compat/armcc.h" -fsigned-char -fno-rtti -fno-exceptions -fno-strict-aliasing)
+        -include "${CMAKE_SOURCE_DIR}/src/compat/decomp.h" -fsigned-char -fno-rtti -fno-exceptions -fno-strict-aliasing)
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         # The decompilation's functions return a result class with C linkage. Its global objects are not destroyed when
         # the program ends, as on the 3DS.
@@ -110,6 +110,7 @@ set(GAME_START
     global_6a3e14_word_pairs
     global_byte_loads
     global_signed_byte_loads
+    heap_alloc
     locked_161fa4
     release_if_8
     report_failure_with_pc

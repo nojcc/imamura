@@ -111,7 +111,7 @@ target_include_directories(bindings PUBLIC src PRIVATE "${IMAMURA_GENERATED_DIR}
 target_link_libraries(bindings PUBLIC libimamura compat)
 
 # Checks the layout of the game's structures while compiling. Nothing links it.
-set(IMAMURA_LAYOUT_OPTIONS -include "${CMAKE_SOURCE_DIR}/src/compat/armcc.h" -fsigned-char -fno-rtti -fno-exceptions
+set(IMAMURA_LAYOUT_OPTIONS -include "${CMAKE_SOURCE_DIR}/src/compat/decomp.h" -fsigned-char -fno-rtti -fno-exceptions
     -Wno-invalid-offsetof)
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     list(APPEND IMAMURA_LAYOUT_OPTIONS -Wno-return-type-c-linkage -Wno-deprecated-volatile)
