@@ -164,7 +164,6 @@ set(GAME_GRAPHICS
     game/unsorted/region_size_by_kind
     game/unsorted/swap_command_lists
     game/unsorted/virtual_to_physical
-    sdk/gl_buffer_parameter
     sdk/nngx_state
 )
 list(TRANSFORM GAME_GRAPHICS PREPEND "${CMAKE_SOURCE_DIR}/mm3d-decomp/src/")
@@ -189,7 +188,8 @@ foreach(stop "screen 0x11ADD0 for 0x402" "area 0x14867C for 0x10000" "question 0
         "list_full list of the game is full" "list_requests more in one command list"
         "rows copy of rows that it is not known to need" "run could not be done" "state 0x15BAB8 for 0x301"
         "buffer_target 0x16AF44 for 0x6800"
-        "buffer_place 0x147750 for 0x1020000" "buffer_end behind the end of a buffer"
+        "buffer_question 0x148234 for 0x8764" "buffer_place 0x147750 for 0x1020000"
+        "buffer_end behind the end of a buffer"
         "switch 0x1175E8 for 0xBE2" "condition 0x10EEA0 for 0x203")
     string(FIND "${stop}" " " space)
     string(SUBSTRING "${stop}" 0 ${space} case)

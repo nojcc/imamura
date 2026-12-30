@@ -26,7 +26,8 @@
 GAME_CODE(0x0013F384, int, ()); // whether the game gives up a part of the video memory
 
 GameGraphics gNngxState;
-GameAllocator D_006A3DB0;
+extern GameAllocate D_006A3DB0; // graphics_allocator.cpp has both
+extern GameRelease D_006A3DB4;
 // Where the next command goes, and the end of the memory for commands. The 3DS's addresses, both 0 without any
 extern "C" {
 unsigned int D_006A3A88;
@@ -35,7 +36,6 @@ unsigned int D_006A3A8C;
 unsigned int D_006A3A90;
 }
 static GameBuffers buffers;
-GameBuffers* D_006A3DD0 = &buffers;
 
 namespace {
 
@@ -60,6 +60,7 @@ enum : unsigned int {
     kIndices = 0x8893,
     kForBuffers = 0x102,
     kDrawnOften = 0x88E4,
+    kBufferAddress = 0x6791,
     // Where a buffer goes: the part of the memory, and whether the processor can write to it there
     kInHeap = 0x01000000 | kHeap,
     kInVideoMemoryA = 0x02000000 | kVideoMemoryA,
@@ -361,11 +362,11 @@ GAME_FUNCTION(0x0011AE00, void, (int size, int requestCount)) {
         return;
     }
     if (list->buffer != 0) {
-        D_006A3DB0.release(kHeap, kForCommands, list->name,
-                           Imamura::GetGraphicsMemory(GetChipAddress(list->buffer), list->size));
+        D_006A3DB4(kHeap, kForCommands, list->name,
+                   Imamura::GetGraphicsMemory(GetChipAddress(list->buffer), list->size));
     }
     const unsigned int requestSize = static_cast<unsigned int>(requestCount * sizeof(GameCommandRequest));
-    void* memory = D_006A3DB0.allocate(kHeap, kForCommands, list->name, size + requestSize);
+    void* memory = D_006A3DB0(kHeap, kForCommands, list->name, size + requestSize);
     if (!memory) {
         Imamura::StopWithReport("There is no memory for a command list of the game.");
         return;
@@ -489,7 +490,6 @@ GAME_FUNCTION(0x00147FC8, void, (int count, unsigned int* names)) {
         names[i] = TakeName(allBuffers, nextBuffer);
         Buffer& buffer = allBuffers[names[i]];
         buffer.name = {names[i], 0, &buffer.buffer};
-        buffer.buffer.usage = kDrawnOften;
     }
 }
 
@@ -524,7 +524,7 @@ GAME_FUNCTION(0x00147750, void, (unsigned int target, unsigned int size, const v
         return;
     }
     const unsigned int name = (*GetBufferPlace(target & 0xFFFF))->name;
-    buffer->memory = D_006A3DB0.allocate(location & 0xFF0000, kForBuffers, name, size);
+    buffer->memory = D_006A3DB0(location & 0xFF0000, kForBuffers, name, size);
     if (!buffer->memory) {
         Imamura::StopWithReport("There is no memory for a buffer of the game.");
         return;
@@ -534,6 +534,17 @@ GAME_FUNCTION(0x00147750, void, (unsigned int target, unsigned int size, const v
     buffer->location = location;
     if (data) {
         WriteBuffer(*buffer, 0, data, size);
+    }
+}
+
+// The game only asks for the address (0x132814, 0x140C08).
+GAME_FUNCTION(0x00148234, void, (unsigned int target, unsigned int what, int* value)) {
+    if (what != kBufferAddress) {
+        Refuse("0x148234", what);
+        return;
+    }
+    if (const GameBuffer* buffer = GetBoundBuffer("0x148234", target)) {
+        *value = static_cast<int>(buffer->address);
     }
 }
 
@@ -564,7 +575,7 @@ GAME_FUNCTION(0x0015B4C4, void, (int count, const unsigned int* names)) {
         }
         const GameBuffer& buffer = entry->second.buffer;
         if (buffer.memory) {
-            D_006A3DB0.release(buffer.location & 0xFF0000, kForBuffers, names[i], buffer.memory);
+            D_006A3DB4(buffer.location & 0xFF0000, kForBuffers, names[i], buffer.memory);
         }
         nextBuffer = std::min(nextBuffer, names[i]);
         allBuffers.erase(entry);

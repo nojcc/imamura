@@ -54,10 +54,8 @@ struct GameMotion {
 };
 
 // The functions the graphics library takes and gives back memory with, which the game hands it when it starts.
-struct GameAllocator {
-    void* (*allocate)(unsigned int place, unsigned int kind, unsigned int name, unsigned int size);
-    void (*release)(unsigned int place, unsigned int kind, unsigned int name, void* memory);
-};
+using GameAllocate = void* (*)(unsigned int place, unsigned int kind, unsigned int name, unsigned int size);
+using GameRelease = void (*)(unsigned int place, unsigned int kind, unsigned int name, void* memory);
 
 // A finished picture for a screen
 struct GameScreenBuffer {
@@ -97,13 +95,10 @@ struct GameCommandList {
     char unknown3E[0x6];
 };
 
-// What the graphics library remembers. The game's own code reads and changes some of it.
-// Memory for vertices or indices. Only the fields that the game's own code reads (0x148234) are at its places.
+// Memory for vertices or indices
 struct GameBuffer {
     unsigned int address; // the 3DS's
-    char unknown04[0x8];
     unsigned int size;
-    unsigned int usage;
     unsigned int location; // where the game wants it
     void* memory;
 };
@@ -116,11 +111,11 @@ struct GameBufferName {
 
 // The buffers that the game works on now
 struct GameBuffers {
-    char unknown000[0x808];
     GameBufferName* vertices;
     GameBufferName* indices;
 };
 
+// What the graphics library remembers. The game's own code reads and changes some of it.
 struct GameGraphics {
     char unknown000[0x8];
     int width;

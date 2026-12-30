@@ -65,8 +65,8 @@ void Start() {
     sizes[2] = 400;
     sizes[3] = 320;
     gNngxState.mode = 0x700;
-    D_006A3DB0.alloc = Allocate;
-    D_006A3DB0.free = Release;
+    D_006A3DB0 = Allocate;
+    D_006A3DB4 = Release;
 }
 
 // A list to write to, made the way 0x11B184 makes its own: name 1, 0x10000 bytes and 16 requests
@@ -368,11 +368,6 @@ void TestBuffers() {
     FUN_00140c08(&indices, 0x1010000, 0x40, data, 1);
     CHECK(indices.ids[0] == 2 && indices.ids[1] == 3 && indices.addr[0] != indices.addr[1]);
     CHECK(sLastRequest.place == 0x10000 && sLastRequest.name == 3 && IsSame(At(indices.addr[0]), data, 0x40));
-    s32 value = 0;
-    FUN_00148234(0x8893, 0x8764, &value);
-    CHECK(value == 0x40);
-    FUN_00148234(0x8893, 0x8765, &value);
-    CHECK(value == 0x88E4);
 
     // The chip copies what goes to the video memory when the list runs.
     Unk131970 frame = MakeFrameLists();
@@ -465,6 +460,15 @@ void StopBufferTarget() {
     Start();
     AllowStop();
     FUN_0016af44(0x6800, 1);
+}
+
+void StopBufferQuestion() {
+    Start();
+    Unk1996CCBuffer vertices = {};
+    FUN_00132814(&vertices, 0, 0x100, nullptr, 0);
+    AllowStop();
+    s32 size;
+    FUN_00148234(0x8892, 0x8764, &size);
 }
 
 void StopBufferPlace() {
@@ -573,6 +577,7 @@ const TestCase kCases[] = {
     {"stop_switch", StopSwitch},
     {"stop_condition", StopCondition},
     {"stop_buffer_target", StopBufferTarget},
+    {"stop_buffer_question", StopBufferQuestion},
     {"stop_buffer_place", StopBufferPlace},
     {"stop_buffer_end", StopBufferEnd},
     {"stop_rows", StopRows},

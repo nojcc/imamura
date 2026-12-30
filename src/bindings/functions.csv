@@ -49,7 +49,7 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 0011b050,graphics,,names from the port's own table of command lists,the function's code,,,
 0011b184,graphics,,,,,,
 0011be28,graphics,,,,,,
-0011be70,graphics,,,,,,
+0011be70,graphics,,,,,,mm3d-decomp
 0011d8a4,os,CopyHandle,,3dbrew SVC,,,
 00120e74,file,IsMounted,,the function's code,,,
 00120fd0,file,OpenFile,,the function's code,,,
@@ -92,7 +92,7 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 00129910,graphics,GetGraphicsAddress,,the function's code,,,
 001299a4,graphics,,,,,,mm3d-decomp
 001299ec,graphics,,,,,,
-00129a04,graphics,,,,,,
+00129a04,graphics,,,,,,mm3d-decomp
 00129a44,graphics,,,,,,
 00129ad0,graphics,,,,,,
 00129b78,graphics,,,,,,
@@ -160,7 +160,7 @@ address,piece,provider,answer,source,unlisted,unbound,owner
 00147a70,graphics,,,,,,
 00147fc8,graphics,,names from the port's own table of buffers,the function's code,,,
 001480f8,graphics,,,,,,
-00148234,graphics,,,,,,mm3d-decomp
+00148234,graphics,GetGraphicsAddress,,the function's code,,,
 00148298,graphics,,,,,,
 001484b8,graphics,,,,,,
 0014867c,graphics,GetGraphicsMemory,,the function's code,,,

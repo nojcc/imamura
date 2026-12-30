@@ -338,6 +338,7 @@ own code, as far as the game can tell.
 | `0x147FC8` | makes names for buffers of vertices or indices, the lowest that are free |
 | `0x16AF44` | chooses the buffer of vertices or of indices to work on, by its name |
 | `0x147750` | gives that buffer memory in the heap or in one of the two parts of the video memory, and fills it |
+| `0x148234` | the address of the buffer. The game asks for nothing else (`0x132814`, `0x140C08`), so its size and use are refused |
 | `0x1BDE88` | replaces a part of what is in the buffer |
 | `0x15B4C4` | gives back buffers with their memory |
 | `0x1175E8` | turns on the depth test or the culling of faces. The other switches are refused |
@@ -351,7 +352,8 @@ The game's matched code in mm3d-decomp is used where it only works with the stat
 |---|---|
 | `0x1299A4` | the size of an area of video memory |
 | `0x129390` | gives the screen's picture memory of a size and format, in place of what it had |
-| `0x148234` | the address, size or use of the buffer of vertices or indices |
+| `0x11BE70` | keeps the functions to call when a screen is refreshed. Nothing in the port calls them yet |
+| `0x129A04` | sets the state of the list of commands, or one of its bytes |
 
 ## Copies of rows
 
