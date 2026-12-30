@@ -23,7 +23,8 @@ list(TRANSFORM GAME_CODE APPEND ".cpp")
 function(add_game_code name)
     add_library(${name} OBJECT ${ARGN})
     set_target_properties(${name} PROPERTIES CXX_STANDARD 98 CXX_EXTENSIONS ON)
-    target_include_directories(${name} PRIVATE "${CMAKE_SOURCE_DIR}/mm3d-decomp/include")
+    target_include_directories(${name} PRIVATE "${CMAKE_SOURCE_DIR}/mm3d-decomp/include"
+        "${CMAKE_SOURCE_DIR}/mm3d-decomp/src")
     target_link_libraries(${name} PRIVATE libimamura) # for the sanitizer it may be built with
     target_compile_options(${name} PRIVATE
         -include "${CMAKE_SOURCE_DIR}/src/compat/decomp.h" -fsigned-char -fno-rtti -fno-exceptions -fno-strict-aliasing)

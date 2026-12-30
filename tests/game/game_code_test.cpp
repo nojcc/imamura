@@ -101,7 +101,7 @@ void Y2RU_GetTransferEndEvent_ToEvent(u32* handle) {
 }
 
 // Other functions of offset_tails.cpp call these.
-void FUN_005a9430(char*) {
+void FUN_005a9430(Unk63A3B8*) {
 }
 void FUN_001fd148(SkelAnime*) {
 }
