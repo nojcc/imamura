@@ -16,7 +16,7 @@ void FUN_00112d44(void);
 
 // What provides the 3DS's functions
 s32 FSUSER_InitializeWithSdkVersion_WithSession(u32 session);
-s32 FSUSER_SetPriority(const u32* session, s32 priority);
+s32 FUN_001131a0(u32* session, u32 priority);
 s32 FUN_00120e74(const char* name, void* archive, bool, bool);
 s32 FUN_00120fd0(void** archive, s32 files, s32 folders, void* buffer, u32 size, bool withTables, const u32* block);
 void* FUN_00129fd4(const char16_t* name);
@@ -79,8 +79,8 @@ static s32 Read(void* file, s64 offset, char* buffer, u32 size) {
 
 static void StartFiles(const char* name) {
     MakeFiles(name);
-    const u32 session = 1;
-    CHECK(FSUSER_InitializeWithSdkVersion_WithSession(session) == 0 && FSUSER_SetPriority(&session, 0) == 0);
+    u32 session = 1;
+    CHECK(FSUSER_InitializeWithSdkVersion_WithSession(session) == 0 && FUN_001131a0(&session, 0) == 0);
     void* const files = (void*)8;
     void* const folders = (void*)2;
     void* const withTables = (void*)1;

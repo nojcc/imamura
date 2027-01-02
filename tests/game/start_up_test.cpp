@@ -56,7 +56,6 @@ s32 ndmuInit(void);
 s32 NDMU_OverrideDefaultDaemons(u32 daemons);
 SdkResult FUN_001547e0(u32 to, u32 command, const void* data, u32 size, u32 handle, s64 time);
 SdkResult FUN_005d0698(u32 appId, void* data, u32 size, u32 handle);
-s32 APT_CancelLibraryApplet(bool isEnd);
 s8 APT_IsRegistered_Locked(s32 appId);
 void FUN_005d0df8(void);
 void FUN_00123760(void);
@@ -249,7 +248,7 @@ static void Programs() {
     s8 isRunning = 5;
     CHECK(APT_IsRegistered(0x401, &isRunning) == 0 && isRunning == 0);
     CHECK(APT_IsRegistered_Locked(0x408) == 0);
-    CHECK(FUN_005d07fc(0x401).value == 0 && FUN_005d0b24(0x401).value == 0 && APT_CancelLibraryApplet(false) == 0);
+    CHECK(FUN_005d07fc(0x401).value == 0 && FUN_005d0b24(0x401).value == 0 && FUN_00115420(false).value == 0);
     FUN_005d0df8();
     // What the game gives the keyboard comes back as it was.
     s32 keyboard[] = {1, -1, 2};

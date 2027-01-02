@@ -49,7 +49,7 @@ void FUN_001512fc(void);
 OsCriticalSection D_007B377C;
 Unk6A3E14 D_006A3E14;
 u32 D_00656760;
-char D_006A4080;
+u32 D_006A4080;
 extern const char D_0061FC8C[] = "y2r:u";
 
 static int sCalls = 0;

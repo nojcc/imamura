@@ -65,6 +65,7 @@ struct GameScreenBuffer {
     int width;
     int height;
     unsigned int place;
+    GameScreenBuffer* next; // in the library's own table, which the port does not use
 };
 
 // One thing for the graphics chip to do. What the values mean depends on the kind. Addresses are the 3DS's.
@@ -125,7 +126,7 @@ struct GameGraphics {
     char unknown013[0x89];
     GameCommandList* boundList; // what the game adds commands and requests to
     GameCommandList* runningList;
-    char unknown0A4[0x80];
+    GameScreenBuffer* table[32]; // the library's own, which the port does not use
     int screen; // which of the three below the next functions are about
     GameScreenBuffer* screenBuffers[3];
     unsigned int unknown134[3];

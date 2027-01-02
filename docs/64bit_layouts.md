@@ -37,7 +37,7 @@ system call. What the two at `D_006A4540` are is not settled.
 |---|---|---|
 | `input_touch_after_116630.cpp` | passes the pad's part of the input as `self + 0x28`, after the touch part | the touch part is 48 bytes, not 40, so the pad's part starts at its repeat timer |
 | `offset_tails.cpp`, `FUN_001cc85c` | signals the event at `self + 4`, after a pointer to a virtual table | the event is at +8, so this changes half of that pointer |
-| `offset_tails.cpp`, 30 or so functions | pass the skeleton or model at `self + 504` and up, after an `Actor` | `Actor` is 568 bytes, not 504, so this points inside it |
+| `offset_tails.cpp`, 30 or so functions | pass the skeleton or model at `self + 504` and up, after an `Actor` | `Actor` is 656 bytes, not 504, so this points inside it |
 | `src/sdk/first_of_queue.cpp`, `FUN_0019410c` | goes back 4 bytes from a link to the entry that holds it | wrong if a pointer comes before the link |
 | `list_18_first_owner.cpp` | goes back 0x1C bytes from a link to its owner | the same |
 | `lock_then_14952c.cpp` | passes the parts at `self + 0x38` and `self + 0x6C`, after a lock at +0x2C | wrong if the object holds a pointer before them |
